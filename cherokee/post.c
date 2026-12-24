@@ -310,9 +310,14 @@ process_chunk (cherokee_post_t   *post,
 			p++;
 		}
 
+		/* Chunk sizes bigger than an unsigned long are not valid
+		 */
+		if (unlikely ((size_t)(p - begin) > (sizeof(unsigned long) * 2))) {
+			return ret_error;
+		}
+
 		if (unlikely (p+2 > end)) {
-			cherokee_buffer_clean (in);
-			return ret_ok;
+			break;
 		}
 
 		/* Check the CRLF after the length
