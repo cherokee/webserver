@@ -291,6 +291,7 @@ process_chunk (cherokee_post_t   *post,
 	char    *end;
 	size_t  content_size;
 	size_t  remaining;
+	ret_t   ret;
 
 	TRACE (ENTRIES, "Post in-buffer len=%d\n", in->len);
 
@@ -352,7 +353,9 @@ process_chunk (cherokee_post_t   *post,
 			TRACE(ENTRIES, "Last chunk: %s\n", "exiting");
 
 			if (post->chunked.retransmit) {
-				cherokee_buffer_add_str (out, "0" CRLF);
+				ret = cherokee_buffer_add_str (out, "0" CRLF);
+				if (unlikely (ret != ret_ok))
+					return ret;
 			}
 			p += 2; /* CRLF */
 			begin = p;
@@ -362,9 +365,12 @@ process_chunk (cherokee_post_t   *post,
 		/* Move the information
 		 */
 		if (post->chunked.retransmit) {
-			cherokee_buffer_add (out, begin, (p + content_size + 2) - begin);
+			ret = cherokee_buffer_add (out, begin, (p + content_size + 2) - begin);
 		} else {
-			cherokee_buffer_add (out, p, content_size);
+			ret = cherokee_buffer_add (out, p, content_size);
+		}
+		if (unlikely (ret != ret_ok)) {
+			return ret;
 		}
 
 		TRACE (ENTRIES, "Processing chunk len=%d\n", content_size);
