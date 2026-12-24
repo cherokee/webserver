@@ -1,0 +1,67 @@
+# Cherokee Web Server — Working Notes for Coding Agents
+
+This file captures durable, non-obvious knowledge for working on this repository. Read it before changing code, build files or tests.
+
+## Maintaining this file
+
+This is a living document. The project is much larger than the areas currently described here, and you are expected to extend it as you learn.
+
+- Add only verified, durable information: architecture, invariants, conventions, real traps, build/test recipes, and behavior that would surprise the next person. Do not dump raw logs, temporary debugging notes, commit hashes, line numbers, or `/tmp` paths.
+- Put new knowledge under the closest existing section; add a new section when you cover a subsystem not yet represented.
+- For traps, record the symptom, the real root cause, and the correct way to verify or fix it, plus the smallest command/test that demonstrates it when practical.
+- When code or build behavior changes, update or delete stale guidance in the same change. Never leave two contradictory instructions.
+- Every new subsystem summary should point to its entry files/functions and explain how to exercise it locally.
+- Keep instructions repository-standalone and generic; do not paste session-specific disclosure, CVE coordination, or machine-specific state.
+
+## Project shape
+
+Cherokee is a C web server and framework built with autotools. Core code lives in `cherokee/`; the main processes are `cherokee` (launcher/tweak helper) and `cherokee-worker` (actual server), with `cherokee-admin` as a separate legacy Python 2 admin UI in `admin/`.
+
+Key areas inside `cherokee/`:
+
+- **Server and request flow**: `server.c`, `thread.c`, `connection.c`, `connection-protected.h`, `virtual_server.c`, `bind.c`, `socket.c`, `header.c`. The thread loop is a phase state machine (`phase_*` in `thread.c`); `connection.c` handles parsing, routing, auth/validation and response building.
+- **Handlers**: `handler_*.c` (`common`, `file`, `dirlist`, `cgi`, `fcgi`, `scgi`, `uwsgi`, `proxy`, `redir`, `admin`, `ssi`, `secdownload`, `streaming`, `empty_gif`, `render_rrd`, error handlers, etc.). Registered through plugin macros in `plugin.h` / `plugin_loader.c`; dynamic module dependencies are declared by `cherokee/*.deps` files (`common.deps` loads `file` and `dirlist` first).
+- **Routing and request validation**: `rule_*.c` (match conditions and priorities configured under `vserver!N!rule!M`), `vrule_*.c`, `validator_*.c` (htpasswd/htdigest/authlist/plain/LDAP/PAM/MySQL), `config_*.c` for the `!`-separated config tree.
+- **POST and body handling**: `post.c`/`post.h` (plain and chunked decoding, upload tracking/limits), `post_track.c`, `handler_post_report.c`. Chunked parsing lives in `process_chunk()`/`do_read_chunked()`; upload limits are configured by vserver `post_max_len`.
+- **Buffers and utilities**: `buffer.c`/`buffer.h` (central growable buffer used everywhere), `avl*.c`, `dwriter.c`, `template.c`, `url.c`, `regex.c` (bundled PCRE in `cherokee/pcre/`, zlib in `cherokee/zlib/`), `bogotime.c`, `iocache.c`, `flcache.c`, `shm.c`, `md5.c`/`sha1.c`/`sha512.c`, `cryptor*.c` (TLS via libssl).
+- **Response processing and observability**: `encoder_*.c` (gzip/deflate/chunked encoding), `logger_*.c`, `connection_info.c`, `rrd_tools.c`, `trace.c`, `error_log.c`/`errors.py`.
+- **Plugins and build glue**: `module.c`, plugin registration via `plugin.h`, `plugin_loader.c`; `cget/` is a small config tool; `dbslayer/` is a separate optional component; `contrib/`, `doc/`, `packages/`, `po/`, `themes/`, `www/`, `icons/` and `qa/` complete the tree.
+
+## Build and release facts
+
+- Source builds use autotools: `autoconf` ≥ 2.71, `automake`, `libtool`, and the project macros in `m4/` (`aclocal -I m4`; `ACLOCAL_AMFLAGS = -I m4`). `./autogen.sh` handles bootstrapping, generates `po/admin/POTFILES.in`, runs configure, and currently insists on finding **Python 2**.
+- Build-time scripts (`cherokee/errors.py`, `po/admin/generate_POTFILESin.py`, `doc/build/asciidoc.py`, `admin/`, QA runner/tests) are Python 2. Do not port them incidentally as part of unrelated work. For local verification on a modern host, use a disposable copy and adapt only the copy; never commit temporary build hacks.
+- Useful configure flags: `--enable-internal-pcre`; `--prefix=/tmp/...`; `--enable-static-module=all` (self-contained worker without dynamic plugin loading); disable optional integrations not under test (`--disable-nls --disable-pam --without-ldap --without-mysql --without-geoip --without-ffmpeg --with-libssl=...`). `--with-python=/path` is the real option name (not `--with-python2`, despite old docs). `configure.ac` version macros `cherokee_major/minor/micro_version` drive `PACKAGE_VERSION`, `VERSION`, `cherokee.pc`, `cherokee-config --version` and worker banners.
+- Generated files (`configure`, `config.h`, `Makefile`, `Makefile.in`, `cherokee/errors*.h`, generated plugin loader files, docs HTML) are untracked build products; never commit them. `po/admin/*.po` version headers track the release version.
+- Before committing: build, run the relevant QA tests or targeted raw protocol tests, run `git diff --check`, and ensure the tree is clean. Modern clang/OpenSSL 3 may emit deprecation warnings (DH/engine APIs, `readdir_r`); do not disable TLS to silence them. TLS smoke test = self-signed cert + `server!tls = libssl` + `vserver!1!ssl_certificate_*`, then HTTPS GET and POST.
+- Dynamic plugin loading depends on `server!module_dir` (contains `libplugin_*.so`) and `server!module_deps` (contains `<mod>.deps`, installed under `share/cherokee/deps`). A wrong `module_deps` path causes misleading `dlopen ... symbol not found` errors (especially on macOS) because dependencies like `dirlist` are not loaded before `common`; check the `.deps` wiring before blaming linker flags.
+
+## QA test bench
+
+- The bench lives in `qa/`; `run-tests.py` and tests are Python 2. Test files are named `NNN-Name.py`, subclass `TestBase`, and are registered in `qa/Makefile.am` under `EXTRA_DIST` (otherwise they are not packaged). `make test`/`test-ssl` invoke the runner.
+- **Critical config rule:** `qa/run-tests.py` concatenates the `CONF` blocks of every selected test into one server configuration sharing `vserver!1` and one document root. Every test must use globally unique:
+  - rule IDs — convention `${testnum}0` (e.g. test `316` → `vserver!1!rule!3160`), directory match paths and files (e.g. `/cgi-bin316`);
+  - vserver IDs and Host nicknames when defining its own vserver (`vserver!318`, `318_test`);
+  - prepared directory/file names under the shared `www` root.
+- Prefer `TestBase` fields (`self.request`, `self.post`, `self.expected_error`, `self.expected_content`, `self.forbidden_content`) so tests work in plain, SSL and proxy modes and match the bench conventions. Override `Run()` with raw sockets only for protocol cases the base cannot express (fragmentation, malformed framing, connection close); then consider SSL/proxy.
+- Avoid PHP dependence for new tests: shell CGI scripts written via `self.WriteFile(..., 0o755, CGI_BASE)` and `cat` to echo request bodies are sufficient. `0o755` and `b"..."` literals are valid in Python 2.6+/2.7 and Python 3; the harness itself is Python 2.
+- For manual checks, install into a temporary prefix and run a minimal config; use `server!module_dir` and `server!module_deps` points matching that install. For protocol tests, check boundary values, over-limit/cumulative sizes, split reads, truncated bodies/EOF, and worker liveness with a follow-up request. Some failure modes are bitness-specific (32-bit pointer/size wraparound); a 64-bit build alone does not prove them — validate arithmetic or use a 32-bit environment.
+- Note that `po/Makefile.am` has `SUBDIRS = admin` conditional on `NLS_ENABLED`; `--disable-nls` skips the translation admin subtree cleanly.
+
+## Runtime architecture and invariants
+
+- Config keys are `!`-separated paths; `vserver!N!rule!M` rules are evaluated by `rule_list.c`/rule modules. `post_max_len` is a vserver setting; the `Content-Length` check happens in `connection.c:cherokee_connection_get_request()` after vhost resolution, and chunked bodies enforce the same limit in `post.c:process_chunk()` using `post->max_len` and `post->chunked.processed`. Semantics: `> limit` is 413, equal is allowed, `<= 0` disables the limit.
+- Handler callbacks and the thread state machine:
+  - Most POST-consuming handlers implement `read_post` and are driven from `thread.c` `phase_reading_post`; error returns there normally become `http_internal_error` unless `conn->post.too_large` is set, which maps to 413.
+  - `handler_proxy` reads the client body from inside `send_post()` during proxy handler init and retries upstream errors; it must check `post->too_large` before its retry/reconnect logic or limit errors turn into upstream retries/502s.
+  - SCGI/uWSGI set `http_bad_gateway`, admin sets `http_bad_request` on post errors, but the thread mapping based on `post->too_large` overrides those with 413.
+- Per-request state must be reset for keep-alive reuse: `cherokee_post_clean()`/`cherokee_connection_clean()` reset post fields and buffers; new per-request fields in `cherokee_post_t` belong in `cherokee_post_init()` and `cherokee_post_clean()`.
+- `process_chunk()` (chunked decoder) invariants: parse a bounded hex chunk-size field, validate CRLF, preserve incomplete chunk-size lines/data across reads by trimming only the already-processed prefix (do not discard buffered tail bytes), count decoded payload in `post->chunked.processed`, enforce `post->max_len` before copying a chunk, reject oversized declared chunk sizes early with `post->too_large`, and propagate allocation/copy failures. Terminal `0` chunks carry no payload and must remain accepted.
+- `handler_common` depends on `file` and `dirlist`; static builds need those module sources plus `common.deps`/other `.deps` wiring.
+
+## C style and buffer rules
+
+- Follow local C style: tabs with 8-column indentation, declarations near top of block, `ret_t` returns (`ret_ok == 0`; errors negative such as `ret_nomem`, `ret_error`), `unlikely()`/`likely()` for branch hints, early returns on errors, `TRACE(ENTRIES, ...)` for optional tracing, and `SHOULDNT_HAPPEN`/`RET_UNKNOWN` conventions.
+- `cherokee_buffer_t` (`buffer.h`) tracks `size` and `len` as `cuint_t` (32-bit unsigned). Treat all size arithmetic as overflow-prone: prefer subtraction/remaining-byte checks over `ptr + untrusted_size`, cap untrusted lengths, and check every `cherokee_buffer_add*`, `ensure_size`, `ensure_addlen` and allocation helper return. Allocation helpers (`realloc_inc_bufsize`, `realloc_new_bufsize`, `ensure_size`, `ensure_addlen`) enforce `UINT_MAX` bounds; keep new callers overflow-safe too.
+- Do not assume 32-bit/64-bit equivalence for pointer arithmetic, `size_t`, `unsigned long` (`strtoul` width) or struct field truncation. Use explicit casts and range checks.
+- Security-sensitive changes: keep commits focused with neutral messages, avoid confidential report details in repository history until coordinated publication allows it, and add regression tests for every changed behavior (or state clearly why a branch cannot be tested automatically, e.g. allocation-failure injection).
