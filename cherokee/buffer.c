@@ -140,7 +140,17 @@ static ret_t
 realloc_inc_bufsize (cherokee_buffer_t *buf, size_t incsize)
 {
 	char   *pbuf;
-	size_t  newsize = buf->size + incsize + REALLOC_EXTRA_SIZE + 1;
+	size_t  newsize;
+
+	/* The new buffer size must fit in a cuint_t
+	 */
+	if (unlikely ((buf->size > UINT_MAX - REALLOC_EXTRA_SIZE - 1) ||
+	              (incsize > (size_t)(UINT_MAX - REALLOC_EXTRA_SIZE - 1 - buf->size))))
+	{
+		return ret_nomem;
+	}
+
+	newsize = buf->size + incsize + REALLOC_EXTRA_SIZE + 1;
 
 	pbuf = (char *) realloc(buf->buf, newsize);
 	if (unlikely (pbuf == NULL)) {
@@ -148,7 +158,7 @@ realloc_inc_bufsize (cherokee_buffer_t *buf, size_t incsize)
 	}
 
 	buf->buf  = pbuf;
-	buf->size = (int) newsize;
+	buf->size = (cuint_t) newsize;
 
 	return ret_ok;
 }
@@ -159,6 +169,11 @@ realloc_new_bufsize (cherokee_buffer_t *buf, size_t newsize)
 {
 	char *pbuf;
 
+	/* The new buffer size must fit in a cuint_t
+	 */
+	if (unlikely (newsize > (size_t)(UINT_MAX - REALLOC_EXTRA_SIZE - 1)))
+		return ret_nomem;
+
 	newsize += REALLOC_EXTRA_SIZE + 1;
 
 	pbuf = (char *) realloc(buf->buf, newsize);
@@ -166,8 +181,8 @@ realloc_new_bufsize (cherokee_buffer_t *buf, size_t newsize)
 		return ret_nomem;
 	}
 
-	buf->buf = pbuf;
-	buf->size = (int) newsize;
+	buf->buf  = pbuf;
+	buf->size = (cuint_t) newsize;
 
 	return ret_ok;
 }
@@ -176,7 +191,7 @@ realloc_new_bufsize (cherokee_buffer_t *buf, size_t newsize)
 ret_t
 cherokee_buffer_add (cherokee_buffer_t *buf, const char *txt, size_t size)
 {
-	int available;
+	cuint_t available;
 
 	if (unlikely (size <= 0))
 		return ret_ok;
@@ -185,7 +200,9 @@ cherokee_buffer_add (cherokee_buffer_t *buf, const char *txt, size_t size)
 	 */
 	available = buf->size - buf->len;
 
-	if ((cuint_t) available < (size+1)) {
+	/* The data plus the terminating NUL must fit in the free space
+	 */
+	if ((size_t) available <= size) {
 		if (unlikely (realloc_inc_bufsize(buf, size - available) != ret_ok)) {
 			return ret_nomem;
 		}
@@ -303,7 +320,7 @@ cherokee_buffer_add_fsize (cherokee_buffer_t *buf, CST_OFFSET size)
 	const char  ord[]  = "KMGTPE";
 	const char *o      = ord;
 
-	ret = cherokee_buffer_ensure_size (buf, buf->len + 8);
+	ret = cherokee_buffer_ensure_addlen (buf, 8);
 	if (unlikely (ret != ret_ok))
 		return ret;
 
@@ -629,7 +646,7 @@ cherokee_buffer_add_va_list (cherokee_buffer_t *buf, const char *format, va_list
 
 	/* Ensure enough size for buffer.
 	 */
-	ret = cherokee_buffer_ensure_size (buf, buf->len + estimation + 2);
+	ret = cherokee_buffer_ensure_addlen (buf, (size_t)estimation + 2);
 	if (unlikely (ret != ret_ok)) {
 		return ret;
 	}
@@ -660,7 +677,9 @@ cherokee_buffer_add_va_list (cherokee_buffer_t *buf, const char *format, va_list
 		LOG_ERROR (CHEROKEE_ERROR_BUFFER_AVAIL_SIZE,
 		           estimation, len, size, format);
 
-		cherokee_buffer_ensure_size (buf, buf->len + len + 2);
+		ret = cherokee_buffer_ensure_addlen (buf, (size_t)len + 2);
+		if (unlikely (ret != ret_ok))
+			return ret;
 		size = buf->size - buf->len;
 		len = vsnprintf (buf->buf + buf->len, size, format, args2);
 
@@ -719,14 +738,14 @@ cherokee_buffer_add_char (cherokee_buffer_t *buf, char c)
 ret_t
 cherokee_buffer_add_char_n (cherokee_buffer_t *buf, char c, int num)
 {
-	int free = buf->size - buf->len;
+	cuint_t free = buf->size - buf->len;
 
 	if (num <= 0)
 		return ret_ok;
 
 	/* Get memory
 	 */
-	if (free < (num+1)) {
+	if ((size_t) free <= (size_t) num) {
 		if (unlikely (realloc_inc_bufsize(buf, num - free) != ret_ok)) {
 			return ret_nomem;
 		}
@@ -743,14 +762,14 @@ cherokee_buffer_add_char_n (cherokee_buffer_t *buf, char c, int num)
 ret_t
 cherokee_buffer_prepend (cherokee_buffer_t *buf, const char *txt, size_t size)
 {
-	int free = buf->size - buf->len;
+	cuint_t free = buf->size - buf->len;
 
 	if (size <= 0)
 		return ret_ok;
 
 	/* Get memory
 	 */
-	if ((cuint_t) free < (size+1)) {
+	if ((size_t) free <= size) {
 		if (unlikely (realloc_inc_bufsize(buf, size - free) != ret_ok)) {
 			return ret_nomem;
 		}
@@ -802,10 +821,17 @@ cherokee_buffer_move_to_begin (cherokee_buffer_t *buf, cuint_t pos)
 ret_t
 cherokee_buffer_ensure_addlen (cherokee_buffer_t *buf, size_t addlen)
 {
-	if (buf->len + addlen < buf->size)
+	/* Do we have room for addlen plus the terminating NUL?
+	 */
+	if (addlen < (size_t)(buf->size - buf->len))
 		return ret_ok;
 
-	return cherokee_buffer_ensure_size (buf, ((size_t)buf->len + addlen + 1));
+	/* The new size must fit in a cuint_t
+	 */
+	if (unlikely (addlen >= (size_t)UINT_MAX - buf->len))
+		return ret_nomem;
+
+	return cherokee_buffer_ensure_size (buf, (size_t)buf->len + addlen + 1);
 }
 
 
@@ -813,6 +839,13 @@ ret_t
 cherokee_buffer_ensure_size (cherokee_buffer_t *buf, size_t size)
 {
 	char *pbuf;
+
+	/* Buffer sizes are tracked as cuint_t
+	 */
+#if SIZE_MAX > UINT_MAX
+	if (unlikely (size > (size_t)UINT_MAX))
+		return ret_nomem;
+#endif
 
 	/* Maybe it doesn't need it
 	 * if buf->size == 0 and size == 0 then buf can be NULL.
@@ -1053,9 +1086,18 @@ cherokee_buffer_read_file (cherokee_buffer_t *buf, char *filename)
 
 	/* Maybe get memory
 	 */
-	ret = cherokee_buffer_ensure_size (buf, buf->len + info.st_size + 1);
-	if (unlikely (ret != ret_ok))
+	if (unlikely ((info.st_size < 0) ||
+	              ((unsigned long long)info.st_size >= (unsigned long long)((size_t)UINT_MAX - buf->len))))
+	{
+		cherokee_fd_close (f);
+		return ret_nomem;
+	}
+
+	ret = cherokee_buffer_ensure_size (buf, (size_t)buf->len + (size_t)info.st_size + 1);
+	if (unlikely (ret != ret_ok)) {
+		cherokee_fd_close (f);
 		return ret;
+	}
 
 	/* Read the content
 	 */
@@ -1081,7 +1123,8 @@ cherokee_buffer_read_file (cherokee_buffer_t *buf, char *filename)
 ret_t
 cherokee_buffer_read_from_fd (cherokee_buffer_t *buf, int fd, size_t size, size_t *ret_size)
 {
-	int  len;
+	int    len;
+	ret_t  ret;
 
 	if (fd < 0)
 		return ret_error;
@@ -1090,7 +1133,9 @@ cherokee_buffer_read_from_fd (cherokee_buffer_t *buf, int fd, size_t size, size_
 	 * NOTE: usually the caller should have already allocated
 	 *       enough space for the buffer, so this is a security measure
 	 */
-	cherokee_buffer_ensure_addlen(buf, size);
+	ret = cherokee_buffer_ensure_addlen (buf, size);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Read data at the end of the buffer
 	 */
@@ -1138,10 +1183,23 @@ cherokee_buffer_read_from_fd (cherokee_buffer_t *buf, int fd, size_t size, size_
 ret_t
 cherokee_buffer_multiply (cherokee_buffer_t *buf, int num)
 {
-	int i, initial_size;
+	int      i;
+	cuint_t  initial_size;
+	ret_t    ret;
+
+	if (num <= 0)
+		return ret_ok;
+
+	/* Make sure the resulting size fits in a cuint_t
+	 */
+	if (unlikely ((buf->len > 0) && ((size_t)num > (size_t)(UINT_MAX - 1) / buf->len)))
+		return ret_nomem;
 
 	initial_size = buf->len;
-	cherokee_buffer_ensure_size (buf, buf->len * num + 1);
+
+	ret = cherokee_buffer_ensure_size (buf, (size_t)buf->len * num + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	for (i = 1; i < num; i++) {
 		cherokee_buffer_add (buf, buf->buf, initial_size);
@@ -1346,6 +1404,7 @@ escape_with_table (cherokee_buffer_t *buffer,
 	const unsigned char *s,*s_next;
 	unsigned char *end;
 	cuint_t        n_escape    = 0;
+	ret_t          ret;
 	static char    hex_chars[] = "0123456789abcdef";
 
 	if (unlikely (src->buf == NULL)) {
@@ -1375,7 +1434,12 @@ escape_with_table (cherokee_buffer_t *buffer,
 
 	/* Get the memory
 	 */
-	cherokee_buffer_ensure_addlen (buffer, src->len + (n_escape * 3));
+	if (unlikely ((size_t)n_escape > ((size_t)UINT_MAX - src->len) / 3))
+		return ret_nomem;
+
+	ret = cherokee_buffer_ensure_addlen (buffer, (size_t)src->len + ((size_t)n_escape * 3));
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Convert it
 	 */
@@ -1537,7 +1601,10 @@ cherokee_buffer_add_escape_html (cherokee_buffer_t *buf, cherokee_buffer_t *src)
 
 	/* Ensure there is proper buffer size.
 	 */
-	ret = cherokee_buffer_ensure_addlen (buf, src->len + extra + 1);
+	if (unlikely (extra > (size_t)UINT_MAX - src->len - 1))
+		return ret_nomem;
+
+	ret = cherokee_buffer_ensure_addlen (buf, (size_t)src->len + extra + 1);
 	if (unlikely (ret != ret_ok))
 		return ret;
 
@@ -1706,7 +1773,10 @@ cherokee_buffer_encode_base64 (cherokee_buffer_t *buf, cherokee_buffer_t *encode
 
 	/* Get memory
 	 */
-	ret = cherokee_buffer_ensure_size (encoded, (buf->len+4)*4/3 + 1);
+	if (unlikely (inlen > (size_t)((UINT_MAX - 1) / 4) * 3))
+		return ret_nomem;
+
+	ret = cherokee_buffer_ensure_size (encoded, (((size_t)inlen + 2) / 3) * 4 + 1);
 	if (unlikely (ret != ret_ok))
 		return ret;
 
@@ -1965,10 +2035,17 @@ cherokee_buffer_encode_hex (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 	cuint_t         j;
 	cuint_t         i;
 	cuint_t         inlen = buf->len;
+	ret_t           ret;
 
 	/* Prepare destination buffer
 	 */
-	cherokee_buffer_ensure_size (encoded, (inlen * 2 + 1));
+	if (unlikely (inlen > (UINT_MAX - 1) / 2))
+		return ret_nomem;
+
+	ret = cherokee_buffer_ensure_size (encoded, ((size_t)inlen * 2) + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
+
 	cherokee_buffer_clean (encoded);
 
 	/* Encode source to destination
@@ -2046,6 +2123,7 @@ cherokee_buffer_replace_string (cherokee_buffer_t *buf,
 {
 	int         remaining_length;
 	int         result_length;
+	int         delta;
 	char       *result;
 	char       *result_position;
 	const char *p;
@@ -2075,6 +2153,9 @@ cherokee_buffer_replace_string (cherokee_buffer_t *buf,
 
 	/* Calculate the new size
 	 */
+	if (unlikely (buf->len > INT_MAX))
+		return ret_nomem;
+
 	result_length = buf->len;
 	for (p = buf->buf; ; p = substring_position + substring_length) {
 		substring_position = strstr (p, substring);
@@ -2082,7 +2163,10 @@ cherokee_buffer_replace_string (cherokee_buffer_t *buf,
 		if (substring_position == NULL)
 			break;
 
-		result_length += (replacement_length - substring_length);
+		delta = replacement_length - substring_length;
+		if ((delta > 0) && (result_length > INT_MAX - delta))
+			return ret_nomem;
+		result_length += delta;
 	}
 
 	/* If no substring has been found, then return now.
@@ -2100,7 +2184,7 @@ cherokee_buffer_replace_string (cherokee_buffer_t *buf,
 
 	/* Take the new memory chunk
 	 */
-	result = (char *) malloc (result_length + 1);
+	result = (char *) malloc ((size_t)result_length + 1);
 	if (unlikely (result == NULL)) {
 		return ret_nomem;
 	}
@@ -2159,6 +2243,7 @@ cherokee_buffer_substitute_string (cherokee_buffer_t *bufsrc,
 	ret_t       ret;
 	int         remaining_length;
 	int         result_length;
+	int         delta;
 	char       *result_position;
 	const char *p;
 	const char *substring_position;
@@ -2179,6 +2264,9 @@ cherokee_buffer_substitute_string (cherokee_buffer_t *bufsrc,
 
 	/* Calculate the new size
 	 */
+	if (unlikely (bufsrc->len > INT_MAX))
+		return ret_nomem;
+
 	result_length = bufsrc->len;
 	for (p = bufsrc->buf; ; p = substring_position + substring_length) {
 		substring_position = strstr (p, substring);
@@ -2186,7 +2274,10 @@ cherokee_buffer_substitute_string (cherokee_buffer_t *bufsrc,
 		if (substring_position == NULL)
 			break;
 
-		result_length += (replacement_length - substring_length);
+		delta = replacement_length - substring_length;
+		if ((delta > 0) && (result_length > INT_MAX - delta))
+			return ret_nomem;
+		result_length += delta;
 	}
 
 	/* If no substring has been found, then return now.
@@ -2202,7 +2293,7 @@ cherokee_buffer_substitute_string (cherokee_buffer_t *bufsrc,
 
 	/* Preset size of destination buffer.
 	 */
-	ret = cherokee_buffer_ensure_size(bufdst, result_length + 2);
+	ret = cherokee_buffer_ensure_size(bufdst, (size_t)result_length + 2);
 	if (unlikely (ret != ret_ok)) return ret;
 
 	/* Build the new string
@@ -2239,6 +2330,7 @@ cherokee_buffer_add_comma_marks (cherokee_buffer_t *buf)
 {
 	cuint_t  off, num, i;
 	char    *p;
+	ret_t    ret;
 
 	if ((buf->buf == NULL) || (buf->len <= 3))
 		return ret_ok;
@@ -2246,7 +2338,9 @@ cherokee_buffer_add_comma_marks (cherokee_buffer_t *buf)
 	num = buf->len / 3;
 	off = buf->len % 3;
 
-	cherokee_buffer_ensure_size (buf, buf->len + num + 2);
+	ret = cherokee_buffer_ensure_addlen (buf, num);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	if (off == 0) {
 		p = buf->buf + 3;
@@ -2333,7 +2427,7 @@ cherokee_buffer_insert (cherokee_buffer_t *buf,
 		return ret_ok;
 
 	/* Memory allocation */
-	ret = cherokee_buffer_ensure_size (buf, buf->len + txt_len + 1);
+	ret = cherokee_buffer_ensure_addlen (buf, txt_len);
 	if (unlikely (ret != ret_ok))
 		return ret;
 
