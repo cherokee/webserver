@@ -8,12 +8,13 @@ dnl
 AC_DEFUN([APR_CHECK_WORKING_GETADDRINFO],[
   AC_CACHE_CHECK(for working getaddrinfo, ac_cv_working_getaddrinfo,[
   AC_RUN_IFELSE([AC_LANG_SOURCE([[
+#include <stdlib.h>
 #include <netdb.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 
-void main(void) {
+int main(void) {
     struct addrinfo hints, *ai;
     int error;
 
@@ -27,6 +28,7 @@ void main(void) {
     if (ai->ai_addr->sa_family != AF_INET) {
         exit(1);
     }
+    freeaddrinfo(ai);
     exit(0);
 }
 ]])],[
@@ -52,13 +54,15 @@ dnl
 AC_DEFUN([APR_CHECK_WORKING_GETNAMEINFO],[
   AC_CACHE_CHECK(for working getnameinfo, ac_cv_working_getnameinfo,[
   AC_RUN_IFELSE([AC_LANG_SOURCE([[
+#include <stdlib.h>
 #include <netdb.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 
-void main(void) {
+int main(void) {
     struct sockaddr_in sa;
     char hbuf[256];
     int error;
