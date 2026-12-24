@@ -2275,8 +2275,9 @@ cherokee_connection_get_request (cherokee_connection_t *conn)
 
 	/* Check Upload limit
 	 */
-	if ((CONN_VSRV(conn)->post_max_len > 0) &&
-	    (conn->post.len > CONN_VSRV(conn)->post_max_len))
+	conn->post.max_len = CONN_VSRV(conn)->post_max_len;
+	if ((conn->post.max_len > 0) &&
+	    (conn->post.len > conn->post.max_len))
 	{
 		conn->error_code = http_request_entity_too_large;
 		return ret_error;

@@ -1119,6 +1119,12 @@ cherokee_handler_proxy_init (cherokee_handler_proxy_t *hdl)
 				return ret_eagain;
 			case ret_eof:
 			case ret_error:
+				if (unlikely (conn->post.too_large)) {
+					conn->error_code = http_request_entity_too_large;
+					hdl->pconn->keepalive_in = false;
+					return ret_error;
+				}
+
 				/* Retry
 				 */
 				if (! hdl->respinned) {

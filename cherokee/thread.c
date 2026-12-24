@@ -1248,7 +1248,11 @@ process_active_connections (cherokee_thread_t *thd)
 				continue;
 			case ret_eof:
 			case ret_error:
-				conn->error_code = http_internal_error;
+				if (unlikely (conn->post.too_large)) {
+					conn->error_code = http_request_entity_too_large;
+				} else {
+					conn->error_code = http_internal_error;
+				}
 				cherokee_connection_setup_error_handler (conn);
 				continue;
 			default:

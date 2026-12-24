@@ -39,7 +39,9 @@ ret_t
 cherokee_post_init (cherokee_post_t *post)
 {
 	post->len                = 0;
+	post->max_len            = -1;
 	post->has_info           = false;
+	post->too_large          = false;
 	post->encoding           = post_enc_regular;
 	post->read_header_phase  = cherokee_post_read_header_init;
 
@@ -63,7 +65,9 @@ ret_t
 cherokee_post_clean (cherokee_post_t *post)
 {
 	post->len                = 0;
+	post->max_len            = -1;
 	post->has_info           = false;
+	post->too_large          = false;
 	post->encoding           = post_enc_regular;
 	post->read_header_phase  = cherokee_post_read_header_init;
 
@@ -339,6 +343,16 @@ process_chunk (cherokee_post_t   *post,
 			return ret_error;
 		}
 
+		/* Enforce the upload limit on decoded chunk bytes
+		 */
+		if (unlikely ((post->max_len > 0) && (content_size != 0) &&
+		              ((post->chunked.processed > post->max_len) ||
+		               (content_size > (size_t)(post->max_len - post->chunked.processed)))))
+		{
+			post->too_large = true;
+			return ret_error;
+		}
+
 		/* Check if there's enough info
 		*/
 		remaining = (size_t)(end - p);
@@ -377,6 +391,7 @@ process_chunk (cherokee_post_t   *post,
 		if (unlikely (ret != ret_ok)) {
 			return ret;
 		}
+		post->chunked.processed += content_size;
 
 		TRACE (ENTRIES, "Processing chunk len=%d\n", content_size);
 

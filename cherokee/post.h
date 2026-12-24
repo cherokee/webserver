@@ -46,7 +46,9 @@ typedef enum {
 
 typedef struct {
 	off_t                    len;
+	off_t                    max_len;
 	cherokee_boolean_t       has_info;
+	cherokee_boolean_t       too_large;
 	cherokee_post_encoding_t encoding;
 	cherokee_post_rh_phase_t read_header_phase;
 	cherokee_buffer_t        read_header_100cont;
