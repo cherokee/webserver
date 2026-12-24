@@ -337,7 +337,11 @@ run-tests.py \
 314-If-Range5.py \
 315-Post-Chunked-Overflow.py \
 316-Post-Chunked-Split.py \
-317-Post-Chunked-EOF.py
+317-Post-Chunked-EOF.py \
+318-PostLimit-Chunked-Ok.py \
+319-PostLimit-Chunked-Exceeded.py \
+320-PostLimit-Chunked-Multiple.py \
+321-PostLimit-Chunked-Huge.py
 
 if USE_OPENSSL
 ssl-keys/set-1.pem: ssl-keys/set-1.key openssl.cnf
