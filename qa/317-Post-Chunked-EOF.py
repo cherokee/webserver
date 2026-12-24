@@ -5,9 +5,9 @@ from base import *
 MAGIC = "Chunked_eof_alive"
 
 CONF = """
-vserver!1!rule!150!match = directory
-vserver!1!rule!150!match!directory = /cgi-bin1
-vserver!1!rule!150!handler = cgi
+vserver!1!rule!3170!match = directory
+vserver!1!rule!3170!match!directory = /cgi-bin317
+vserver!1!rule!3170!handler = cgi
 """
 
 CGI_BASE = """#!/bin/sh
@@ -17,7 +17,7 @@ echo "%s"
 """ % (MAGIC)
 
 REQUEST = (
-    b"POST /cgi-bin1/test HTTP/1.0\r\n"
+    b"POST /cgi-bin317/test HTTP/1.0\r\n"
     b"Host: localhost\r\n"
     b"Transfer-Encoding: chunked\r\n"
     b"\r\n"
@@ -42,8 +42,8 @@ class Test (TestBase):
         self.conf = CONF
 
     def Prepare (self, www):
-        self.Mkdir (www, "cgi-bin1")
-        self.WriteFile (www, "cgi-bin1/test", 0o755, CGI_BASE)
+        self.Mkdir (www, "cgi-bin317")
+        self.WriteFile (www, "cgi-bin317/test", 0o755, CGI_BASE)
 
     def Run (self, host, port):
         # A client that closes before completing the chunked body must
@@ -62,7 +62,7 @@ class Test (TestBase):
         # The worker must still be serving requests.
         s = socket.create_connection((host, port), 5)
         s.settimeout(5)
-        s.sendall(b"GET /cgi-bin1/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        s.sendall(b"GET /cgi-bin317/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
         reply = read_all(s)
         s.close()
 

@@ -5,9 +5,9 @@ from base import *
 MAGIC = "Chunked_overflow_alive"
 
 CONF = """
-vserver!1!rule!150!match = directory
-vserver!1!rule!150!match!directory = /cgi-bin1
-vserver!1!rule!150!handler = cgi
+vserver!1!rule!3150!match = directory
+vserver!1!rule!3150!match!directory = /cgi-bin315
+vserver!1!rule!3150!handler = cgi
 """
 
 CGI_BASE = """#!/bin/sh
@@ -35,14 +35,14 @@ class Test (TestBase):
         self.conf = CONF
 
     def Prepare (self, www):
-        self.Mkdir (www, "cgi-bin1")
-        self.WriteFile (www, "cgi-bin1/test", 0o755, CGI_BASE)
+        self.Mkdir (www, "cgi-bin315")
+        self.WriteFile (www, "cgi-bin315/test", 0o755, CGI_BASE)
 
     def Run (self, host, port):
         # Oversized chunk sizes must be rejected without taking the
         # worker down.
         for size in (b"7fffffff", b"ffffffff"):
-            req  = b"POST /cgi-bin1/test HTTP/1.0\r\n"
+            req  = b"POST /cgi-bin315/test HTTP/1.0\r\n"
             req += b"Host: localhost\r\n"
             req += b"Transfer-Encoding: chunked\r\n\r\n"
             req += size + b"\r\nAAAA"
@@ -60,7 +60,7 @@ class Test (TestBase):
         # The worker must still be serving requests afterwards.
         s = socket.create_connection((host, port), 5)
         s.settimeout(5)
-        s.sendall(b"GET /cgi-bin1/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        s.sendall(b"GET /cgi-bin315/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
         reply = read_all(s)
         s.close()
 

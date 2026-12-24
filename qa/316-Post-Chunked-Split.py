@@ -4,9 +4,9 @@ import time
 from base import *
 
 CONF = """
-vserver!1!rule!150!match = directory
-vserver!1!rule!150!match!directory = /cgi-bin1
-vserver!1!rule!150!handler = cgi
+vserver!1!rule!3160!match = directory
+vserver!1!rule!3160!match!directory = /cgi-bin316
+vserver!1!rule!3160!handler = cgi
 """
 
 CGI_BASE = """#!/bin/sh
@@ -17,7 +17,7 @@ cat
 """
 
 REQUEST = (
-    b"POST /cgi-bin1/test HTTP/1.0\r\n"
+    b"POST /cgi-bin316/test HTTP/1.0\r\n"
     b"Host: localhost\r\n"
     b"Transfer-Encoding: chunked\r\n"
     b"\r\n"
@@ -57,8 +57,8 @@ class Test (TestBase):
         self.conf = CONF
 
     def Prepare (self, www):
-        self.Mkdir (www, "cgi-bin1")
-        self.WriteFile (www, "cgi-bin1/test", 0o755, CGI_BASE)
+        self.Mkdir (www, "cgi-bin316")
+        self.WriteFile (www, "cgi-bin316/test", 0o755, CGI_BASE)
 
     def Run (self, host, port):
         cases = [
