@@ -1,0 +1,69 @@
+import socket
+
+from base import *
+
+MAGIC = "Chunked_overflow_alive"
+
+CONF = """
+vserver!1!rule!150!match = directory
+vserver!1!rule!150!match!directory = /cgi-bin1
+vserver!1!rule!150!handler = cgi
+"""
+
+CGI_BASE = """#!/bin/sh
+echo "Content-Type: text/plain"
+echo
+echo "%s"
+""" % (MAGIC)
+
+def read_all(sock):
+    chunks = []
+    try:
+        while True:
+            data = sock.recv(4096)
+            if not data:
+                break
+            chunks.append(data)
+    except Exception:
+        pass
+    return "".join(chunks)
+
+class Test (TestBase):
+    def __init__ (self):
+        TestBase.__init__ (self, __file__)
+        self.name = "POST Chunked: oversized chunk size"
+        self.conf = CONF
+
+    def Prepare (self, www):
+        self.Mkdir (www, "cgi-bin1")
+        self.WriteFile (www, "cgi-bin1/test", 0755, CGI_BASE)
+
+    def Run (self, host, port):
+        # Oversized chunk sizes must be rejected without taking the
+        # worker down.
+        for size in ("7fffffff", "ffffffff"):
+            req  = "POST /cgi-bin1/test HTTP/1.0\r\n"
+            req += "Host: localhost\r\n"
+            req += "Transfer-Encoding: chunked\r\n\r\n"
+            req += size + "\r\nAAAA"
+
+            s = socket.create_connection((host, port), 5)
+            s.settimeout(5)
+            s.sendall(req)
+            try:
+                s.shutdown(socket.SHUT_WR)
+            except Exception:
+                pass
+            read_all(s)
+            s.close()
+
+        # The worker must still be serving requests afterwards.
+        s = socket.create_connection((host, port), 5)
+        s.settimeout(5)
+        s.sendall("GET /cgi-bin1/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        reply = read_all(s)
+        s.close()
+
+        if MAGIC in reply:
+            return 0
+        return -1
