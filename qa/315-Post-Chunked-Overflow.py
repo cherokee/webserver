@@ -26,7 +26,7 @@ def read_all(sock):
             chunks.append(data)
     except Exception:
         pass
-    return "".join(chunks)
+    return b"".join(chunks)
 
 class Test (TestBase):
     def __init__ (self):
@@ -36,16 +36,16 @@ class Test (TestBase):
 
     def Prepare (self, www):
         self.Mkdir (www, "cgi-bin1")
-        self.WriteFile (www, "cgi-bin1/test", 0755, CGI_BASE)
+        self.WriteFile (www, "cgi-bin1/test", 0o755, CGI_BASE)
 
     def Run (self, host, port):
         # Oversized chunk sizes must be rejected without taking the
         # worker down.
-        for size in ("7fffffff", "ffffffff"):
-            req  = "POST /cgi-bin1/test HTTP/1.0\r\n"
-            req += "Host: localhost\r\n"
-            req += "Transfer-Encoding: chunked\r\n\r\n"
-            req += size + "\r\nAAAA"
+        for size in (b"7fffffff", b"ffffffff"):
+            req  = b"POST /cgi-bin1/test HTTP/1.0\r\n"
+            req += b"Host: localhost\r\n"
+            req += b"Transfer-Encoding: chunked\r\n\r\n"
+            req += size + b"\r\nAAAA"
 
             s = socket.create_connection((host, port), 5)
             s.settimeout(5)
@@ -60,10 +60,10 @@ class Test (TestBase):
         # The worker must still be serving requests afterwards.
         s = socket.create_connection((host, port), 5)
         s.settimeout(5)
-        s.sendall("GET /cgi-bin1/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        s.sendall(b"GET /cgi-bin1/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
         reply = read_all(s)
         s.close()
 
-        if MAGIC in reply:
+        if MAGIC.encode() in reply:
             return 0
         return -1

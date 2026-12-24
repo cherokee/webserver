@@ -334,7 +334,10 @@ run-tests.py \
 311-Authorization-empty.py \
 312-If-Range3.py \
 313-If-Range4.py \
-314-If-Range5.py
+314-If-Range5.py \
+315-Post-Chunked-Overflow.py \
+316-Post-Chunked-Split.py \
+317-Post-Chunked-EOF.py
 
 if USE_OPENSSL
 ssl-keys/set-1.pem: ssl-keys/set-1.key openssl.cnf
