@@ -1835,12 +1835,15 @@ cherokee_buffer_encode_md5_digest (cherokee_buffer_t *buf)
 	int i;
 	struct MD5Context context;
 	unsigned char digest[16];
+	ret_t ret;
 
 	MD5Init (&context);
 	MD5Update (&context, (md5byte *)buf->buf, buf->len);
 	MD5Final (digest, &context);
 
-	cherokee_buffer_ensure_size (buf, 34);
+	ret = cherokee_buffer_ensure_size (buf, 34);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	for (i = 0; i < 16; ++i) {
 		int tmp;
@@ -1862,8 +1865,11 @@ ret_t
 cherokee_buffer_encode_md5 (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 {
 	struct MD5Context context;
+	ret_t ret;
 
-	cherokee_buffer_ensure_size (encoded, 17);
+	ret = cherokee_buffer_ensure_size (encoded, 17);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	MD5Init (&context);
 	MD5Update (&context, (md5byte *)buf->buf, buf->len);
@@ -1884,11 +1890,14 @@ ret_t
 cherokee_buffer_encode_sha1 (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 {
 	CHEROKEE_SHA_INFO sha1;
+	ret_t ret;
 
 	cherokee_sha_init (&sha1);
 	cherokee_sha_update (&sha1, (unsigned char*) buf->buf, buf->len);
 
-	cherokee_buffer_ensure_size (encoded, SHA1_DIGEST_SIZE + 1);
+	ret = cherokee_buffer_ensure_size (encoded, SHA1_DIGEST_SIZE + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 	cherokee_sha_final (&sha1, (unsigned char *) encoded->buf);
 
 	encoded->len = SHA1_DIGEST_SIZE;
@@ -1904,12 +1913,15 @@ cherokee_buffer_encode_sha1_digest (cherokee_buffer_t *buf)
 	int           i;
 	unsigned char digest[SHA1_DIGEST_SIZE];
 	CHEROKEE_SHA_INFO      sha1;
+	ret_t         ret;
 
 	cherokee_sha_init (&sha1);
 	cherokee_sha_update (&sha1, (unsigned char*) buf->buf, buf->len);
 	cherokee_sha_final (&sha1, digest);
 
-	cherokee_buffer_ensure_size (buf, (2 * SHA1_DIGEST_SIZE)+1);
+	ret = cherokee_buffer_ensure_size (buf, (2 * SHA1_DIGEST_SIZE)+1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	for (i = 0; i < SHA1_DIGEST_SIZE; ++i) {
 		int tmp;
@@ -1934,20 +1946,30 @@ cherokee_buffer_encode_sha1_digest (cherokee_buffer_t *buf)
 ret_t
 cherokee_buffer_encode_sha1_base64 (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 {
+	ret_t ret;
+
 	/* Prepare destination buffer
 	 */
-	cherokee_buffer_ensure_size (encoded, (SHA1_DIGEST_SIZE * 2) + 1);
+	ret = cherokee_buffer_ensure_size (encoded, (SHA1_DIGEST_SIZE * 2) + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 	cherokee_buffer_clean (encoded);
 
 	/* Encode sha1 + base64
 	 */
-	cherokee_buffer_encode_sha1 (buf, encoded);
-	cherokee_buffer_encode_base64 (encoded, buf);
+	ret = cherokee_buffer_encode_sha1 (buf, encoded);
+	if (unlikely (ret != ret_ok))
+		return ret;
+	ret = cherokee_buffer_encode_base64 (encoded, buf);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Copy result to destination buffer
 	 */
 	cherokee_buffer_clean (encoded);
-	cherokee_buffer_add_buffer (encoded, buf);
+	ret = cherokee_buffer_add_buffer (encoded, buf);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	return ret_ok;
 }
@@ -1957,11 +1979,14 @@ ret_t
 cherokee_buffer_encode_sha512 (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 {
 	CHEROKEE_SHA512_CTX sha512;
+	ret_t ret;
 
 	cherokee_SHA512_Init (&sha512);
 	cherokee_SHA512_Update (&sha512, (unsigned char*) buf->buf, buf->len);
 
-	cherokee_buffer_ensure_size (encoded, SHA512_DIGEST_LENGTH + 1);
+	ret = cherokee_buffer_ensure_size (encoded, SHA512_DIGEST_LENGTH + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 	cherokee_SHA512_Final (&sha512, (unsigned char *) encoded->buf);
 
 	encoded->len = SHA512_DIGEST_LENGTH;
@@ -1977,12 +2002,15 @@ cherokee_buffer_encode_sha512_digest (cherokee_buffer_t *buf)
 	int           i;
 	unsigned char digest[SHA512_DIGEST_LENGTH];
 	CHEROKEE_SHA512_CTX    sha512;
+	ret_t         ret;
 
 	cherokee_SHA512_Init   (&sha512);
 	cherokee_SHA512_Update (&sha512, (unsigned char*) buf->buf, buf->len);
 	cherokee_SHA512_Final  (&sha512, digest);
 
-	cherokee_buffer_ensure_size (buf, (2 * SHA512_DIGEST_LENGTH)+1);
+	ret = cherokee_buffer_ensure_size (buf, (2 * SHA512_DIGEST_LENGTH)+1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	for (i = 0; i < SHA512_DIGEST_LENGTH; ++i) {
 		int tmp;
@@ -2004,20 +2032,30 @@ cherokee_buffer_encode_sha512_digest (cherokee_buffer_t *buf)
 ret_t
 cherokee_buffer_encode_sha512_base64 (cherokee_buffer_t *buf, cherokee_buffer_t *encoded)
 {
+	ret_t ret;
+
 	/* Prepare destination buffer
 	 */
-	cherokee_buffer_ensure_size (encoded, (SHA512_DIGEST_LENGTH * 2) + 1);
+	ret = cherokee_buffer_ensure_size (encoded, (SHA512_DIGEST_LENGTH * 2) + 1);
+	if (unlikely (ret != ret_ok))
+		return ret;
 	cherokee_buffer_clean (encoded);
 
 	/* Encode sha1 + base64
 	 */
-	cherokee_buffer_encode_sha512 (buf, encoded);
-	cherokee_buffer_encode_base64 (encoded, buf);
+	ret = cherokee_buffer_encode_sha512 (buf, encoded);
+	if (unlikely (ret != ret_ok))
+		return ret;
+	ret = cherokee_buffer_encode_base64 (encoded, buf);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Copy result to destination buffer
 	 */
 	cherokee_buffer_clean (encoded);
-	cherokee_buffer_add_buffer (encoded, buf);
+	ret = cherokee_buffer_add_buffer (encoded, buf);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	return ret_ok;
 }
