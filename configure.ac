@@ -1237,33 +1237,11 @@ dnl
 dnl WWW root directory, and user/group
 dnl
 AC_ARG_WITH(wwwroot, AS_HELP_STRING([--with-wwwroot=DIR],[Set the WWW root directory]),
-		  WWW_ROOT="$withval", [
-   dnl MacOS X
-   if test -d "/Library/WebServer/Documents"; then
-	   WWW_ROOT="/Library/WebServer/Documents"
-   dnl Some Linux
-   elif test -d "/srv/www/htdocs"; then
-	   WWW_ROOT="/srv/www/htdocs"
-   dnl Default
-   else
-	   WWW_ROOT="$localstatedir/www"
-   fi
-])
+		  WWW_ROOT="$withval", WWW_ROOT="$localstatedir/www")
 AC_SUBST(WWW_ROOT)
 
 AC_ARG_WITH(cgiroot, AS_HELP_STRING([--with-cgiroot=DIR],[Set the CGI directory]),
-		  CGI_ROOT="$withval", [
-   dnl MacOS X
-   if test -d "/Library/WebServer/CGI-Executables"; then
-	   CGI_ROOT="/Library/WebServer/CGI-Executables"
-   dnl Some Linux
-   elif test -d "/srv/www/cgi-bin"; then
-	   CGI_ROOT="/srv/www/cgi-bin"
-   dnl Default
-   else
-	   CGI_ROOT="$prefix/lib/cgi-bin"
-   fi
-])
+		  CGI_ROOT="$withval", CGI_ROOT="$prefix/lib/cgi-bin")
 AC_SUBST(CGI_ROOT)
 
 AC_ARG_WITH(wwwuser, AS_HELP_STRING([--with-wwwuser=USER],[Set default execution user]),
