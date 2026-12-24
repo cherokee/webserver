@@ -290,6 +290,7 @@ process_chunk (cherokee_post_t   *post,
 	char    *begin;
 	char    *end;
 	size_t  content_size;
+	size_t  remaining;
 
 	TRACE (ENTRIES, "Post in-buffer len=%d\n", in->len);
 
@@ -334,10 +335,12 @@ process_chunk (cherokee_post_t   *post,
 
 		/* Check if there's enough info
 		*/
+		remaining = (size_t)(end - p);
+
 		if (content_size == 0) {
 			post->chunked.last = true;
 
-		} else if (p + content_size + 2 > end) {
+		} else if ((remaining < 2) || (content_size > remaining - 2)) {
 			TRACE (ENTRIES, "Unfinished chunk(len="FMT_OFFSET"), has=%d, out->len="FMT_OFFSET"\n",
 			                content_size, (int)(end-p), out->len);
 			break;
