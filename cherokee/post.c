@@ -462,6 +462,8 @@ do_read_chunked (cherokee_post_t   *post,
 		break;
 	case ret_eagain:
 		return ret_eagain;
+	case ret_eof:
+		return ret_eof;
 	default:
 		RET_UNKNOWN(ret);
 		return ret_error;
