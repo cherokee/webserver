@@ -9,7 +9,8 @@ LEGACY = ("3DES", "DES-CBC3", "CBC", "RC4", "SHA1", "MD5")
 class Test (TestBase):
     def __init__ (self):
         TestBase.__init__ (self, __file__)
-        self.name = "TLS protocol and cipher defaults"
+        self.name           = "TLS protocol and cipher defaults"
+        self.proxy_suitable = False
 
     def Precondition (self):
         return self.is_ssl

@@ -342,7 +342,10 @@ run-tests.py \
 319-PostLimit-Chunked-Exceeded.py \
 320-PostLimit-Chunked-Multiple.py \
 321-PostLimit-Chunked-Huge.py \
-322-TLS-Defaults.py
+322-TLS-Defaults.py \
+323-TLS-SNI.py \
+324-TLS-ClientCerts.py \
+325-TLS-Config.py
 
 if USE_OPENSSL
 ssl-keys/set-1.pem: ssl-keys/set-1.key openssl.cnf
@@ -350,11 +353,28 @@ ssl-keys/set-1.pem: ssl-keys/set-1.key openssl.cnf
 ssl-keys/set-1.key:
 	mkdir -p ssl-keys
 	@OPENSSL_BIN@ genrsa -out ssl-keys/set-1.key 2048
-test-ssl: ssl-keys/set-1.pem
+ssl-keys/set-2.pem: ssl-keys/set-2.key openssl.cnf
+	@OPENSSL_BIN@ req -batch -config openssl.cnf -new -x509 -key ssl-keys/set-2.key -out ssl-keys/set-2.pem -days 1095 -subj "/CN=second.local"
+ssl-keys/set-2.key:
+	mkdir -p ssl-keys
+	@OPENSSL_BIN@ genrsa -out ssl-keys/set-2.key 2048
+ssl-keys/ca.pem: ssl-keys/ca.key openssl.cnf
+	@OPENSSL_BIN@ req -batch -config openssl.cnf -new -x509 -key ssl-keys/ca.key -out ssl-keys/ca.pem -days 1095 -subj "/CN=Cherokee QA CA"
+ssl-keys/ca.key:
+	mkdir -p ssl-keys
+	@OPENSSL_BIN@ genrsa -out ssl-keys/ca.key 2048
+ssl-keys/client.csr: ssl-keys/client.key
+	@OPENSSL_BIN@ req -batch -new -key ssl-keys/client.key -out ssl-keys/client.csr -subj "/CN=cherokee-qa-client"
+ssl-keys/client.key:
+	mkdir -p ssl-keys
+	@OPENSSL_BIN@ genrsa -out ssl-keys/client.key 2048
+ssl-keys/client.pem: ssl-keys/client.csr ssl-keys/ca.pem ssl-keys/ca.key
+	@OPENSSL_BIN@ x509 -req -in ssl-keys/client.csr -CA ssl-keys/ca.pem -CAkey ssl-keys/ca.key -set_serial 2 -out ssl-keys/client.pem -days 1095
+test-ssl: ssl-keys/set-1.pem ssl-keys/set-2.pem ssl-keys/ca.pem ssl-keys/client.pem
 	$(PYTHON) ./run-tests.py -s
 test: test-non-ssl test-ssl
 
-DISTCLEANFILES += ssl-keys/set-1.pem ssl-keys/set-1.key
+DISTCLEANFILES += ssl-keys/set-1.pem ssl-keys/set-1.key ssl-keys/set-2.pem ssl-keys/set-2.key ssl-keys/ca.pem ssl-keys/ca.key ssl-keys/client.pem ssl-keys/client.key ssl-keys/client.csr
 
 else
 test: test-non-ssl
