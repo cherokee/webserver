@@ -1330,6 +1330,10 @@ e('SSL_CA_LOAD',
   title = "SSL_load_client_CA_file '%s': %s",
   desc  = "A file of PEM formatted certificates should be read to extract data of the certificates found. It is likely there is a problem with your private key.")
 
+e('SSL_CLIENT_CA_NEEDED',
+  title = "TLS client certificate verification requires a CA list file (vserver '%s')",
+  desc  = "Configure ssl_ca_list_file or disable client certificate validation for the virtual server.")
+
 e('SSL_SESSION_ID',
   title = "Unable to set SSL session-id context for '%s': %s",
   desc  = SYSTEM_ISSUE)

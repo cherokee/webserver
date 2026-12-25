@@ -605,8 +605,9 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 			verify_mode |= SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
 		}
 
-		/* Trusted CA certificates
-		*/
+		/* Trusted CA certificates. 'tolerate' accepts any certificate
+		 * and therefore does not need a trust store; the other two
+		 * modes validate the chain and require one. */
 		if (! cherokee_buffer_is_empty (&vsrv->certs_ca)) {
 			rc = SSL_CTX_load_verify_locations (n->context, vsrv->certs_ca.buf, NULL);
 			if (rc != 1) {
@@ -628,8 +629,9 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 			SSL_CTX_set_client_CA_list (n->context, X509_clients);
 			TRACE (ENTRIES, "Setting client CA list: %s on '%s'\n", vsrv->certs_ca.buf, vsrv->name.buf);
-		} else {
-			verify_mode = SSL_VERIFY_NONE;
+		} else if (vsrv->req_client_certs != req_client_cert_tolerate) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_CLIENT_CA_NEEDED, vsrv->name.buf);
+			goto error;
 		}
 
 	}
@@ -644,7 +646,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 #endif
 	}
 
-	SSL_CTX_set_verify_depth (n->context, vsrv->verify_depth);
+	SSL_CTX_set_verify_depth (n->context, (int) vsrv->verify_depth);
 
 	SSL_CTX_set_read_ahead (n->context, 1);
 	SSL_CTX_set_mode (n->context,
