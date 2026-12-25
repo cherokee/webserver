@@ -138,7 +138,7 @@ plan to use before you add a test.
 [[coverage]]
 == What the bench covers
 
-Around 325 numbered tests cover the request path: protocol versions and
+Around 330 numbered tests cover the request path: protocol versions and
 error codes (001 onwards), CGI, virtual hosts, authentication, encoders,
 headers, range requests, caching, the chunked request decoder (315
 onwards) and TLS behaviour (322 onwards). Each new test file has to be
@@ -155,12 +155,19 @@ QA CA and a signed client certificate); the paths are exposed as
 `SSL_CERT_FILE`, `SSL_CERT2_FILE`, `SSL_CA_FILE`,
 `SSL_CLIENT_CERT_FILE` and related constants in `qa/conf.py`.
 
-The TLS tests at 322 onward cover default protocol/cipher negotiation,
-SNI certificate and per-vserver cipher selection, client certificate
-modes and server-wide TLS configuration/startup validation. Tests that
-need their own server-wide TLS settings (or that assert startup
-failure, such as `ssl_client_certs = require` without a CA list) spawn
-a temporary `cherokee-worker` from `Run`; see `325-TLS-Config.py`. For
+The TLS tests at 322 onward cover default protocol/cipher negotiation
+(`322`), SNI certificate and per-vserver cipher selection (`323`),
+client certificate modes (`324`), server-wide TLS configuration and
+startup validation (`325`), raw ClientHello policy enforcement (`326`),
+malformed/truncated handshake, close_notify and abrupt-close robustness
+(`327`), handshake timeout (`328`), client-initiated renegotiation
+rejection (`329`) and slow-reader backpressure/clean shutdown (`330`).
+Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
+raw ClientHello/TLS record construction and parsing, and the
+`LocalServer` temporary-worker context manager used by tests such as
+`328-TLS-Handshake-Timeout.py`. `325-TLS-Config.py` still carries its own
+temporary-worker plumbing; consolidating it on a framework-provided
+server lifecycle helper is planned in the offline TLS plan. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute
