@@ -101,6 +101,9 @@ typedef struct {
 
 typedef struct {
 	cherokee_cryptor_socket_t      base;
+
+	/* Methods */
+	cryptor_client_func_init_t     init;
 } cherokee_cryptor_client_t;
 
 

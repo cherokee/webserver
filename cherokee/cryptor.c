@@ -131,7 +131,7 @@ ret_t
 cherokee_cryptor_client_new (cherokee_cryptor_t         *cryp,
                              cherokee_cryptor_client_t **cryp_client)
 {
-	if (unlikely (cryp->socket_new == NULL))
+	if (unlikely (cryp->client_new == NULL))
 		return ret_error;
 
 	return cryp->client_new (cryp, (void **)cryp_client);
@@ -271,10 +271,8 @@ cherokee_cryptor_client_init (cherokee_cryptor_client_t *cryp,
                               cherokee_buffer_t         *host,
                               void                      *socket)
 {
-	cherokee_socket_status_t foo = socket_closed;
-
-	if (unlikely (CRYPTOR_SOCKET(cryp)->init_tls == NULL))
+	if (unlikely (cryp->init == NULL))
 		return ret_error;
 
-	return CRYPTOR_SOCKET(cryp)->init_tls (cryp, host, socket, NULL, &foo);
+	return cryp->init (cryp, host, socket);
 }

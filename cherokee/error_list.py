@@ -1374,14 +1374,6 @@ e('SSL_CREATE_CTX',
   title = "OpenSSL: Unable to create a new SSL context: %s",
   desc  = SYSTEM_ISSUE)
 
-e('SSL_CTX_LOAD',
-  title = "OpenSSL: '%s': %s",
-  desc  = SYSTEM_ISSUE)
-
-e('SSL_CTX_SET',
-  title = "OpenSSL: cannot set certificate verification paths: %s",
-  desc  = SYSTEM_ISSUE)
-
 e('SSL_SNI_SRV',
   title = "OpenSSL: Could not set SNI server name: %s",
   desc  = SYSTEM_ISSUE)

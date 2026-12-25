@@ -1204,29 +1204,6 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 		return ret_error;
 	}
 
-#if 0
-	/* CA verifications
-	 */
-	re = cherokee_buffer_is_empty (&cryp->vserver_ref->certs_ca);
-	if (! re) {
-		re = SSL_CTX_load_verify_locations (socket->ssl_ctx,
-		                                    socket->vserver_ref->certs_ca.buf, NULL);
-		if (! re) {
-			OPENSSL_LAST_ERROR(error, sizeof(error));
-			LOG_ERROR (CHEROKEE_ERROR_SSL_CTX_LOAD,
-			           socket->vserver_ref->certs_ca.buf, error);
-			return ret_error;
-		}
-
-		re = SSL_CTX_set_default_verify_paths (socket->ssl_ctx);
-		if (! re) {
-			OPENSSL_LAST_ERROR(error, sizeof(error));
-			LOG_ERROR (CHEROKEE_ERROR_SSL_CTX_SET, error);
-			return ret_error;
-		}
-	}
-#endif
-
 	SSL_CTX_set_verify (cryp->ssl_ctx, SSL_VERIFY_NONE, NULL);
 
 	/* New session
@@ -1235,7 +1212,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	if (cryp->session == NULL) {
 		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECTION, error);
-		return ret_error;
+		goto error;
 	}
 
 	/* Set the socket file descriptor
@@ -1244,7 +1221,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	if (re != 1) {
 		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_FD, socket->socket, error);
-		return ret_error;
+		goto error;
 	}
 
 	SSL_set_connect_state (cryp->session);
@@ -1257,7 +1234,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 		if (re <= 0) {
 			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR (CHEROKEE_ERROR_SSL_SNI_SRV, error);
-			return ret_error;
+			goto error;
 		}
 	}
 #endif
@@ -1266,10 +1243,23 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	if (re <= 0) {
 		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
-		return ret_error;
+		goto error;
 	}
 
 	return ret_ok;
+
+error:
+	if (cryp->session != NULL) {
+		SSL_free (cryp->session);
+		cryp->session = NULL;
+	}
+
+	if (cryp->ssl_ctx != NULL) {
+		SSL_CTX_free (cryp->ssl_ctx);
+		cryp->ssl_ctx = NULL;
+	}
+
+	return ret_error;
 }
 
 static ret_t
@@ -1315,7 +1305,7 @@ _client_new (cherokee_cryptor_t         *cryp,
 
 	/* Client */
 	CRYPTOR_SOCKET(n)->free     = (cryptor_socket_func_free_t) _client_free;
-	CRYPTOR_SOCKET(n)->init_tls = (cryptor_socket_func_init_tls_t) _client_init_tls;
+	CRYPTOR_CLIENT(n)->init     = (cryptor_client_func_init_t) _client_init_tls;
 
 	*cryp_client = CRYPTOR_CLIENT(n);
 	return ret_ok;
