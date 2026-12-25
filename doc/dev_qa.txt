@@ -186,9 +186,41 @@ malformed/truncated handshake, close_notify and abrupt-close robustness
 rejection (`329`) and slow-reader backpressure/clean shutdown (`330`).
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
-`LocalServer` temporary-worker context manager. Use `LocalServer` for
-any test that needs a private server-wide configuration instead of
-duplicating config templates and process plumbing:
+`LocalServer` temporary-worker context manager.
+
+Client side:
+
+- `connect(host, port, sni=, verify=, ca_file=, cert=, min_version=,
+  max_version=, ciphers=, timeout=)` opens a TLS client with explicit
+  policy instead of hand-rolled `SSLContext` code.
+- `verify_failure(host, port, sni=, ca_file=, ...)` returns `None` on a
+  successful verified handshake or the OpenSSL/pyOpenSSL error text, so
+  boundary tests can assert on the reason (expired, hostname mismatch,
+  unknown issuer). `peer_cert_der(sock)` returns the presented DER.
+- `http_get(sock, host, path)` sends HTTP/1.1 with `Connection: close`
+  and reads until the server closes; `read_all(sock)` reads raw bytes.
+- `s_client(host, port, args=(), input=, timeout=)` scripts
+  `openssl s_client` and returns `(returncode, output)`; use it for
+  interactive cases like `R` renegotiation (`329`).
+
+Wire level:
+
+- `client_hello(version, ciphers, ...)`, `tls_record(...)`,
+  `parse_records(data)`, `has_server_hello(data)`, `has_alert(data)` and
+  `raw_exchange(host, port, payload)` build and inspect raw records.
+- `fragment_records(data, max_fragment)` splits plaintext records; it is
+  valid for a ClientHello, never for encrypted records, whose tag covers
+  the record length.
+- `memory_bio_client()` / `memory_bio_handshake(host, port, ...)` drive a
+  handshake through `ssl.MemoryBIO`, with `on_outgoing`/`on_incoming`
+  hooks to truncate, corrupt or delay chunks mid handshake. After the
+  handshake, write `sslobj.write()` output from the outgoing BIO to the
+  socket and feed received bytes into the incoming BIO before calling
+  `sslobj.read()`.
+
+Server side: use `LocalServer` for any test that needs a private
+server-wide configuration instead of duplicating config templates and
+process plumbing:
 
 - `LocalServer(extra_server=..., extra_vserver=...)` gives an isolated
   document root, log, port and pid file, and cleans up on exit.
@@ -198,7 +230,7 @@ duplicating config templates and process plumbing:
 - `expect_failure()` runs the worker to completion and returns
   `(returncode, output)` for startup-validation tests (`325`).
 
-Tests `325` and `328` use this helper. For
+Tests `325`, `328`, `329` and `330` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

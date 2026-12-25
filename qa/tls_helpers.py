@@ -17,7 +17,8 @@ import tempfile
 import time
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
-                  CHEROKEE_THEMES, SSL_CERT_FILE, SSL_CERT_KEY_FILE)
+                  CHEROKEE_THEMES, OPENSSL_BIN, SSL_CERT_FILE,
+                  SSL_CERT_KEY_FILE)
 
 # TLS record and handshake constants used by the raw ClientHello helpers.
 CONTENT_ALERT     = 0x15
@@ -81,10 +82,56 @@ def read_all (sock):
 
 
 def http_get (sock, host, path="/"):
-    """Send a simple HTTP/1.0 GET request and read until EOF."""
-    sock.sendall (("GET %s HTTP/1.0\r\nHost: %s\r\n\r\n"
+    """Send a simple GET request and read until the server closes."""
+    sock.sendall (("GET %s HTTP/1.1\r\nHost: %s\r\n"
+                   "Connection: close\r\n\r\n"
                    % (path, host)).encode ())
     return read_all (sock)
+
+
+def peer_cert_der (sock):
+    """Return the peer certificate of an established TLS socket as DER."""
+    return sock.getpeercert (True)
+
+
+def verify_failure (host, port, **kwargs):
+    """Attempt a verified connection and report why it failed.
+
+    Returns ``None`` when the handshake succeeds, otherwise the error
+    text (for example ``certificate has expired`` or ``Hostname
+    mismatch``).  Verification and hostname checking are on by default;
+    pass ``sni=`` for hostname checks and override ``verify`` or
+    ``check_hostname`` only when a test is about something else.
+    """
+    kwargs.setdefault ("verify", True)
+    kwargs.setdefault ("check_hostname", True)
+    try:
+        sock = connect (host, port, **kwargs)
+    except (ssl.SSLError, OSError) as exc:
+        return str (exc)
+    sock.close ()
+    return None
+
+
+def s_client (host, port, args=(), input=b"", timeout=8):
+    """Run `openssl s_client` against host:port and return (rc, output).
+
+    `args` are extra `s_client` options such as ``["-tls1_2"]``.  `rc`
+    is ``None`` when the client had to be killed after `timeout` seconds.
+    """
+    cmd = [OPENSSL_BIN, "s_client", "-connect", "%s:%d" % (host, port)]
+    cmd.extend (args)
+    proc = subprocess.Popen (cmd,
+                             stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+    try:
+        out, _ = proc.communicate (input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill ()
+        proc.communicate ()
+        return None, ""
+    return proc.returncode, out.decode ("utf-8", "replace")
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +233,87 @@ def raw_exchange (host, port, payload, timeout=3, half_close=False):
     finally:
         raw.close ()
     return b"".join (chunks)
+
+
+def fragment_records (data, max_fragment=1):
+    """Re-emit a TLS record stream with payloads split into small records.
+
+    Only valid for plaintext records: the ClientHello from
+    `client_hello()` or an unencrypted handshake flight.  Splitting an
+    encrypted record changes its authenticated length, so the peer
+    rejects it with `bad_record_mac`; to fragment application data,
+    write smaller chunks instead.  Empty records are dropped, since a
+    zero-length payload is not a legal record.
+    """
+    out = b""
+    for content_type, version, payload in parse_records (data):
+        for offset in range (0, len (payload), max_fragment):
+            out += tls_record (content_type, version,
+                               payload[offset:offset + max_fragment])
+    return out
+
+
+def memory_bio_client (context=None):
+    """Return (sslobj, incoming, outgoing) for a MemoryBIO TLS client.
+
+    The client is permissive (no verification, no hostname check) so
+    tests can drive exact record bytes without relying on client-side
+    policy.  Pass a configured SSLContext to change that.
+    """
+    if context is None:
+        context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    incoming = ssl.MemoryBIO ()
+    outgoing = ssl.MemoryBIO ()
+    sslobj = context.wrap_bio (incoming, outgoing, server_side=False)
+    return sslobj, incoming, outgoing
+
+
+def memory_bio_handshake (host, port, context=None, timeout=3,
+                          on_outgoing=None, on_incoming=None):
+    """Complete a client handshake driven by MemoryBIO over a socket.
+
+    `on_outgoing`/`on_incoming` receive each byte chunk before it reaches
+    the wire or the BIO and may return replacement bytes (`None` keeps
+    the chunk).  That is the hook for truncating, corrupting or delaying
+    chunks mid handshake; `fragment_records` may be used on the
+    plaintext ClientHello, but not on encrypted chunks.  Returns
+    ``(sslobj, sock, incoming, outgoing)``; the caller owns `sock` and
+    must close it, while post-handshake data is exchanged by writing
+    `sslobj.write()` output from `outgoing` to the socket and feeding
+    received bytes into `incoming` before calling `sslobj.read()`.
+    """
+    sock = socket.create_connection ((host, port), timeout)
+    sock.settimeout (timeout)
+    sslobj, incoming, outgoing = memory_bio_client (context)
+
+    def _flush ():
+        data = outgoing.read ()
+        if not data:
+            return
+        if on_outgoing is not None:
+            data = on_outgoing (data) or data
+        sock.sendall (data)
+
+    try:
+        while True:
+            try:
+                sslobj.do_handshake ()
+                break
+            except ssl.SSLWantReadError:
+                _flush ()
+                chunk = sock.recv (16384)
+                if not chunk:
+                    raise ssl.SSLEOFError ("connection closed during handshake")
+                if on_incoming is not None:
+                    chunk = on_incoming (chunk) or chunk
+                incoming.write (chunk)
+        _flush ()
+    except Exception:
+        sock.close ()
+        raise
+    return sslobj, sock, incoming, outgoing
 
 
 # ---------------------------------------------------------------------------

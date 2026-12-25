@@ -1,9 +1,8 @@
 from base import *
 
 from conf import OPENSSL_BIN
-from tls_helpers import connect
+from tls_helpers import connect, s_client
 import os
-import subprocess
 
 
 class Test (TestBase):
@@ -21,22 +20,11 @@ class Test (TestBase):
         # renegotiation.  The server disables renegotiation, so the client
         # must receive the corresponding alert instead of a second
         # handshake.
-        cmd = [OPENSSL_BIN, "s_client",
-               "-connect", "%s:%d" % (host, port),
-               "-tls1_2"]
-
-        proc = subprocess.Popen (cmd,
-                                 stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT)
-        try:
-            out, _ = proc.communicate (input=b"R\n", timeout=8)
-        except subprocess.TimeoutExpired:
-            proc.kill ()
-            proc.communicate ()
+        rc, out = s_client (host, port, args=["-tls1_2"], input=b"R\n")
+        if rc is None:
             return -1
 
-        text = out.decode ("utf-8", "replace").lower ()
+        text = out.lower ()
         if "no renegotiation" not in text:
             return -1
 

@@ -2,7 +2,7 @@ from base import *
 
 from conf import (SSL_CERT_FILE, SSL_CERT_KEY_FILE,
                   SSL_CA_FILE, SSL_CLIENT_CERT_FILE, SSL_CLIENT_KEY_FILE)
-import socket
+from tls_helpers import connect, http_get
 import ssl
 
 CONF = """
@@ -72,39 +72,12 @@ class Test (TestBase):
             "ca":    SSL_CA_FILE,
         }
 
-    def _connect (self, host, port, sni, cert=None):
-        ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
-        ctx.verify_mode    = ssl.CERT_NONE
-        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
-
-        if cert is not None:
-            ctx.load_cert_chain (cert[0], cert[1])
-
-        raw = socket.create_connection ((host, port), 5)
-        raw.settimeout (5)
-        try:
-            return ctx.wrap_socket (raw, server_hostname=sni)
-        except Exception:
-            raw.close ()
-            raise
-
-    def _request (self, sock, host):
-        sock.sendall (("GET /index.html HTTP/1.1\r\nHost: %s\r\n"
-                       "Connection: close\r\n\r\n" % host).encode ())
-        data = b""
-        while True:
-            chunk = sock.recv (4096)
-            if not chunk:
-                break
-            data += chunk
-        return data
-
     def _works (self, host, port, sni, cert=None):
         try:
-            s = self._connect (host, port, sni, cert)
+            s = connect (host, port, sni=sni, cert=cert,
+                         max_version=ssl.TLSVersion.TLSv1_2)
             try:
-                reply = self._request (s, sni)
+                reply = http_get (s, sni, "/index.html")
                 return b"MTLS-324" in reply
             finally:
                 s.close ()
