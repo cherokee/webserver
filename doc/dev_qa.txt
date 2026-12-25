@@ -150,10 +150,32 @@ Fixtures are produced on the fly: shell CGI scripts written by
 the interpreter that runs the harness. Avoid depending on PHP for new
 tests; shell scripts that `cat` the request body are enough for most
 cases. TLS tests use the certificates generated under `qa/ssl-keys` by
-`make test-ssl` (server certificate `set-1`, SNI certificate `set-2`, a
-QA CA and a signed client certificate); the paths are exposed as
-`SSL_CERT_FILE`, `SSL_CERT2_FILE`, `SSL_CA_FILE`,
-`SSL_CLIENT_CERT_FILE` and related constants in `qa/conf.py`.
+`make test-ssl`; the paths are exposed as `SSL_*` constants in
+`qa/conf.py` derived from `qa/conf.py.pre`.
+
+The certificate fixtures form a fixed graph (serials are deterministic so
+tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
+`qa/ca-sign.cnf` and the `qa/*.ext` files the extensions):
+
+- `set-1` - self-signed default server certificate.
+- `set-2` - self-signed `CN=second.local`, used for SNI.
+- `ca` - QA root CA (`SSL_CA_FILE`), also the trust anchor below.
+- `client` - client leaf signed directly by the root CA (serial 2).
+- `int` - intermediate CA signed by the root (serial 10, `CA:TRUE`).
+- `chain` - `CN=localhost` server leaf with SANs `localhost`/`127.0.0.1`,
+  signed by the intermediate (serial 20); `chain-full` is the leaf plus
+  the intermediate, for `ssl_certificate_file` when a full chain is
+  needed.
+- `int-client` - client leaf signed by the intermediate (serial 21).
+- `expired` / `future` - root-signed leaves with fixed validity windows
+  (notAfter 2021 and notBefore 2035), so only the dates are wrong. Both
+  are produced with `openssl ca` (see `qa/ca-sign.cnf`) because a
+  portable `openssl x509` invocation cannot backdate a certificate.
+- `encrypted` - `set-1.key` encrypted with AES-256, passphrase
+  `SSL_KEY_PASSPHRASE` (also hard-coded in the `qa/Makefile.am` rule).
+
+A mismatched cert/key pair needs no file of its own: pairing `set-1.pem`
+with `set-2.key` makes the server fail startup, as does `encrypted.key`.
 
 The TLS tests at 322 onward cover default protocol/cipher negotiation
 (`322`), SNI certificate and per-vserver cipher selection (`323`),

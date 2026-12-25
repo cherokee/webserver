@@ -1,0 +1,4 @@
+# Extensions for QA client leaf certificates.
+basicConstraints = CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = clientAuth

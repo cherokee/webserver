@@ -25,6 +25,28 @@ SSL_CA_FILE            = "ssl-keys/ca.pem"
 SSL_CLIENT_CERT_FILE   = "ssl-keys/client.pem"
 SSL_CLIENT_KEY_FILE    = "ssl-keys/client.key"
 
+# Intermediate chain fixtures: the QA root CA signs the intermediate CA,
+# which signs the chain server and client certificates.
+SSL_INT_CA_FILE            = "ssl-keys/int.pem"
+SSL_INT_CA_KEY_FILE        = "ssl-keys/int.key"
+SSL_CHAIN_CERT_FILE        = "ssl-keys/chain.pem"
+SSL_CHAIN_CERT_FULL_FILE   = "ssl-keys/chain-full.pem"
+SSL_CHAIN_CERT_KEY_FILE    = "ssl-keys/chain.key"
+SSL_INT_CLIENT_CERT_FILE   = "ssl-keys/int-client.pem"
+SSL_INT_CLIENT_KEY_FILE    = "ssl-keys/int-client.key"
+
+# Validity boundary fixtures, both signed by the QA root CA so only the
+# dates are wrong.  Use with mismatch checks against the current time.
+SSL_EXPIRED_CERT_FILE  = "ssl-keys/expired.pem"
+SSL_EXPIRED_KEY_FILE   = "ssl-keys/expired.key"
+SSL_FUTURE_CERT_FILE   = "ssl-keys/future.pem"
+SSL_FUTURE_KEY_FILE    = "ssl-keys/future.key"
+
+# set-1.key encrypted with RSA AES-256; the passphrase matches the
+# -passout argument in qa/Makefile.am.
+SSL_ENCRYPTED_KEY_FILE = "ssl-keys/encrypted.key"
+SSL_KEY_PASSPHRASE     = "cherokee-qa-tls"
+
 # Misc options
 SERVER_DELAY      = 10
 

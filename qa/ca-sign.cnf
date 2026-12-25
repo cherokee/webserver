@@ -1,0 +1,38 @@
+# Signing configuration for the QA certificates that need fixed validity
+# dates (expired and not-yet-valid leaves).  The root CA key from
+# openssl.cnf is the issuer; each certificate type gets its own database
+# directory so parallel make invocations cannot race on the serial file.
+# Selected with `openssl ca -config ca-sign.cnf -name <section>`.
+
+[ ca ]
+default_ca = expired_ca
+
+[ expired_ca ]
+dir               = ./ssl-keys/expired.d
+database          = $dir/index.txt
+new_certs_dir     = $dir/newcerts
+serial            = $dir/serial
+certificate       = ./ssl-keys/ca.pem
+private_key       = ./ssl-keys/ca.key
+default_md        = sha256
+policy            = policy_any
+x509_extensions   = dated_ext
+
+[ future_ca ]
+dir               = ./ssl-keys/future.d
+database          = $dir/index.txt
+new_certs_dir     = $dir/newcerts
+serial            = $dir/serial
+certificate       = ./ssl-keys/ca.pem
+private_key       = ./ssl-keys/ca.key
+default_md        = sha256
+policy            = policy_any
+x509_extensions   = dated_ext
+
+[ policy_any ]
+commonName = supplied
+
+[ dated_ext ]
+basicConstraints = CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
