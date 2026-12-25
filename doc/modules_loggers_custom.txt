@@ -29,6 +29,12 @@ evaluated right before writing each log entry:
 |`${time_secs}`          |1239185281                 |Time: seconds since Epoch
 |`${time_msecs}`         |18446744071655350332       |Time: milliseconds since Epoch
 |`${transport}`          |https                      |Transport type: `http` or `https`
+|`${tls_protocol}`       |TLSv1.3                    |TLS protocol version
+|`${tls_cipher}`         |TLS_AES_256_GCM_SHA384     |Negotiated TLS cipher suite
+|`${tls_sni}`            |example.com                |TLS SNI server name requested by the client
+|`${tls_session_reused}` |yes                        |Whether the TLS session was resumed: `yes` or `no`
+|`${tls_client_verify}`  |OK                         |Client certificate verification: `OK`, `NONE` or the verification error
+|`${tls_client_dn}`      |/CN=client                 |Subject of the presented client certificate
 |`${user_remote}`        |guest                      |Remote user (authentication)
 |`${vserver_name}`       |default                    |Virtual Server nick name
 |`${vserver_name_req}`   |example.com                |Requested host (Host: header), or vserver nickname if absent
@@ -37,6 +43,10 @@ evaluated right before writing each log entry:
 |`${http_user_agent}`    |Mozilla/1.0.0              |"User-Agent:" header of the request
 |`${http_cookie}`        |key=val                    |"Cookie:" header of the request
 |===================================================================================
+
+The `tls_*` variables render `-` for requests that did not arrive over
+TLS. `${tls_client_verify}` is `NONE` when the client presented no
+certificate and `${tls_client_dn}` is `-` then.
 
 The templating subsystem provides slicing support in pretty much the
 same way that the Python strings do, allowing to use specific portions
