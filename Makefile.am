@@ -68,6 +68,8 @@ debian_testing_chroot.sh
 
 
 EXTRA_DIST =                    \
+contributing.md                 \
+SECURITY.md                     \
 http-cherokee.xml               \
 cherokee.spec                   \
 cherokee.spec.in                \

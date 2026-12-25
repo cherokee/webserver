@@ -98,6 +98,9 @@ The project website hosts the documentation and the downloads:
 
     http://www.cherokee-project.com/
 
+Do not report security problems in the issue tracker. The
+``SECURITY.md`` file explains how to reach the maintainers privately.
+
 
 Frequently Asked Questions (FAQ)
 --------------------------------
