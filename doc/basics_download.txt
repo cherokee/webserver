@@ -3,37 +3,33 @@
 Download
 --------
 
-Cherokee can be downloaded from the Cherokee Web Server download site
-or any of its mirrors. Some users of Cherokee on unix-like systems
-will be better off downloading and compiling a source version. The
-build process is easy, and it allows you to customize your server to
-suit your needs.
+Cherokee is developed on link:https://github.com/cherokee/webserver[GitHub].
+The link:http://www.cherokee-project.com/downloads.html[downloads page]
+lists binary packages for the distributions that maintain one, and
+links to the source archives.
 
-Anyway, we provide binary packages for some operating systems and
-GNU/Linux distributions:
-	http://www.cherokee-project.com/downloads.html
+The source code is available either as a tarball of the latest code:
 
+---------------------------------------------------------------------------
+wget https://github.com/cherokee/webserver/archive/master.tar.gz -O - | tar zxvf -
+---------------------------------------------------------------------------
 
-The latest stable code is at your disposal at:
-
-------------------------------------------------------------------------------
-wget https://github.com/cherokee/webserver/archive/master.tar.gz -O -| tar zxvf -
-------------------------------------------------------------------------------
-
-Alternatively you can access our Git repository. Our current master
-repository will contain only stable changes which are verified with our
-quality assurance suite. We highly appreciate it if you could follow up
-with commits, and report issues using the most recent version.
-
-To take a copy of our source code repository, simply use:
+or through Git:
 
 ---------------------------------------------------------------------------
 git clone https://github.com/cherokee/webserver.git
 ---------------------------------------------------------------------------
 
-To update, simply use:
+To update an existing clone:
 
 ---------------------------------------------------------------------------
 git pull
-git clean
+---------------------------------------------------------------------------
+
+The `master` branch carries the latest development code. Releases are
+tagged on the same branch, so check out a tag if you need a known
+release instead:
+
+---------------------------------------------------------------------------
+git checkout v1.2.104
 ---------------------------------------------------------------------------

@@ -8,14 +8,11 @@ Installation on Unix
 
 If you have a prepackaged version of Cherokee available in your
 Unix/Linux favorite variant, please use the provided installation
-mechanism of choice. This will provide you with automatic bootup
-scripts, consistency and dependency checks, and an easy upgrade path
-tailored to your system whenever a new package is available.
+mechanism of choice. It will take care of the bootup scripts and the
+dependency checks for you.
 
-Skip through to the link:#APT[APT] section of this document if you are using Debian or Ubuntu.
-
-If you do not find a prepackaged version that suits your needs, you
-can always download and compile your own.
+If no recent package exists for your platform, download and compile
+your own.
 
 [[quickstart]]
 Quickstart
@@ -30,6 +27,11 @@ Quickstart
             --sysconfdir=/etc        \
             --with-wwwroot=/var/www
 -----------------------------------------
++
+If you are building from a Git checkout rather than a release tarball,
+run `./autogen.sh` with the same arguments instead. It generates
+`./configure` and runs it for you. That path needs autoconf 2.71 or
+newer, automake, libtool and Python 3.8 or newer.
 
 . Compile the package:
 +
@@ -57,23 +59,34 @@ used parameters are these:
 [cols="43%,57%",options="header"]
 |======================================================================
 |Parameter               |Description
-|`--with-wwwroot=DIR`    |Specify the webserver root directory
-|`--with-wwwuser=USER`   |Custom username under which the server will run
-|`--with-wwwgroup=GROUP` |Custom group under which the server will run
+|`--prefix=DIR`          |Installation prefix
+|`--sysconfdir=DIR`      |Configuration directory
+|`--localstatedir=DIR`   |Runtime state directory (pid files, graphs)
+|`--with-wwwroot=DIR`    |Default web root directory
+|`--with-cgiroot=DIR`    |Default CGI directory
+|`--with-wwwuser=USER`   |User under which the server will run
+|`--with-wwwgroup=GROUP` |Group under which the server will run
+|`--with-php=PATH`       |Path to php-fpm or php-cgi
+|`--with-python=PATH`    |Python 3 interpreter for build, docs and QA (3.8 or newer)
+|`--with-admin-python=PATH` |Python 2 interpreter for cherokee-admin
+|`--with-libssl[=DIR]`   |Build with OpenSSL support (default yes; `no` disables it)
+|`--enable-admin`        |Require cherokee-admin instead of skipping it when Python 2 is missing
+|`--disable-admin`       |Do not build cherokee-admin
+|`--enable-internal-pcre`|Use the bundled PCRE instead of the system library
+|`--enable-static-module=MODULE`|Link the listed modules statically; `all` builds a self-contained worker
+|`--disable-ipv6`        |Disable IPv6 support
 |`--disable-epoll`       |Disable epoll() support
 |`--disable-pthread`     |Disable threading support
 |`--disable-readdir_r`   |Disable readdir_r usage
-|`--disable-ipv6`        |Disable IPv6 support
 |`--disable-pam`         |Disable PAM support
-|`--disable-admin`       |Skips cherokee-admin installation
-|`--disable-largefile`   |omit support for large files
-|`--enable-internal-pcre`|Enable internal PCRE
-|`--disable-nls`         |do not use Native Language Support
+|`--disable-nls`         |Disable native language support
+|`--with-mysql[=PATH]`   |MySQL client library support
+|`--with-ldap[=PATH]`    |LDAP support
+|`--with-geoip[=PATH]`   |GeoIP support
+|`--with-ffmpeg[=PATH]`  |Streaming module support
 |`--enable-beta`         |Enable beta development
 |`--enable-trace`        |Enable the tracing mechanism
 |`--enable-backtraces`   |Enable backtraces on error
-|`--disable-epoll`       |Disable epoll() support
-|`--enable-static-module=MODULE`| build listed modules as static. Accepts ALL
 |======================================================================
 
 [[autostart]]
@@ -94,141 +107,13 @@ each distribution offers its own tools to do so.
 
 
 
-[[APT]]
-APT
-~~~
+[[packages]]
+Distribution packages
+~~~~~~~~~~~~~~~~~~~~~
 
-This section is intended for those who use Debian and Ubuntu and want
-to use the latest -and greatest- version of Cherokee when it is not
-yet available on the APT repositories. You can do several things
-besides installing manually.
-
-For Ubuntu users, simply use the PPA repository. Normally when a new
-Cherokee version is released, the repositories will be swiftly
-updated. Simply type:
-
-----
-sudo add-apt-repository ppa:cherokee-webserver
-----
-
-That will add the PPA keys. You just need to sudo apt-get update
-afterwards.
-
-Please note that there are two Launchpad Cherokee repositories: the
-link:https://edge.launchpad.net/~cherokee-webserver/+archive/ppa/+packages[current]
-(stable) repository and the new repository called
-link:https://edge.launchpad.net/~cherokee-webserver/+archive/i-tse[i-tse]
-('new' in Cherokee language).
-
-Everytime a new cherokee version is released it goes straight to the
-the i-tse repository. If no critical bugs are found or no new version
-is released within 8 days, this version is then moved moved to the
-current PPA. It is also pushed to Debian Unstable.
-
-Doing this ensures that production servers using the current version
-get a tested version every time they upgrade.
-
-If you want to use the i-tse ( NEW ) version just add the new repository:
-
-.Ubuntu Lucid
-----
-sudo add-apt-repository ppa:cherokee-webserver/i-tse
-----
-
-.Karmic, Jaunty, Hardy: add this to your sources.list
-----
-deb http://ppa.launchpad.net/cherokee-webserver/i-tse/ubuntu YOURVERSION main
-----
-
-For Debian users, you will have to use packages from 'Unstable' or
-'Testing' if you want to keep up.
-
-Cherokee does not have deep dependencies, so apt-pinning might be
-enough for you.
-
-The APT suite can handle more than one set of packages with
-different priorities. If you want to get the latest Cherokee off
-unstable, you can make your /etc/apt/sources.list be:
-
-------------------------------------------------------------
- deb http://ftp.debian.org/debian/ lenny main
- deb-src http://ftp.debian.org/debian/ lenny main
-
- deb http://ftp.debian.org/debian/ sid main
- deb-src http://ftp.debian.org/debian/ sid main
-------------------------------------------------------------
-
-And set your preferences to lenny in /etc/apt/preferences:
-
-------------------------------------------------------------
- Package: *
- Pin: release a=stable
- Pin-priority: 900
-
- Package: *
- Pin: release a=testing
- Pin-priority: 200
-------------------------------------------------------------
-
-Just make the pin-priority lower. Then, `aptitude update` to get the
-full lists, and install Cherokee from unstable:
-
-----
-# aptitude -t testing install cherokee
-----
-
-This will probably pull newer versions of libssl-dev, libssl0.9.8 and
-mysql-common to fulfill dependencies. Of course, this _might_ break
-other packages depending on those specific versions, but it is not
-very likely.
-
-
-[[debian_from_source]]
-Debian package from source
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-PPA and Unstable repositories keep up to date with the latest Cherokee
-releases. Usually the time lapse between releasing a new version and
-having the repositories updated is really short.
-
-However, in the event that they arent, some options remain if you want
-to enjoy the latest Cherokee enhancements. Besides building directly
-from our GIT repository, you can build from source for
-Debian/Ubuntu. You will be able to build it cleanly in a `.deb`
-package with dependencies, and push the new release as fast as
-possible to production.
-
-The process is very straight forward. As with any Debian package, it
-should be enough just to download the source package, get its
-build-dependencies, and build.
-
-----
-$ apt-get source cherokee
-(...)
-$ sudo apt-get build-dep cherokee
-(...)
-$ cd cherokee-*     # depending on your version
-$ debuild
-----
-
-Of course, if you want to contribute to Debian/Ubuntu packaging, it is
-a _bit_ more involved.
-
-You should instead clone the Git repository at
-link:git://git.debian.org/collab-maint/cherokee.git[git://git.debian.org/collab-maint/cherokee.git]
-
-After that, the process for building is very similar. You only need to
-get Cherokee's official sources, which can be done running the
-following command within the Cherokee tree:
-
-----
-$ uscan --force
-----
-
-And build using git-buildpackage:
-
-----
-$ git-buildpackage
-----
-
-That's it.
+Cherokee was packaged by several distributions, but those packages have
+not been updated for years: Debian last shipped 1.0.8 in squeeze, and
+the project's Ubuntu PPAs stop at 1.2.101 for Ubuntu 13.10. If your
+distribution still carries a Cherokee package and its version suits
+you, use it. Otherwise, the Quickstart above builds the current
+source.

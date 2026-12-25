@@ -18,9 +18,8 @@ In principle, provided you have the required tools in your system, it
 should be as easy as:
 
 ----
-    git clone --recursive git://github.com/cherokee/webserver.git ~/cherokee
-    cd ~/cherokee_dev
-    git submodule update --init #not needed on Git >= 1.6.5
+    git clone https://github.com/cherokee/webserver.git ~/cherokee
+    cd ~/cherokee
     ./autogen.sh --enable-beta --enable-trace
     make
 ----

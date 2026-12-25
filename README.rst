@@ -14,28 +14,30 @@ Compiling from source
 Building from the repository
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-To build from the repository, you will require ``autoconf``, ``automake``, and
-``libtool`` tools to be available, typically available on your distribution
-either by default or by running the following on Debian-based systems::
+To build from the repository you need ``autoconf`` (2.71 or newer),
+``automake``, ``libtool`` and ``python3`` (3.8 or newer), plus the
+``libssl`` development files if you want TLS support. On Debian-based
+systems::
 
     sudo apt-get install autoconf automake libtool libtool-bin python3 libssl-dev
 
-You also may need to install the ``libtool-bin`` package, depending on the
-distribution and architecture.
-
 For Yum-based systems, such as RedHat, CentOS or Fedora::
 
-    sudo yum install autoconf automake libtool
+    sudo yum install autoconf automake libtool python3 openssl-devel
 
 or, for Pacman-based systems such as ArchLinux::
 
-    sudo pacman -Sy autoconf automake libtool
+    sudo pacman -Sy autoconf automake libtool openssl
 
-To check out the code from GitHub, do the following::
+On recent clang releases, ``cherokee/common.h`` can clash with the C23
+``true``/``false`` keywords. If the build stops there, pass
+``CFLAGS=-std=gnu11`` to ``./autogen.sh`` or ``make``.
 
-    git clone http://github.com/cherokee/webserver.git
+To check out the code from GitHub, run::
 
-Once cloned, ``cd`` into the resulting source directory and run 
+    git clone https://github.com/cherokee/webserver.git
+
+Once cloned, ``cd`` into the resulting source directory and run
 ``./autogen.sh`` to set up the environment and generate ``./configure``::
 
     cd webserver
@@ -43,9 +45,8 @@ Once cloned, ``cd`` into the resulting source directory and run
     make
     make install
 
-``./autogen.sh`` will accept any optional parameters otherwise typically passed
-to ``./configure``; in doing so you can avoid needing to run ``./configure``
-separately.
+``./autogen.sh`` accepts the same options as ``./configure`` and runs it
+for you, so you do not need to call both.
 
 Several examples of using ``./autogen.sh`` follow shortly in the
 `Frequently Asked Questions (FAQ)`_ section.
@@ -53,24 +54,23 @@ Several examples of using ``./autogen.sh`` follow shortly in the
 Building from a tar.gz file
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-After downloading (likely from http://www.cherokee-project.com/downloads.html)
-and extracting, you should run ``./configure``, with options as appropriate.
-The standard options are documented in the ``INSTALL`` file.  Typically,
-the most interesting options are:
+After downloading and extracting a release tarball, run ``./configure`` with
+the options that suit your system; ``./configure --help`` lists them all.
+Typically the most interesting options are:
 
 * the usual ``--prefix=/usr``
 * ``--localstatedir=/var``
 * ``--sysconfdir=/etc``
 
-After running ``./configure``, issues the ``make`` command, and then ``make
-install`` (excuting this last command as root if the destination permissions
+After running ``./configure``, run ``make``, and then ``make install``
+(executing this last command as root if the destination permissions
 require that).
 
 Tying this all together will result in commands like the following::
 
-    wget http://www.cherokee-project.com/download/trunk/cherokee-latest-snapshot.tar.gz
-    tar xf cherokee-latest-snapshot.tar.gz
-    cd cherokee-latest-snapshot
+    wget https://github.com/cherokee/webserver/archive/refs/tags/v1.2.104.tar.gz
+    tar xf v1.2.104.tar.gz
+    cd webserver-1.2.104
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var
     make
     sudo make install
@@ -131,15 +131,6 @@ How to build everyhing statically
 ::
 
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --enable-static-module=all
-
-How to build a MacOS X binary package
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-::
-
-    ./autogen.sh --prefix=/usr/local --with-wwwroot=/Library/WebServer/Documents --with-wwwuser=www --with-wwwgroup=www --with-mysql=no --with-ffmpeg=no --with-ldap=no --enable-beta
-    make -j8
-    packages/osx/build.py
 
 Development
 ^^^^^^^^^^^

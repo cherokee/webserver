@@ -35,23 +35,25 @@ If you intend to build Cherokee from source however, you will need
 several tools and libraries.
 
 * Building tools: Cherokee is built on top of the autoconf and
-  automake tools, hence your system has to have some basic system
-  programs like an sh shell, make and an ANSI C compiler. We have
-  compiled Cherokee in various platforms with different compilers, so
-  it shouldn't be a problem.
+  automake tools, so you need a shell, make, a C compiler, autoconf
+  2.71 or newer, automake and libtool. When building from a Git
+  checkout, `./autogen.sh` regenerates `./configure` and runs it. The
+  generated build files are not committed, so a release tarball is the
+  only thing you can build with plain `./configure`.
 
-* Python: Cherokee has an administration web interface written in
-  Python, so if you intend to use cherokee-admin you will need this.
-  For disk space constrained environments this won't be an issue
-  since you would probably want to make a minimal install in your
-  destination host, preconfigured elsewhere. This programming language
-  is also used to generate the documentation, and Cherokee includes a
-  number of Quality Assurance tests written in it as well. If you are
-  planning to contribute code into the project, or you just want to
-  test everything is working in the server, you will need a Python
-  interpreter installed on your system. The main Python releases
-  targeted by our developers are 2.4, 2.5 and 2.6. Anything other than
-  that is not guaranteed to work at the moment.
+* Python 3: the build scripts that generate the error tables, the
+  documentation tooling and the QA suite all need Python 3.8 or newer.
+  Configure looks for `python3` by default; pass `--with-python=PATH`
+  to point it at a specific interpreter.
+
+* Python 2 (optional): link:other_bundle_cherokee-admin.html[cherokee-admin],
+  the legacy web configuration interface, is written in Python 2.
+  Configure detects a Python 2 interpreter (`python2`, `python2.7`,
+  ...) or takes one with `--with-admin-python=PATH`. If none is found,
+  cherokee-admin is skipped with a warning; pass `--enable-admin` to
+  make that a hard error instead, or `--disable-admin` to skip it on
+  purpose. The rest of the server and the QA suite do not need
+  Python 2.
 
 * If you are building Cherokee in a non-POSIX compliant platform,
   you will need a POSIX threads implementation. Although
@@ -59,8 +61,8 @@ several tools and libraries.
   it will have a dramatic impact in scalability.
 
 * If you want to make a build that serves secure content, you will
-  need TLS libraries. Cherokee ships with support for the OpenSSL
-  backend, but the architecture is completely modular and any other
-  backend can be implemented. You need to have the development files
-  of the chosen backend libraries in order to build a package that
-  suits your needs.
+  need the OpenSSL development files. Cherokee ships with an OpenSSL
+  backend; pass `--with-libssl=DIR` if the library is in a
+  non-standard location, or `--with-libssl=no` to build without TLS.
+  Tools that drive the server over TLS (the QA suite, for instance)
+  also need an `openssl` binary on the PATH.

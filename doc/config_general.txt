@@ -17,9 +17,9 @@ image::media/images/admin_general_networking.png[Network]
 IPv6 support
 ^^^^^^^^^^^^
 The IPv6 configuration key brings the possibility of activating or
-deactivating the IPv6 support at the server. If Cherokee has been
-compiled with IPv6 support (--with-ipv6), this configuration entry
-will be fully functional, otherwise it will be ignored.
+deactivating the IPv6 support at the server. IPv6 is compiled in by
+default; if Cherokee was built with `--disable-ipv6`, this
+configuration entry will be ignored.
 
 
 SSL/TLS Back-end
@@ -44,11 +44,14 @@ itself.
 |=======================================================
 |Parameters |Description
 |Product    |Cherokee
-|Minor      |Cherokee/0.98
-|Minimal    |Cherokee/0.98.3
-|OS         |Cherokee/0.98.3 (UNIX)
-|Full       |Cherokee/0.98.3 b2955 (UNIX)
+|Minor      |Cherokee/1.3
+|Minimal    |Cherokee/1.3.0
+|OS         |Cherokee/1.3.0 (UNIX)
+|Full       |Cherokee/1.3.0 b20260101_a1b2c3d (UNIX)
 |=======================================================
+
+Development builds append a build identifier (`b<date>_<hash>`);
+release builds omit it.
 
 By default, Cherokee will use *Full*.
 

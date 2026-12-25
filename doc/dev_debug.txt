@@ -23,7 +23,7 @@ application), there are some helpful tools available for you.
   with debug information just execute make like this:
 +
 ----
-  make V=1 CFLAGS="-O0 -gdb3"
+  make V=1 CFLAGS="-O0 -ggdb3"
 ----
 +
 And then you will be able to execute under a debugger (gdb).

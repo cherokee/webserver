@@ -64,4 +64,4 @@ If you want to learn more about 'configure' you can run `./configure
 --help`. The list of parameter is extensive, so you might want to take
 a look at it, particularly if you are a developer. Some of the most
 used parameters are listed on the
-link_basics_installation_unix.html[Unix instructions].
+link:basics_installation_unix.html[Unix instructions].
