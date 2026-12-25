@@ -147,7 +147,7 @@ file extensions and has the encoding enabled. Set the rule to be
 non-final. That should do the trick.
 
 [[faq11]]
-== I can't set TLS/SSL in Cherokee-Admin. There's no TLS/SSL (and nothing in the pulldown) for me.
+== I can't set TLS/SSL in cherokee-admin. There's no TLS/SSL (and nothing in the pulldown) for me.
 
 Cherokee was built without OpenSSL support. Install the OpenSSL
 development files (the `libssl-dev` or `openssl-devel` package) and

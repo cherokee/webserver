@@ -18,7 +18,7 @@ instructions], not as a replacement, and as such it only covers the
 section specific to Cherokee: the configuration of the web server.
 
 You should really use the recommended method, which is using the
-configuration wizard provided by Cherokee-Admin. Simply go to the
+configuration wizard provided by cherokee-admin. Simply go to the
 virtual server list page and click on the `Add` button at the top of
 the panel to show the list of available wizards.
 

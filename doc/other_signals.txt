@@ -3,7 +3,7 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:other.html[Other information]
 
-link:other_bundle_cherokee-admin.html[Cherokee-Admin] is all you need to
+link:other_bundle_cherokee-admin.html[cherokee-admin] is all you need to
 interact with Cherokee. However, should you want to tap directly into
 the underlying communication mechanism you would need to send the
 supported signals to the  link:other_bundle_cherokee.html[cherokee] process.

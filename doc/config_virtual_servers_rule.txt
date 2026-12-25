@@ -191,7 +191,7 @@ and caching.
 This allows to manage the configuration of *HTTP Cache headers* used
 to identify cacheable content.
 
-HTTP/1.1 defines caching methods in HTTP. Cherokee-Admin can
+HTTP/1.1 defines caching methods in HTTP. cherokee-admin can
 automatically adjust the `Cache-Control` and `Expire` headers depending
 on the values you have configured. The available options are:
 

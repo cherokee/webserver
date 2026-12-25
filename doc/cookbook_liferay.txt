@@ -76,7 +76,7 @@ you could be using the proxy machine also to serve other contents. We
 are only going to set Cherokee's HTTP reverse proxy handler to hit the
 server running Liferay at port 8080.
 
-Launch Cherokee-Admin on your proxy machine, create a rule that
+Launch cherokee-admin on your proxy machine, create a rule that
 matches the desired path on your web server hierarchy -`/liferay` for
 instance- in your virtual server of choice, and define the `HTTP
 reverse proxy` handler from within the `Handler` tab.

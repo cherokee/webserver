@@ -1,4 +1,4 @@
-= Validator: Htdigest
+= Validator: htdigest
 
 [role="breadcrumb"]
 link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]

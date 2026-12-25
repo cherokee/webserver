@@ -75,7 +75,7 @@ for a hassle-free configuration.
 == Setting up Cherokee with the wizard
 
 You should really use the recommended method, which is using the
-configuration wizard provided by Cherokee-Admin. Simply go to the
+configuration wizard provided by cherokee-admin. Simply go to the
 virtual server list page and click on the `Add` button at the top of
 the panel to show the list of available wizards. This will allow you
 to set up a new dedicated virtual host for your Rails application.

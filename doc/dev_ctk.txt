@@ -7,16 +7,16 @@ CTK, the Cherokee ToolKit, is a toolkit originally implemented to
 develop Cherokee-admin in Python. It aims to deliver all the fanciness
 of modern web right to the hands of Python developers.
 
-CTK was developed to allow a fast development pace for Cherokee-Admin,
+CTK was developed to allow a fast development pace for cherokee-admin,
 while providing a modern & feature-rich web interface that fulfilled
 two essential requirements:
 
 . Having a maintainable code-base
 . Lowering the entry barrier to encourage participation in the development of Cherokee.
 
-CTK was developed with Cherokee-Admin in mind, but it is not confined
+CTK was developed with cherokee-admin in mind, but it is not confined
 to Cherokee, and in fact some of its widgets aren't even used in
-Cherokee-Admin. It is currently used in every Cherokee release since
+cherokee-admin. It is currently used in every Cherokee release since
 1.0, and is also used by some other third party applications.
 
 == Rationale
@@ -389,7 +389,7 @@ probably update the same element (and only one of them).
 
 If the basic examples don't seem enough for you, there are lots of
 more complex examples at your disposal. The best way to dive into CTK
-is reading the code of Cherokee-Admin, and checking the CTK code
+is reading the code of cherokee-admin, and checking the CTK code
 itself from time to time. Most of CTK has been written to provide the
 specific needs of Cherokee Admin, so most likely you'll find examples
 as complex as you want that will help you fully understand how things
@@ -398,7 +398,7 @@ are working.
 == Some considerations
 
 So far you've seen some very basic examples. Before you begin hacking
-on Cherokee-Admin, you'll probably need to know some more about other
+on cherokee-admin, you'll probably need to know some more about other
 CTK elements.
 
 === CTK.post
@@ -429,7 +429,7 @@ tree. With it you can read and write a configuration file, parse and
 serialize the configuration tree, clone configuration elements, and
 manipulate branches ands leaves at will.
 
-The class is instanced as soon as Cherokee-Admin loads, and it can be
+The class is instanced as soon as cherokee-admin loads, and it can be
 accessed as CTK.cfg. Just like before, it can be accessed and
 manipulated using its many methods, and dictionary-like syntax can
 also be used. With little doubt, this is the most manipulated object
@@ -527,13 +527,13 @@ user = CTK.cookie['user']
 == Final notes
 
 Although CTK was conceived as a tool to help in the development of
-Cherokee-Admin, it has grown in complexity and flexibility to the
+cherokee-admin, it has grown in complexity and flexibility to the
 point that it is an Open Source project all by itself. Detailing every
 last piece of it is far beyond the scope of this introductory
 tutorial.
 
 You can easily achieve relatively complex tasks using CTK with very
 little effort. Review the API, check the provided examples, and dig
-into Cherokee-Admin. As you can see, once you get the hang of it, it is
+into cherokee-admin. As you can see, once you get the hang of it, it is
 really not complicated, and you can always turn to our development
 mailing list for help.

@@ -15,7 +15,7 @@ framework focused on building more secure, reliable, and modern Web
 2.0 applications.
 
 It is essential that Cherokee supports PHP before starting with this
-recipe. That should not be a problem since Cherokee-Admin provides a
+recipe. That should not be a problem since cherokee-admin provides a
 PHP configuration Wizard. However, you can follow the
 link:cookbook_php.html[setting up PHP] recipe for further hints on
 fine tuning this feature.

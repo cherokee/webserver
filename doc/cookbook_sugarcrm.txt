@@ -30,7 +30,7 @@ To do this, you'll have to locate the Wizard, available for
 installation under a subdirectory or using a new dedicated virtual
 server. In both cases you'll find a Wizard option: For the former
 you'll have to access the Wizard from the list of available ones
-within the `Virtual Servers` section of Cherokee-Admin, clicking on
+within the `Virtual Servers` section of cherokee-admin, clicking on
 the `Add` button at the top of the panel. The latter is accessed
 through the same list of Wizards, this time using the `Rule
 Management` button within the `Behavior` tab of any given virtual
@@ -53,7 +53,7 @@ SugarCRM.
 # mkdir /var/www/sugar
 ----
 
-Then launch Cherokee-Admin on your system, and set the created path as
+Then launch cherokee-admin on your system, and set the created path as
 `Document web root` of your `default` virtual server. This is done
 through the `Basics` tab of the mentioned virtual server.
 

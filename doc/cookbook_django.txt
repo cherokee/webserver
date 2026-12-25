@@ -64,7 +64,7 @@ You can either do it by hand, or you can use the appropriate wizard
 for a hassle-free configuration.
 
 To do so, simply access the `Virtual Servers` section in
-`Cherokee-Admin`, and click on the `Add` button at the top of the
+`cherokee-admin`, and click on the `Add` button at the top of the
 panel to show the list of available wizards. `Django` is located under
 the `Platforms` category. You can use this wizard both within your
 `Virtual Servers` list (in which case a new virtual server is

@@ -82,7 +82,7 @@ very handy to execute uWSGI by hand when running your tests. This will
 give all the help you need in the form of backtraces.
 
 The simplest way to do so is looking into the `Information Sources`
-section in `Cherokee-Admin`, exploring the one created by the uWSGI
+section in `cherokee-admin`, exploring the one created by the uWSGI
 wizard, and running that command by hand.
 
 -------------------------------------------------------
@@ -93,7 +93,7 @@ Make sure to kill other instances running in the background.
 
 Another thing to keep in mind is that sometimes you might modify
 Python sources and not see the changes reflected on the server. In
-those cases simply restart `Cherokee` through `Cherokee-Admin` or
+those cases simply restart `Cherokee` through `cherokee-admin` or
 simply by sending the SIGHUP signal.
 
 --------------------------

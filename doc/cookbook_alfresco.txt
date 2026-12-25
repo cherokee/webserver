@@ -105,7 +105,7 @@ image::media/images/cookbook_alfresco_alfresco.png[Alfresco]
 == Phase two: Cherokee
 
 Now to set up Cherokee. To do this, use the provided `Wizard`. Launch
-Cherokee-Admin on your proxy machine and then you will find this
+cherokee-admin on your proxy machine and then you will find this
 assistant under the `Platforms` category of the Wizards. Simply go to
 the virtual server list page and click on the `Add` button at the top
 of the panel to show the list of available wizards. Click on the one
@@ -123,7 +123,7 @@ you could be using the proxy machine also to serve other contents. We
 are only going to set Cherokee's HTTP reverse proxy handler to hit the
 server running Alfresco at port 8080.
 
-Launch Cherokee-Admin on your proxy machine, create a rule that
+Launch cherokee-admin on your proxy machine, create a rule that
 matches the desired path on your web server hierarchy -`/share` for
 instance- in your virtual server of choice, and define the `HTTP
 reverse proxy` handler from within the `Handler` tab.

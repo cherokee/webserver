@@ -142,15 +142,59 @@ pointer, and check the return value of every buffer operation.
 ## Documentation
 
 The manual is the AsciiDoc source under `doc/`. Every page is listed in
-`doc/Makefile.am` and linked from the index or a section page. After
-editing a page, run the checks:
+`doc/Makefile.am` (in `doc_DATA`) and linked from the index or from one
+of the section pages: `basics.txt`, `config.txt`, `cookbook.txt`,
+`modules.txt`, `other.txt`, `dev.txt`.
+
+### Page shape
+
+- Line 1 is the document title: `= Page Title`. It becomes the page's
+  `<h1>` and the HTML `<title>`.
+- Line 3 starts the breadcrumb paragraph:
+
+      [role="breadcrumb"]
+      link:index.html[Index] -> link:config.html[Configuration]
+
+- Sections use `== Title`, subsections `=== Title`, and so on. Do not
+  use the two-line underlined style (`Title` followed by `-----`): it
+  breaks easily when the underline length is off and the heading is
+  silently parsed as a paragraph.
+- Code and command samples go in `----` blocks; command transcripts
+  keep the `$` or `#` prompt as shown elsewhere in the manual.
+- Tables use `[cols="...",options="header"]` and `|===` borders.
+- Cross references are `link:page.html[text]`, optionally with
+  `#anchor`. Anchors are `[[name]]` on their own line. Images are
+  `image::media/images/name.png[Caption]`; the file must exist and be
+  listed in `doc/Makefile.am`.
+- Do not add "Last checked" stamps; `git log` already tells you when a
+  page was last touched.
+- The man pages are the reference for command-line flags. If you add
+  or rename an option, update the man page and the matching
+  `doc/other_bundle_*.txt` page together.
+
+### Terminology
+
+Keep these spellings so a search finds every mention:
+
+| Use | Not |
+| --- | --- |
+| TLS, TLS/SSL | SSL on its own when TLS is meant |
+| cherokee-admin | Cherokee-Admin, cherokee admin |
+| cherokee-worker, cherokee-tweak | worker binary, tweak |
+| virtual server, vserver | virtual host (except for SNI) |
+| `cherokee.conf`, key names in `backticks` | bare key names in prose |
+| WordPress, PostgreSQL, Git, Debian | Wordpress, PostreSQL, GIT, debian |
+
+### Checking your changes
+
+After editing a page, run the manual checks from the `doc` directory:
 
     cd doc
-    python3 test_links.py
-    python3 test_images.py
+    python3 test_docs.py
 
-They verify that every page and image is referenced and that the
-internal links resolve (a configured tree also runs them through
-`make -C doc test`). Keep the page's existing shape: the breadcrumb
-line, a short summary, then sections; use `----` for code samples and
-`link:page.html[text]` for cross references.
+The script checks that links and anchors resolve, that images exist
+and are referenced, that every page starts with a title and a
+breadcrumb and is listed in `Makefile.am`, that all pages build with
+no asciidoc warnings and exactly one `<h1>`, and it flags a short list
+of known misspellings and doubled words. A configured tree runs it
+through `make -C doc test`.

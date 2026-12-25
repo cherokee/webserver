@@ -67,7 +67,7 @@ quit;
 [[wizard]]
 == Configuring with the Wizard
 
-`Cherokee-Admin` provides a wizard for phpBB that will configure the
+`cherokee-admin` provides a wizard for phpBB that will configure the
 web server appropriately. Just find it under the `Web Applications`
 category, provide some basic information and you are good to go.
 

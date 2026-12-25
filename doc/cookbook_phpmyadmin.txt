@@ -37,7 +37,7 @@ are just:
 This means that you don't need to modify Cherokee at all provided you
 have PHP with MySQL support.
 
-Simply use Cherokee-Admin's phpMyAdmin Wizard, located under the
+Simply use cherokee-admin's phpMyAdmin Wizard, located under the
 `Database` category. It checks for the presence of phpMyAdmin, so you
 better have the package installed prior to using the Wizard, or else
 the Wizard will not let you proceed.
@@ -94,7 +94,7 @@ directly under your `document root` or make a symbolic link.
 
 There is also a wizard to assist you with your configuration. Once
 phpMyAdmin is installed, simply access one of your virtual servers in
-`Cherokee-Admin`. Then, access the `Behavior` tab and trigger the
+`cherokee-admin`. Then, access the `Behavior` tab and trigger the
 `Rule panel` by clicking on the `Rule Management` button. Once in
 there, use the `Add` button at the top of the panel to see the
 available wizards, and choose the phpMyAdmin wizard that can be found
