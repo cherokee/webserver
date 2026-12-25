@@ -60,6 +60,15 @@ Graphs type
 Through this you can enable or disable the usage of RRD graphs. Check
 the link:other_graphs.html[usage graphs] section for more details.
 
+Upload Tracking
+^^^^^^^^^^^^^^^
+
+Turns on the request-body tracking mechanism. The upload reporting
+handler (link:modules_handlers_postreport.html[Upload Reporting])
+needs it to show progress for an upload in flight. In `cherokee.conf`
+this is `server!post_track`, whose only value is `post_track`;
+selecting Disabled in cherokee-admin removes the key.
+
 [[ports_to_listen]]
 Ports to listen
 ~~~~~~~~~~~~~~~

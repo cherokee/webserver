@@ -61,29 +61,33 @@ is run as root or whether to use keep-alive connections.
 |====================================================================
 |**Key**                       |**Type** |**Description**
 |server!bind!#!port            |Number   |Listen to a TCP port. '#' is a sequential number since many ports can be listened at once.
+|server!bind!#!interface       |String   |Address or interface to bind to (empty: all interfaces)
 |server!bind!#!tls             |Bool    |on\|off: whether the listened port '#' is for HTTPS.
-|server!max_fds                |Number   |Max open file descriptors
+|server!ipv6                   |Bool     |Whether to use IPv6
+|server!fdlimit                |Number   |Raise the file descriptor limit up to this value (never lowers it)
 |server!listen_queue           |Number   |Length of the listen queue
 |server!thread_number          |Number   |Number of threads
 |server!sendfile_min           |Number   |Minimum file size of using sendfile
 |server!sendfile_max           |Number   |Maximum file size of using sendfile
 |server!max_connection_reuse   |Number   |How many connections to reuse
-|server!ipv6                   |Bool     |Whether to use IPv6
 |server!timeout                |Number   |Connections timeout
 |server!log_flush_lapse        |Number   |Time between log flushes
 |server!nonces_cleanup_lapse   |Number   |Time between Nonces clean ups
+|server!flcache_lapse          |Number   |Time between expired front-line cache clean-ups (default 60)
 |server!keepalive              |Bool     |Allow keepalive connections
 |server!keepalive_max_requests |Number   |How many keepalive reqs per connection
-|server!unix_socket            |Path     |Listen to a Unix socket
+|server!chunked_encoding       |Bool     |Use chunked transfer encoding when the client supports it
+|server!readable_errors        |Bool     |Render error messages for humans instead of machine-readable output
+|server!post_track             |String   |Upload tracking plugin name (`post_track`)
 |server!panic_action           |Path     |Path to cherokee-panic
 |server!chroot                 |Bool     |Whether to use chroot
 |server!pid_file               |Path     |PID file
-|server!listen                 |IP       |Listen NIC
 |server!poll_method            |String   |Which poll method it should use
 |server!server_tokens          |String   |"Server identification: minor, minimal, os, full"
 |server!thread_policy          |String   |"Thread policy: fifo, rr, other"
 |server!user                   |String/Number |Change effective user
 |server!group                  |String/Number |Change effective group
+|server!themes_dir             |Path     |Directory holding the directory-listing themes
 |server!module_dir             |Path     |Path to the plug-in directory
 |server!module_deps            |Path     |Path to the plug-in inter-dependencies files
 |====================================================================
@@ -94,10 +98,10 @@ is run as root or whether to use keep-alive connections.
 |=====================================
 |Value   |Description
 |Product |Cherokee
-|Minor   |Cherokee/1.0
-|Minimal |Cherokee/1.0.0
-|OS      |Cherokee/1.0.0 (UNIX)
-|Full    |Cherokee/1.0.00 b5077 (UNIX)
+|Minor   |Cherokee/1.3
+|Minimal |Cherokee/1.3.0
+|OS      |Cherokee/1.3.0 (UNIX)
+|Full    |Cherokee/1.3.0 b20260101_a1b2c3d (UNIX)
 |=====================================
 
 ``server!thread_policy`` parameters
@@ -144,6 +148,14 @@ repeated priorities, since the behavior in these cases in undefined.
 |vserver!1!ssl_certificate_file     |Path     |TLS/SSL certificate file
 |vserver!1!ssl_certificate_key_file |Path     |TLS/SSL certificate key file
 |vserver!1!ssl_ca_list_file         |Path     |TLS/SSL CA list file
+|vserver!1!ssl_client_certs         |String   |Client certificates: skip, tolerate, accept or require
+|vserver!1!ssl_ciphers              |String   |OpenSSL cipher list
+|vserver!1!ssl_cipher_server_preference |Bool |Prefer the server's cipher order
+|vserver!1!ssl_compression          |Bool     |Enable TLS compression
+|vserver!1!ssl_dh_length            |Number   |Bit length of the DH parameters (empty: let OpenSSL choose)
+|vserver!1!ssl_verify_depth         |Number   |Depth of client certificate chain verification (default 1)
+|vserver!1!post_max_len             |Number   |Maximum request body size in bytes (<= 0: unlimited)
+|vserver!1!error_writer!type        |String   |Error log writer: file, exec, syslog or stderr
 |===================================================================
 
 Besides these configuration keys there are a few other more complex

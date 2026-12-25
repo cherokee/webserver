@@ -169,7 +169,24 @@ Header Operations
 ^^^^^^^^^^^^^^^^^
 
 You can specify any given HTTP header and either assign a value or
-delete the header completely.
+delete the header completely. Two operation types exist: *add* sets a
+header to a value and *del* removes it. This is how you add headers
+such as `X-Content-Type-Options: nosniff`, a `Content-Security-Policy`
+or a CORS policy on a rule.
+
+In `cherokee.conf` the operations are stored on the matching rule as a
+numbered `header_op` sub-tree:
+
+----
+vserver!1!rule!10!header_op!1!type   = add
+vserver!1!rule!10!header_op!1!header = X-Frame-Options
+vserver!1!rule!10!header_op!1!value  = SAMEORIGIN
+vserver!1!rule!10!header_op!2!type   = del
+vserver!1!rule!10!header_op!2!header = X-Powered-By
+----
+
+The `header` key names the header and `value` is only read for `add`
+operations.
 
 [[caching]]
 Caching
@@ -229,6 +246,25 @@ setting to allowing cache on a rule gives you the possibility to
 disregard cookies using regular expressions (so that even that content
 can be cached), while a 'Forbid' setting will guarantee that the
 matched rule will not be cached no matter what.
+
+In `cherokee.conf` the setting is the rule key `flcache`, which takes
+`allow` or `forbid`; leaving it out keeps the inherited state. When
+caching is allowed, two sub-keys refine what may be cached:
+
+----
+vserver!1!rule!10!flcache = allow
+vserver!1!rule!10!flcache!policy = explicitly_allowed
+vserver!1!rule!10!flcache!cookies!do_cache!1!regex = ^PHPSESSID=
+vserver!1!rule!10!flcache!cookies!do_cache!2!regex = ^utm_
+----
+
+The policy decides what happens when a response does not set its own
+caching status: `explicitly_allowed` caches only responses that say
+they are cacheable, and `all_but_forbidden` caches everything that is
+not explicitly forbidden. The `do_cache` regular expressions match the
+names of cookies to disregard, so responses that set them can still be
+cached. Note that the front-line cache is still marked as experimental
+in cherokee-admin; test it before relying on it in production.
 
 [[security]]
 Security
