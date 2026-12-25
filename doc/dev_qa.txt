@@ -1,68 +1,191 @@
 == link:index.html[Index] -> link:dev.html[Development info]
 
 Development: Quality Assurance
--------------------------------
+------------------------------
 
-Cherokee has an automated battery of scripts intended to prevent
-regressions.
+Cherokee ships a regression test bench in the `qa/` directory. Run it
+before sending a change that touches the core: it catches most simple
+errors and tells you quickly whether a modification broke something
+else.
 
-You should run all the QA tests before whenever you implement changes
-to the code base. Not only will this catch most simple errors and
-prevent regressions from appearing. It will also help you a lot in
-your development process.
+[[running]]
+Running the bench
+~~~~~~~~~~~~~~~~~
 
-Everything is located under the `/qa` directory, so have a look there.
-This will display all the parameters that you can use with Cherokee's
-QA test suit:
+The bench needs a configured and built tree, because it reads paths and
+ports from the generated `qa/conf.py`. From the top of the source tree:
 
-------------------------
-   cd qa
-   ./run-tests.py --help
-------------------------
+----
+make
+make test
+----
 
-You can use it to run all the tests, or the specific ones you want.
+`make test` runs the documentation and admin checks, then the QA bench
+twice: once over plain HTTP and, when OpenSSL is available, once over
+TLS.
 
-------------------------
-   ./run-tests.py
-------------------------
+To run the bench on its own:
 
-Not only that. The full QA bench can be run through a Cherokee proxy
-server. This is something implemented in order to test the
-handler_proxy module when it was incorporated to Cherokee's code base.
+----
+cd qa
+./run-tests.py
+----
 
-The idea is pretty simple, and the process straightforward. We tell
-the QA bench to run through a proxy located in localhost:2222, for
-instance. We also tell it to wait until we hit enter (-d1) to start
-executing the lot:
+Pass test file names to run a subset, and `-q` to print less:
 
-----------------
-   cd qa
-   ./run-tests.py -Plocalhost:2222 -d1
-----------------
+----
+./run-tests.py 001-basic.py 002-MissingProtocol.py
+----
 
-As you'll see, it will generate a configuration file for us to launch
-the proxy server:
+`./run-tests.py -h` lists every option. The ones used most often are
+`-s` (run over TLS), `-P host:port` (send everything through a proxy),
+`-e<PATH>` (server binary), `-p<NUM>` (port), `-t<NUM>` (client
+threads), `-T<NUM>` (server threads), `-a` (randomise the order), `-v`
+(run the server under Valgrind), `-c` (keep the temporary files) and
+`-k` (leave the server running after the tests).
 
-----------------
-  Server
-         PID: 29909
-        Path: ../cherokee/cherokee-worker
-        Mods: ../cherokee/.libs/
-        Deps: ../cherokee/
-       Panic: ../cherokee/cherokee-panic
-  Proxy conf: /tmp/tmprV6k4Hcherokee_proxy_cfg
-----------------
+The bench picks a temporary directory as the shared web root, generates
+a `cherokee.conf` for the whole run, starts the server with it, runs the
+selected tests and stops the server. With `-c` both the web root and the
+generated configuration are left behind and their paths are printed, so
+you can inspect what the test ran against.
 
-At this point, we only have to open a new terminal, launch the
-Cherokee proxy server and hit enter to unlock the tester side of the
-QA bench:
+[[writing]]
+Writing a test
+~~~~~~~~~~~~~~
 
+Tests are files named `NNN-Name.py` (three digits, a dash, a descriptive
+name). They are sorted by number so the suite runs in a stable order.
+Each file defines a `Test` class derived from `TestBase` and sets the
+fields the bench uses; the methods can be overridden when the default
+behaviour is not enough.
 
-----------------
-    cherokee -C /tmp/tmprV6k4Hcherokee_proxy_cfg
-----------------
+A minimal test:
 
-Almost every single QA test can be run through the proxy server. There
-are a few exceptions though. Tests involving the X-Real-IP header will
-be skipped, for example. It is not a big deal anyway, those are around
-5 o 6 test out of almost 250.
+----
+from base import *
+
+CONF = """
+vserver!1!rule!9990!match = directory
+vserver!1!rule!9990!match!directory = /mytest999
+vserver!1!rule!9990!handler = file
+"""
+
+class Test (TestBase):
+    def __init__ (self):
+        TestBase.__init__ (self, __file__)
+        self.name = "Static file in a directory rule"
+        self.request = "GET /mytest999/file.txt HTTP/1.0\r\n" \
+                       "Host: localhost\r\n"
+        self.expected_error = 200
+        self.expected_content = "expected body"
+        self.conf = CONF
+
+    def Prepare (self, www):
+        self.Mkdir (www, "mytest999")
+        self.WriteFile (www, "mytest999/file.txt", 0o644, "expected body")
+----
+
+`TestBase` fields:
+
+[cols="28%,72%",options="header"]
+|=====================================================================
+|Field                 |Meaning
+|`name`               |Description shown as the test runs
+|`request`            |Request line and headers, each ending in CRLF; the bench adds the blank line
+|`post`               |Request body appended after the headers
+|`expected_error`     |Expected HTTP status code
+|`expected_content`   |String, bytes or list that must appear in the reply; the `file:` prefix reads the text from a file
+|`forbidden_content`  |String, bytes or list that must not appear
+|`conf`               |Configuration fragment for this test
+|`disabled`           |Skip the test altogether
+|=====================================================================
+
+The methods a test can override:
+
+* `Prepare(www)`: create files or directories under the shared web root
+  before any test runs. Use `self.Mkdir(www, path)` and
+  `self.WriteFile(www, path, mode, content)`. Files are written in
+  binary mode; pass bytes for binary payloads.
+* `Precondition()`: return False to skip the test. Use it when a
+  feature is not built in, or when the test only makes sense on a plain
+  socket (half-close and EOF checks do not work the same way under TLS).
+* `CustomTest()`: extra checks after the standard ones; return 0 when
+  it passes and -1 on failure.
+* `Run(host, port)`: replace the whole request and verification cycle
+  with a raw socket exchange, using `self.OpenSocket(host, port)`.
+  Reserve this for protocol cases the base class cannot express:
+  fragmented writes, truncated bodies, malformed framing, connection
+  close. Keep the standard fields set so the output stays readable, and
+  guard plain-socket assumptions with `Precondition`.
+* `JustBefore(www)` and `JustAfter(www)`: hooks around the request.
+
+[[shared_conf]]
+Rules for the shared configuration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+All selected tests contribute their `CONF` block to one server
+configuration, so every identifier must be globally unique:
+
+* rule IDs follow the convention `${testnum}0`: test 316 uses
+  `vserver!1!rule!3160`;
+* virtual server IDs and Host nicknames must not collide either;
+* directories and files created under the web root must carry the test
+  number in their names (for example `/cgi-bin316`).
+
+Two tests that reuse a rule ID or a directory will silently interfere:
+one test's rule can match the other test's requests, and the failure
+will look like a bug in the server. Search `qa/` for the number you
+plan to use before you add a test.
+
+[[coverage]]
+What the bench covers
+~~~~~~~~~~~~~~~~~~~~~
+
+Around 320 numbered tests cover the request path: protocol versions and
+error codes (001 onwards), CGI, virtual hosts, authentication, encoders,
+headers, range requests, caching, and the chunked request decoder (315
+onwards). Each new test file has to be listed in `qa/Makefile.am` under
+`EXTRA_DIST`, otherwise it is not packaged.
+
+Fixtures are produced on the fly: shell CGI scripts written by
+`Prepare`, and small Python CGI, SCGI or FastCGI servers launched with
+the interpreter that runs the harness. Avoid depending on PHP for new
+tests; shell scripts that `cat` the request body are enough for most
+cases.
+
+Some behaviour depends on the build. A 64-bit build cannot show a
+32-bit pointer or size wraparound, and a build without OpenSSL cannot
+exercise TLS. Where a test depends on such a condition, say so in its
+description or check the arithmetic in a 32-bit build separately.
+
+[[proxy]]
+Running the bench through a proxy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The bench can send every test through an intermediate Cherokee proxy,
+which is how the proxy handler itself was tested. Start the bench with
+`-P host:port` and a pause:
+
+----
+./run-tests.py -Plocalhost:2222 -d1
+----
+
+It prints the configuration it generated for the proxy
+(`Proxy conf: /tmp/...`). Launch that configuration in another terminal
+and press Enter to let the tests run:
+
+----
+cherokee -C /tmp/tmprV6k4Hcherokee_proxy_cfg
+----
+
+A few tests are skipped in this mode, the ones involving the
+`X-Real-IP` header for example.
+
+[[valgrind]]
+Valgrind
+~~~~~~~~
+
+`-v` starts the server under Valgrind; `-vhel`, `-vcac` and `-vcal`
+select specific cache modes. This is slow, so run it on a subset of
+tests.
