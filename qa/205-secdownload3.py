@@ -19,10 +19,7 @@ vserver!1!rule!2050!document_root = %s
 
 def secure_download (url, secret):
     import time
-    try:
-        from hashlib import md5
-    except ImportError:
-        from md5 import md5
+    from hashlib import md5
 
     t = "%08x"%(int(time.time()))
     md5 = '/'+ md5((secret + url + t).encode("utf-8")).hexdigest() +'/'+ t + url

@@ -58,10 +58,7 @@ class Test (TestBase):
 
 
     def Prepare (self, www):
-        try:
-            from hashlib import md5
-        except ImportError:
-            from md5 import md5
+        from hashlib import md5
 
         # Create the infrastructure
         #

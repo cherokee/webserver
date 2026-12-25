@@ -12,7 +12,6 @@ import os
 import sys
 import time
 import socket
-import tempfile
 import importlib.util
 import errno
 import ssl
@@ -85,15 +84,19 @@ class TestBase:
         self.version                 = None    # HTTP/x.y: 9, 0 or 1
         self.reply_err               = None    # 200
 
+    @staticmethod
+    def _ssl_context ():
+        context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        return context
+
     def OpenSocket (self, host, port, timeout=5):
         s = socket.create_connection((host, port), timeout)
         s.settimeout(timeout)
         if self.is_ssl:
-            context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
             try:
-                s = context.wrap_socket (s)
+                s = self._ssl_context().wrap_socket (s)
             except Exception:
                 s.close()
                 raise
@@ -134,11 +137,8 @@ class TestBase:
             raise Exception("Couldn't connect to the server")
 
         if self.is_ssl:
-            context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
             try:
-                self.ssl = context.wrap_socket (s)
+                self.ssl = self._ssl_context().wrap_socket (s)
             except Exception as e:
                 s.close()
                 raise Exception("Couldn't handshake SSL: "+str(e))
@@ -147,25 +147,21 @@ class TestBase:
         if self.post is not None:
             request += _to_bytes (self.post)
 
-        if self.ssl:
-            self.ssl.sendall (request)
-        else:
-            s.sendall (request)
+        conn = self.ssl if self.ssl else s
+        try:
+            conn.sendall (request)
 
-        while True:
-            try:
-                d = self._safe_read (s)
-            except Exception:
-                d = b''
+            while True:
+                try:
+                    d = self._safe_read (s)
+                except Exception:
+                    d = b''
 
-            if not len(d):
-                break
-            self.reply += d
-
-        if self.ssl:
-            self.ssl.close()
-        else:
-            s.close()
+                if not len(d):
+                    break
+                self.reply += d
+        finally:
+            conn.close()
 
     def _parse_output (self):
         if not len(self.reply):
