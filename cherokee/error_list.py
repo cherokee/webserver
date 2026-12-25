@@ -1294,6 +1294,18 @@ e('SSL_ALLOCATE_CTX',
   title = "OpenSSL: Could not allocate OpenSSL context",
   desc  = SYSTEM_ISSUE)
 
+e('SSL_DH',
+  title = "OpenSSL: could not configure Diffie-Hellman parameters",
+  desc  = SYSTEM_ISSUE)
+
+e('SSL_DH_LENGTH',
+  title = "Ignoring unsupported TLS DH length: %d",
+  desc  = "Supported explicit lengths are 2048 and 4096 bits; automatic selection is used instead.")
+
+e('SSL_CIPHERSUITES',
+  title = "OpenSSL: cannot set TLS 1.3 cipher suites '%s': %s",
+  desc  = SYSTEM_ISSUE)
+
 e('SSL_CIPHER',
   title = "OpenSSL: cannot set cipher list '%s': %s",
   desc  = SYSTEM_ISSUE)

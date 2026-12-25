@@ -1165,8 +1165,6 @@ cryptor_libssl.c \
 cryptor_libssl.h
 
 cryptor_libssl_dist = \
-cryptor_libssl_dh_512.c \
-cryptor_libssl_dh_1024.c \
 cryptor_libssl_dh_2048.c \
 cryptor_libssl_dh_4096.c
 

@@ -72,6 +72,10 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 	n->cipher_server_preference = true;
 	n->ssl_compression = false; /* This might prevent a SSL CRIME attack */
 	n->ssl_dh_length   = 0;
+	n->allow_TLSv1     = -1;
+	n->allow_TLSv1_1   = -1;
+	n->allow_TLSv1_2   = -1;
+	n->allow_TLSv1_3   = -1;
 
 	/* Virtual entries
 	 */
@@ -92,6 +96,9 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 
 	cherokee_buffer_init    (&n->ciphers);
 	cherokee_buffer_add_str (&n->ciphers, CHEROKEE_CIPHERS_DEFAULT);
+
+	cherokee_buffer_init    (&n->ciphersuites);
+	cherokee_buffer_add_str (&n->ciphersuites, CHEROKEE_CIPHERSUITES_DEFAULT);
 
 	ret = cherokee_buffer_init (&n->root);
 	if (unlikely(ret < ret_ok))
@@ -119,6 +126,7 @@ cherokee_virtual_server_free (cherokee_virtual_server_t *vserver)
 	cherokee_buffer_mrproper (&vserver->server_key);
 	cherokee_buffer_mrproper (&vserver->certs_ca);
 	cherokee_buffer_mrproper (&vserver->ciphers);
+	cherokee_buffer_mrproper (&vserver->ciphersuites);
 
 	if (vserver->flcache != NULL) {
 		cherokee_flcache_free (vserver->flcache);
@@ -953,6 +961,47 @@ add_error_writer (cherokee_config_node_t    *config,
 
 
 static ret_t
+read_protocol_override (cherokee_config_node_t *config,
+                        const char            *key,
+                        cint_t                *value)
+{
+	ret_t              ret;
+	cherokee_boolean_t enabled;
+
+	ret = cherokee_config_node_read_bool (config, key, &enabled);
+	if (ret == ret_not_found)
+		return ret_ok;
+	if (ret != ret_ok)
+		return ret_error;
+
+	*value = (enabled == true) ? 1 : 0;
+	return ret_ok;
+}
+
+
+static ret_t
+add_ssl_protocol (cherokee_config_node_t    *config,
+                  cherokee_virtual_server_t *vserver)
+{
+	ret_t ret;
+
+	ret = read_protocol_override (config, "TLSv1",   &vserver->allow_TLSv1);
+	if (ret != ret_ok) return ret;
+
+	ret = read_protocol_override (config, "TLSv1_1", &vserver->allow_TLSv1_1);
+	if (ret != ret_ok) return ret;
+
+	ret = read_protocol_override (config, "TLSv1_2", &vserver->allow_TLSv1_2);
+	if (ret != ret_ok) return ret;
+
+	ret = read_protocol_override (config, "TLSv1_3", &vserver->allow_TLSv1_3);
+	if (ret != ret_ok) return ret;
+
+	return ret_ok;
+}
+
+
+static ret_t
 add_hsts (cherokee_config_node_t    *config,
           cherokee_virtual_server_t *vserver)
 {
@@ -1159,6 +1208,14 @@ configure_virtual_server_property (cherokee_config_node_t *conf, void *data)
 	} else if (equal_buf_str (&conf->key, "ssl_ciphers")) {
 		cherokee_buffer_clean      (&vserver->ciphers);
 		cherokee_buffer_add_buffer (&vserver->ciphers, &conf->val);
+
+	} else if (equal_buf_str (&conf->key, "ssl_ciphersuites")) {
+		cherokee_buffer_clean      (&vserver->ciphersuites);
+		cherokee_buffer_add_buffer (&vserver->ciphersuites, &conf->val);
+
+	} else if (equal_buf_str (&conf->key, "ssl_protocol")) {
+		ret = add_ssl_protocol (conf, vserver);
+		if (ret != ret_ok) return ret;
 
 	} else if (equal_buf_str (&conf->key, "ssl_cipher_server_preference")) {
 		ret = cherokee_atob (conf->val.buf, &vserver->cipher_server_preference);

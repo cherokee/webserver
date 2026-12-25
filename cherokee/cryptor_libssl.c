@@ -58,20 +58,25 @@
 # define CRYPTOR_OPENSSL_MODERN 0
 #endif
 
+/* TLS 1.3 support and its separate cipher-suite configuration exist
+ * since OpenSSL 1.1.1. LibreSSL does not implement that configuration
+ * interface. */
+#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L
+# define CRYPTOR_HAS_TLS13 1
+#else
+# define CRYPTOR_HAS_TLS13 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
 #endif
 
-static DH *dh_param_512  = NULL;
-static DH *dh_param_1024 = NULL;
 static DH *dh_param_2048 = NULL;
 static DH *dh_param_4096 = NULL;
 
 #include "cryptor_libssl_compat.h"
 
-#include "cryptor_libssl_dh_512.c"
-#include "cryptor_libssl_dh_1024.c"
 #include "cryptor_libssl_dh_2048.c"
 #include "cryptor_libssl_dh_4096.c"
 
@@ -90,16 +95,6 @@ _free (cherokee_cryptor_libssl_t *cryp)
 {
 	/* DH Parameters
 	 */
-	if (dh_param_512  != NULL) {
-		DH_free (dh_param_512);
-		dh_param_512 = NULL;
-	}
-
-	if (dh_param_1024 != NULL) {
-		DH_free (dh_param_1024);
-		dh_param_1024 = NULL;
-	}
-
 	if (dh_param_2048 != NULL) {
 		DH_free (dh_param_2048);
 		dh_param_2048 = NULL;
@@ -188,6 +183,25 @@ out:
 }
 
 static ret_t
+ensure_dh_params (void)
+{
+	if (dh_param_2048 == NULL) {
+		dh_param_2048 = get_dh2048();
+		if (dh_param_2048 == NULL)
+			return ret_error;
+	}
+
+	if (dh_param_4096 == NULL) {
+		dh_param_4096 = get_dh4096();
+		if (dh_param_4096 == NULL)
+			return ret_error;
+	}
+
+	return ret_ok;
+}
+
+
+static ret_t
 _configure (cherokee_cryptor_t     *cryp,
             cherokee_config_node_t *conf,
             cherokee_server_t      *srv)
@@ -197,14 +211,6 @@ _configure (cherokee_cryptor_t     *cryp,
 	UNUSED(cryp);
 	UNUSED(srv);
 
-	ret = try_read_dh_param (conf, &dh_param_512, 512);
-	if (ret != ret_ok)
-		return ret;
-
-	ret = try_read_dh_param (conf, &dh_param_1024, 1024);
-	if (ret != ret_ok)
-		return ret;
-
 	ret = try_read_dh_param (conf, &dh_param_2048, 2048);
 	if (ret != ret_ok)
 		return ret;
@@ -213,7 +219,9 @@ _configure (cherokee_cryptor_t     *cryp,
 	if (ret != ret_ok)
 		return ret;
 
-	return ret_ok;
+	/* Create the embedded parameters once during startup. The legacy
+	 * temporary-DH callback only reads these pointers afterwards. */
+	return ensure_dh_params();
 }
 
 static ret_t
@@ -347,32 +355,10 @@ tmp_dh_cb (SSL *ssl, int export, int keylen)
 	UNUSED(ssl);
 	UNUSED(export);
 
-	switch (keylen) {
-	case 512:
-		if (dh_param_512 == NULL) {
-			dh_param_512 = get_dh512();
-		}
-		return dh_param_512;
-
-	case 1024:
-		if (dh_param_1024 == NULL) {
-			dh_param_1024 = get_dh1024();
-		}
-		return dh_param_1024;
-
-	case 2048:
-		if (dh_param_2048 == NULL) {
-			dh_param_2048 = get_dh2048();
-		}
+	if (keylen <= 2048)
 		return dh_param_2048;
 
-	case 4096:
-		if (dh_param_4096 == NULL) {
-			dh_param_4096 = get_dh4096();
-		}
-		return dh_param_4096;
-	}
-	return NULL;
+	return dh_param_4096;
 }
 
 #ifdef TRACE_ENABLED
@@ -407,18 +393,25 @@ _vserver_new (cherokee_cryptor_t          *cryp,
               cherokee_virtual_server_t   *vsrv,
               cherokee_cryptor_vserver_t **cryp_vsrv)
 {
-	ret_t       ret;
-	int         rc;
-	const char *error;
-	long        options;
-	int         verify_mode = SSL_VERIFY_NONE;
+	ret_t              ret;
+	int                rc;
+	const char        *error;
+	long               options;
+	int                verify_mode = SSL_VERIFY_NONE;
+	cherokee_boolean_t allow_tlsv1;
+	cherokee_boolean_t allow_tlsv1_1;
+	cherokee_boolean_t allow_tlsv1_2;
+	cherokee_boolean_t allow_tlsv1_3;
 #if !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x0090800L && OPENSSL_VERSION_NUMBER < 0x10002000L
 	EC_KEY *ecdh;
 #endif
 
 	CHEROKEE_NEW_STRUCT (n, cryptor_vserver_libssl);
 
-	UNUSED(cryp);
+	allow_tlsv1   = (vsrv->allow_TLSv1   >= 0) ? (vsrv->allow_TLSv1   != 0) : (cryp->allow_TLSv1   != false);
+	allow_tlsv1_1 = (vsrv->allow_TLSv1_1 >= 0) ? (vsrv->allow_TLSv1_1 != 0) : (cryp->allow_TLSv1_1 != false);
+	allow_tlsv1_2 = (vsrv->allow_TLSv1_2 >= 0) ? (vsrv->allow_TLSv1_2 != 0) : (cryp->allow_TLSv1_2 != false);
+	allow_tlsv1_3 = (vsrv->allow_TLSv1_3 >= 0) ? (vsrv->allow_TLSv1_3 != 0) : (cryp->allow_TLSv1_3 != false);
 
 	/* Init
 	 */
@@ -438,28 +431,42 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		goto error;
 	}
 
-	/* Setup DH parameters
+	/* Setup DH parameters. Modern OpenSSL selects RFC 7919 groups when
+	 * no explicit length is configured. The legacy callback path is
+	 * only meaningful for OpenSSL versions without automatic DH.
 	 */
-	switch (vsrv->ssl_dh_length)
-	{
-	case 512:
-	case 1024:
-	case 2048:
-	case 4096:
-		SSL_CTX_set_tmp_dh (n->context, tmp_dh_cb(NULL, 0, vsrv->ssl_dh_length));
-		break;
-
-	default:
+	if (vsrv->ssl_dh_length == 2048) {
+		if (SSL_CTX_set_tmp_dh (n->context, dh_param_2048) != 1) {
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+	} else if (vsrv->ssl_dh_length == 4096) {
+		if (SSL_CTX_set_tmp_dh (n->context, dh_param_4096) != 1) {
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+	} else {
+		if (vsrv->ssl_dh_length != 0) {
+			LOG_WARNING (CHEROKEE_ERROR_SSL_DH_LENGTH, (int) vsrv->ssl_dh_length);
+		}
+#if CRYPTOR_OPENSSL_MODERN
+		if (SSL_CTX_set_dh_auto (n->context, 1) != 1) {
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+#else
 		SSL_CTX_set_tmp_dh_callback (n->context, tmp_dh_cb);
+#endif
 	}
 
 	/* Set ecliptic curve key parameters
 	 */
-#if !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x10002000L
+#if !CRYPTOR_OPENSSL_MODERN
+# if !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x10002000L
 	/* OpenSSL >= 1.0.2 automatically handles ECDH temporary key parameter
 	 * selection. */
 	SSL_CTX_set_ecdh_auto(n->context, 1);
-#elif !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x0090800L
+# elif !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x0090800L
 	/* For OpenSSL < 1.0.2, ECDH temporary key parameter selection must be
 	 * performed manually. Default to the NIST P-384 (secp384r1) curve
 	 * to be compliant with RFC 6460 when AES-256 TLS cipher suites are in
@@ -473,40 +480,44 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		SSL_CTX_set_tmp_ecdh(n->context, ecdh);
 		EC_KEY_free(ecdh);
 	}
+# endif
 #endif
 
-	/* Set the SSL context options:
+	/* Set the SSL context options. SSLv2 and SSLv3 are always disabled.
 	 */
-	options  = SSL_OP_ALL;
+	options = SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3;
+
+#if !CRYPTOR_OPENSSL_MODERN
 	options |= SSL_OP_SINGLE_DH_USE;
-#ifdef SSL_OP_SINGLE_ECDH_USE
+# ifdef SSL_OP_SINGLE_ECDH_USE
 	options |= SSL_OP_SINGLE_ECDH_USE;
+# endif
 #endif
 
-#ifdef SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS
-	options |= SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS;
-#endif
-
-	if (! cryp->allow_SSLv2) {
-		options |= SSL_OP_NO_SSLv2;
-	}
-
-	if (! cryp->allow_SSLv3) {
-		options |= SSL_OP_NO_SSLv3;
-	}
-
-	if (! cryp->allow_TLSv1) {
+	if (! allow_tlsv1) {
 		options |= SSL_OP_NO_TLSv1;
 	}
 
-#if OPENSSL_VERSION_NUMBER >= 0x10001000L
-	if (! cryp->allow_TLSv1_1) {
+#ifdef SSL_OP_NO_TLSv1_1
+	if (! allow_tlsv1_1) {
 		options |= SSL_OP_NO_TLSv1_1;
 	}
+#endif
 
-	if (! cryp->allow_TLSv1_2) {
+#ifdef SSL_OP_NO_TLSv1_2
+	if (! allow_tlsv1_2) {
 		options |= SSL_OP_NO_TLSv1_2;
 	}
+#endif
+
+#ifdef SSL_OP_NO_TLSv1_3
+	if (! allow_tlsv1_3) {
+		options |= SSL_OP_NO_TLSv1_3;
+	}
+#endif
+
+#ifdef SSL_OP_NO_RENEGOTIATION
+	options |= SSL_OP_NO_RENEGOTIATION;
 #endif
 
 #ifdef SSL_OP_CIPHER_SERVER_PREFERENCE
@@ -538,6 +549,18 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 			goto error;
 		}
 	}
+
+#if CRYPTOR_HAS_TLS13
+	if (! cherokee_buffer_is_empty (&vsrv->ciphersuites)) {
+		rc = SSL_CTX_set_ciphersuites (n->context, vsrv->ciphersuites.buf);
+		if (rc != 1) {
+			OPENSSL_LAST_ERROR(error);
+			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHERSUITES,
+			          vsrv->ciphersuites.buf, error);
+			goto error;
+		}
+	}
+#endif
 
 	CLEAR_LIBSSL_ERRORS;
 
