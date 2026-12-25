@@ -200,11 +200,14 @@ performed if you still need further clarification.
 [[faq16]]
 == SSLv2 and SSLv3 are ancient, how can I make sure they are disabled?
 
-They are off by default. Within cherokee-admin, the Advanced section has
-a TLS panel that lets you allow or deny each protocol version
-(`server!tls!protocol!SSLv2`, `SSLv3` and the TLS versions). You do not
-need special cipher strings to avoid them. Modern OpenSSL releases may
-refuse SSLv2 regardless of this setting.
+SSLv2 and SSLv3 are always disabled and their old configuration keys
+(`server!tls!protocol!SSLv2` and `server!tls!protocol!SSLv3`) are
+ignored. TLS 1.0 and TLS 1.1 are also disabled by default. Cherokee
+accepts TLS 1.2 and TLS 1.3 by default; the server-wide protocol policy
+is configured with `server!tls!protocol!TLSv1`,
+`server!tls!protocol!TLSv1_1`, `server!tls!protocol!TLSv1_2` and
+`server!tls!protocol!TLSv1_3`. You can set these keys directly in
+`cherokee.conf`.
 
 [[faq17]]
 == I'm used to Apache's .htaccess. Will Cherokee ever support it?

@@ -57,6 +57,15 @@ is allowed.
 |server!bind!#!port            |Number   |Listen to a TCP port. '#' is a sequential number since many ports can be listened at once.
 |server!bind!#!interface       |String   |Address or interface to bind to (empty: all interfaces)
 |server!bind!#!tls             |Bool    |on\|off: whether the listened port '#' is for HTTPS.
+|server!tls                    |String   |TLS backend plug-in (e.g. `libssl`)
+|server!tls!protocol!TLSv1     |Bool     |Allow TLS 1.0 (default: off)
+|server!tls!protocol!TLSv1_1   |Bool     |Allow TLS 1.1 (default: off)
+|server!tls!protocol!TLSv1_2   |Bool     |Allow TLS 1.2 (default: on)
+|server!tls!protocol!TLSv1_3   |Bool     |Allow TLS 1.3 (default: on)
+|server!tls!ciphersuites       |String   |TLS 1.3 cipher suites (default: `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`)
+|server!tls!timeout_handshake  |Number   |TLS handshake timeout in seconds (default 15)
+|server!tls!dh_param2048       |Path     |Optional PEM DH parameters for explicit 2048-bit DH
+|server!tls!dh_param4096       |Path     |Optional PEM DH parameters for explicit 4096-bit DH
 |server!ipv6                   |Bool     |Whether to use IPv6
 |server!fdlimit                |Number   |Raise the file descriptor limit up to this value (never lowers it)
 |server!listen_queue           |Number   |Length of the listen queue
@@ -140,14 +149,20 @@ repeated priorities, since the behavior in these cases is undefined.
 |vserver!1!error_writer!type        |String   |Error log writer: file, exec, syslog or stderr
 |vserver!1!ssl_certificate_file     |Path     |TLS/SSL certificate file
 |vserver!1!ssl_certificate_key_file |Path     |TLS/SSL certificate key file
-|vserver!1!ssl_ca_list_file         |Path     |TLS/SSL CA list file
+|vserver!1!ssl_ca_list_file         |Path     |Trusted CA list for client certificate verification (required for accept/require)
 |vserver!1!ssl_client_certs         |String   |Client certificates: skip, tolerate, accept or require
-|vserver!1!ssl_ciphers              |String   |OpenSSL cipher list
+|vserver!1!ssl_ciphers              |String   |OpenSSL cipher list for TLS 1.2 and older (empty: secure default list)
 |vserver!1!ssl_cipher_server_preference |Bool |Prefer the server's cipher order
 |vserver!1!ssl_compression          |Bool     |Enable TLS compression
-|vserver!1!ssl_dh_length            |Number   |Bit length of the DH parameters (empty: let OpenSSL choose)
-|vserver!1!ssl_verify_depth         |Number   |Depth of client certificate chain verification (default 1)
+|vserver!1!ssl_dh_length            |Number   |DH parameter bits: 0/empty automatic, 2048 or 4096 explicit (512/1024 ignored)
+|vserver!1!ssl_verify_depth         |Number   |Depth of client certificate chain verification (non-negative, default 1)
 |===================================================================
+
+SSLv2 and SSLv3 are always disabled and their old
+`protocol!SSLv2`/`protocol!SSLv3` keys are ignored. Protocol versions
+and TLS 1.3 cipher suites are server-wide settings under `server!tls`;
+see link:config_general.html#tls_policy[TLS policy]. Per-virtual-server
+`ssl_ciphers` controls TLS 1.2 and older suites.
 
 Besides these configuration keys there are a few other more complex
 ones that need further explanation:

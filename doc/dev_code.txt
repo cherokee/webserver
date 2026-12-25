@@ -48,6 +48,10 @@ restarts the worker, `cherokee-worker`, the server itself, and
   per-request field belongs in both the init and the clean function;
   forgetting the clean side leaks state from one request into the
   next.
+* Worker threads stay joinable and are joined in
+  `cherokee_thread_wait_end()`. The `joined` flag makes the call
+  idempotent because both the graceful-restart path and server cleanup
+  wait for them; do not self-detach or free thread state before join.
 
 [[buffers]]
 == Buffers and size arithmetic
@@ -68,6 +72,46 @@ still have to keep their own arithmetic safe. Pointer arithmetic,
 interchangeable: do not assume 32-bit and 64-bit builds behave the same.
 A test that passes on a 64-bit machine can miss a wraparound that only
 happens on 32-bit.
+
+[[tls]]
+== TLS/SSL
+
+TLS sits behind the small plug-in interface in `cryptor.h`. The
+current implementation is `cryptor_libssl.c`; `virtual_server.c` builds
+one `SSL_CTX` per TLS-enabled virtual server during startup, `socket.c`
+wraps the socket I/O and `thread.c` drives the handshake and shutdown
+phases. `configure.ac` probes headers plus `CRYPTO_malloc` and
+`SSL_accept` (OpenSSL 1.0.1 or newer, LibreSSL accepted); an explicit
+`--with-libssl=DIR` that fails now aborts configure, while the default
+`auto` build warns and omits TLS.
+
+Policy notes that are easy to get wrong:
+
+* Protocol versions and TLS 1.3 cipher suites are server-wide
+  (`server!tls!protocol!TLSv1*`, `server!tls!ciphersuites`), because
+  OpenSSL selects the version and TLS 1.3 suite before the SNI callback
+  switches contexts. Do not add per-vserver protocol or TLS 1.3
+  cipher-suite keys. Defaults allow TLS 1.2 and 1.3 only; SSLv2/SSLv3
+  are always disabled.
+* Per-vserver cipher lists, verification mode and verification depth
+  must be re-applied in `cherokee_cryptor_libssl_find_vserver()`:
+  `SSL_set_SSL_CTX()` does not copy context options, verify mode or
+  verify depth. `client_CA`/cipher selection are updated for the new
+  context as well.
+* TLS reads, writes and shutdown report the poll direction OpenSSL
+  needs after `WANT_READ`/`WANT_WRITE` through
+  `cherokee_socket_t.blocking`; the thread loop applies it with
+  `conn_set_mode_from_socket()`. `phase_shutdown` waits for an FD event
+  only after `conn_op_tls_shutdown_wait` is set.
+* DH group selection is automatic on OpenSSL versions with
+  `SSL_CTRL_SET_DH_AUTO`; explicit `ssl_dh_length` values 2048/4096
+  create embedded (or configured) parameters at startup. 512/1024-bit
+  parameters were removed. `ssl_client_certs=accept|require` requires a
+  CA list; `tolerate` accepts any certificate and does not.
+* The outbound/client TLS path (`cryptor_client*`, `downloader.c`) is
+  not used by upstream handlers and still sets `SSL_VERIFY_NONE`; do not
+  expose it for proxy/backend use until verification and hostname checks
+  are implemented. See the deferred TLS plan.
 
 [[style]]
 == Code style

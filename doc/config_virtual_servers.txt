@@ -503,13 +503,14 @@ image::media/images/admin_vserver_security.png[Certificates]
 If you want HTTPS to work, you must remember this:
 
 . Providing the PEM-encoded `Certificate` and `Certificate key` files
-  is mandatory. The `CA List` is optional: it is a single file with all
-  the trusted CA certificates concatenated, used to verify client
-  certificates. The `Client Certs. Request` field selects whether
-  client certificates are skipped, tolerated, accepted or required;
-  the `CA List` and `Verify Depth` fields only show up once a mode
-  other than Skip is selected. You can read more about
-  link:cookbook_ssl.html#ssl-support[enabling SSL support] on the
+  is mandatory. The `CA List` is a single file with the trusted CA
+  certificates concatenated, used to verify client certificates. It is
+  required when client certificates are validated (`accept` or
+  `require`) and optional for `tolerate` (which requests a certificate
+  but accepts any result). The `Client Certs. Request` field selects
+  `skip`, `tolerate`, `accept` or `require`; startup fails if `accept`
+  or `require` is configured without a `CA List`. You can read more
+  about link:cookbook_ssl.html#ssl-support[enabling SSL support] on the
   SSL/TLS section of the documentation.
 
 . If you have several virtual servers, the `Security` section must be
@@ -530,25 +531,26 @@ If you want HTTPS to work, you must remember this:
 
 The `Advanced Options` half of the Security tab holds the libssl
 settings of the virtual server. None of them is required for a normal
-HTTPS setup:
+HTTPS setup. Protocol versions and TLS 1.3 cipher suites are
+server-wide; see link:config_general.html#tls_policy[TLS policy].
 
 [cols="32%,68%",options="header"]
 |====================================================================
 |Setting                |Key and meaning
-|Ciphers                |`ssl_ciphers`: OpenSSL cipher list the server accepts. The default list enables forward secrecy.
+|Ciphers                |`ssl_ciphers`: OpenSSL cipher list for TLS 1.2 and older. The default list contains ECDHE/AEAD suites with forward secrecy and no 3DES, RC4, CBC-SHA1 or static RSA suites. An empty value also uses this secure default. TLS 1.3 suites are configured server-wide with `server!tls!ciphersuites`.
 |Server Preference      |`ssl_cipher_server_preference`: when on, the server's cipher order wins over the client's. Default on.
-|Client Certs. Request  |`ssl_client_certs`: `skip` (default), `tolerate`, `accept` or `require` client certificates.
-|Compression            |`ssl_compression`: enable TLS compression. Off by default.
-|DH length              |`ssl_dh_length`: bit length of the Diffie-Hellman parameters (512, 1024, 2048 or 4096). Empty lets OpenSSL choose.
-|Verify Depth           |`ssl_verify_depth`: how many links of a client certificate chain are verified. Default 1.
+|Client Certs. Request  |`ssl_client_certs`: `skip` (default), `tolerate`, `accept` or `require` client certificates. `tolerate` requests a certificate but accepts any result; `accept` validates a certificate if one is presented; `require` demands a valid certificate. `accept` and `require` require `ssl_ca_list_file`.
+|Compression            |`ssl_compression`: enable TLS compression. Off by default; modern OpenSSL builds usually do not support TLS compression at all.
+|DH length              |`ssl_dh_length`: `0` or empty selects automatic Diffie-Hellman parameters (OpenSSL 1.1 and newer use automatic RFC 7919 group selection). `2048` and `4096` select explicit embedded or `server!tls!dh_param2048`/`dh_param4096` parameters. Values `512` and `1024` are unsupported: they are ignored with a warning and automatic selection is used instead.
+|Verify Depth           |`ssl_verify_depth`: non-negative number of links of a client certificate chain to verify. Default 1.
 |====================================================================
 
 Each key lives directly under the virtual server, prefixed with
 `vserver!N!`, for instance:
 
 ----
-vserver!1!ssl_ciphers = HIGH:!aNULL:!eNULL:!LOW:!EXPORT
-vserver!1!ssl_client_certs = tolerate
+vserver!1!ssl_ciphers = ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384
+vserver!1!ssl_client_certs = require
 vserver!1!ssl_ca_list_file = /etc/cherokee/ca.pem
 vserver!1!ssl_verify_depth = 2
 ----

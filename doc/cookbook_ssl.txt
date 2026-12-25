@@ -16,9 +16,9 @@ link:#self_sign[signed your own]). Ensure that the certificate files
 have the appropriate permissions for your OS and that you know the locations
 of the following:
 
-  . Signed Certificate file
+  . Signed Certificate file (concatenate any intermediate certificates here for a chain)
   . Private Key file used to generate CSR for the above
-  . CA List or Chain file (Optional, depending on signing authority of your certificate)
+  . CA List file (optional; trusted CA certificates for client certificate verification)
 
 All files should be generated using PEM-encoding.
 
@@ -27,8 +27,10 @@ All files should be generated using PEM-encoding.
 Certificates are configured at the vServer level in the *Security* tab. *This
 means you must have a vServer setup that corresponds to your Certificate's
 security scope*. Enter the full paths for your Certificate and corresponding Private
-Key file. To add a certificate chain file to you CA List set *Client Certs. Request*
-to _Accept_ then put the full path to your chain file in the _CA List_ box.
+Key file. Intermediate certificates belong in the `Certificate` file itself:
+concatenate the server certificate and the intermediate chain there. The
+`CA List` is only for verifying client certificates and is required when
+*Client Certs. Request* is set to _Accept_ or _Require_.
 
 image::media/images/admin_vserver_security_ssl.png[Virtual Server - Security]
 
@@ -161,29 +163,48 @@ cat public.pem inter_ca_public.pem > chained.pem
 In order to make SSL more secure, Cherokee offers the following advanced
 options:
 
-  . The `Ciphers` field can be set up to allow specific cipher suites,
-    making communication with the client bound to stronger ciphers.
-    We made the following the default:
-    `ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-SHA384:
-     ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:
-     ECDHE-RSA-RC4-SHA:ECDHE-RSA-AES256-SHA:
-     DHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-SHA256:
-     DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES128-SHA256:
-     DHE-RSA-AES256-SHA:DHE-RSA-AES128-SHA:RC4-SHA:
-     AES256-GCM-SHA384:AES256-SHA256:CAMELLIA256-SHA:
-     ECDHE-RSA-AES128-SHA:AES128-GCM-SHA256:AES128-SHA256:
-     AES128-SHA:CAMELLIA128-SHA`
+  . Security is enabled by default. Cherokee accepts TLS 1.2 and TLS 1.3
+    and refuses SSLv2, SSLv3, TLS 1.0 and TLS 1.1. Protocol versions are
+    configured server-wide in `cherokee.conf` with
+    `server!tls!protocol!TLSv1`, `protocol!TLSv1_1`, `protocol!TLSv1_2`
+    and `protocol!TLSv1_3`. TLS 1.3 cipher suites are configured with
+    `server!tls!ciphersuites`; the default is
+    `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`.
 
-  . In normal SSL communication the clients cipher suite preference
-    is respected. You may understand that if a client prefers a weak
-    cipher but supports a strong cipher, the strong cipher would never
-    be used. We have introduced the option `Server Preference` to
-    enforce our preference on the client and made this as the default.
-    Setting a custom order is possible using the `Ciphers` field.
+  . The per-virtual-server `Ciphers` field (`ssl_ciphers`) controls
+    TLS 1.2 and older cipher suites. The default list uses ECDHE and
+    authenticated encryption (AES-GCM or ChaCha20-Poly1305) and does not
+    include 3DES, RC4, CBC-SHA1 or static RSA suites:
++
+----
+ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:!aNULL:!eNULL:!EXPORT:!RC4:!DES:!3DES:!MD5:!PSK:!SRP:!DSS:!aECDH
+----
++
+    Setting a custom list is possible with the `Ciphers` field. An empty
+    value also falls back to this secure default list.
 
-  . To assist any server administrator, we have made the SSL settings
-    secure by default. Hence, use Server Preference, specified strong
-    ciphers and have disabled SSL compression.
+  . In normal SSL communication the client cipher suite preference is
+    respected. The `Server Preference` option
+    (`ssl_cipher_server_preference`, enabled by default) makes the
+    server's cipher order win over the client's. Setting a custom order
+    is possible using the `Ciphers` field.
+
+  . TLS compression (`ssl_compression`) is disabled by default. Modern
+    OpenSSL releases generally do not support TLS compression at all.
+
+  . Client certificate verification is controlled per virtual server by
+    `ssl_client_certs`: `skip` (default), `tolerate`, `accept` or
+    `require`. `accept` and `require` validate the chain and therefore
+    need `ssl_ca_list_file`; `require` fails startup if no CA list is
+    configured. `tolerate` requests a certificate but accepts any result.
+    `ssl_verify_depth` is a non-negative number (default 1).
+
+  . `ssl_dh_length` selects Diffie-Hellman parameters: empty or `0`
+    uses automatic selection on OpenSSL 1.1 and newer; `2048` and `4096`
+    select explicit parameters (optionally loaded from
+    `server!tls!dh_param2048` / `dh_param4096`). The old 512/1024-bit
+    values are unsupported and fall back to automatic selection with a
+    warning.
 
 [[ie-workarownd]]
 .I get certificate errors when having more than one. Workarounds?

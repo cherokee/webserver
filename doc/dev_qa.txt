@@ -138,17 +138,33 @@ plan to use before you add a test.
 [[coverage]]
 == What the bench covers
 
-Around 320 numbered tests cover the request path: protocol versions and
+Around 325 numbered tests cover the request path: protocol versions and
 error codes (001 onwards), CGI, virtual hosts, authentication, encoders,
-headers, range requests, caching, and the chunked request decoder (315
-onwards). Each new test file has to be listed in `qa/Makefile.am` under
-`EXTRA_DIST`, otherwise it is not packaged.
+headers, range requests, caching, the chunked request decoder (315
+onwards) and TLS behaviour (322 onwards). Each new test file has to be
+listed in `qa/Makefile.am` under `EXTRA_DIST`, otherwise it is not
+packaged.
 
 Fixtures are produced on the fly: shell CGI scripts written by
 `Prepare`, and small Python CGI, SCGI or FastCGI servers launched with
 the interpreter that runs the harness. Avoid depending on PHP for new
 tests; shell scripts that `cat` the request body are enough for most
-cases.
+cases. TLS tests use the certificates generated under `qa/ssl-keys` by
+`make test-ssl` (server certificate `set-1`, SNI certificate `set-2`, a
+QA CA and a signed client certificate); the paths are exposed as
+`SSL_CERT_FILE`, `SSL_CERT2_FILE`, `SSL_CA_FILE`,
+`SSL_CLIENT_CERT_FILE` and related constants in `qa/conf.py`.
+
+The TLS tests at 322 onward cover default protocol/cipher negotiation,
+SNI certificate and per-vserver cipher selection, client certificate
+modes and server-wide TLS configuration/startup validation. Tests that
+need their own server-wide TLS settings (or that assert startup
+failure, such as `ssl_client_certs = require` without a CA list) spawn
+a temporary `cherokee-worker` from `Run`; see `325-TLS-Config.py`. For
+TLS-only virtual servers defined in the shared configuration, set
+`self.conf` inside `Prepare` and guard the test with a `Precondition()`
+that returns `self.is_ssl` so the non-TLS run does not contribute
+certificate configuration to the shared server.
 
 Some behaviour depends on the build. A 64-bit build cannot show a
 32-bit pointer or size wraparound, and a build without OpenSSL cannot
