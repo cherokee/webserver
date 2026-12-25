@@ -293,6 +293,49 @@ _cryptor_options_mask (void)
 }
 
 
+/* Protocol and option policy shared by the server and client contexts:
+ * SSLv2/SSLv3 are always disabled and versions follow the server-wide
+ * server!tls!protocol!* settings.
+ */
+static long
+_protocol_options (cherokee_cryptor_t *cryp)
+{
+	long options = SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3;
+
+	if (! cryp->allow_TLSv1) {
+		options |= SSL_OP_NO_TLSv1;
+	}
+
+#ifdef SSL_OP_NO_TLSv1_1
+	if (! cryp->allow_TLSv1_1) {
+		options |= SSL_OP_NO_TLSv1_1;
+	}
+#endif
+
+#ifdef SSL_OP_NO_TLSv1_2
+	if (! cryp->allow_TLSv1_2) {
+		options |= SSL_OP_NO_TLSv1_2;
+	}
+#endif
+
+#ifdef SSL_OP_NO_TLSv1_3
+	if (! cryp->allow_TLSv1_3) {
+		options |= SSL_OP_NO_TLSv1_3;
+	}
+#endif
+
+#ifdef SSL_OP_NO_RENEGOTIATION
+	options |= SSL_OP_NO_RENEGOTIATION;
+#endif
+
+#ifdef SSL_OP_NO_COMPRESSION
+	options |= SSL_OP_NO_COMPRESSION;
+#endif
+
+	return options;
+}
+
+
 ret_t
 cherokee_cryptor_libssl_find_vserver (SSL *ssl,
                                       cherokee_server_t     *srv,
@@ -566,39 +609,13 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	/* Set the SSL context options. SSLv2 and SSLv3 are always disabled.
 	 */
-	options = SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3;
+	options = _protocol_options (cryp);
 
 #if !CRYPTOR_OPENSSL_MODERN
 	options |= SSL_OP_SINGLE_DH_USE;
 # ifdef SSL_OP_SINGLE_ECDH_USE
 	options |= SSL_OP_SINGLE_ECDH_USE;
 # endif
-#endif
-
-	if (! cryp->allow_TLSv1) {
-		options |= SSL_OP_NO_TLSv1;
-	}
-
-#ifdef SSL_OP_NO_TLSv1_1
-	if (! cryp->allow_TLSv1_1) {
-		options |= SSL_OP_NO_TLSv1_1;
-	}
-#endif
-
-#ifdef SSL_OP_NO_TLSv1_2
-	if (! cryp->allow_TLSv1_2) {
-		options |= SSL_OP_NO_TLSv1_2;
-	}
-#endif
-
-#ifdef SSL_OP_NO_TLSv1_3
-	if (! cryp->allow_TLSv1_3) {
-		options |= SSL_OP_NO_TLSv1_3;
-	}
-#endif
-
-#ifdef SSL_OP_NO_RENEGOTIATION
-	options |= SSL_OP_NO_RENEGOTIATION;
 #endif
 
 #ifdef SSL_OP_CIPHER_SERVER_PREFERENCE
@@ -609,10 +626,10 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 #ifndef OPENSSL_NO_COMP
 	if (! vsrv->ssl_compression) {
-#ifdef SSL_OP_NO_COMPRESSION
-		options |= SSL_OP_NO_COMPRESSION;
-#elif OPENSSL_VERSION_NUMBER >= 0x00908000L
+#ifndef SSL_OP_NO_COMPRESSION
+# if OPENSSL_VERSION_NUMBER >= 0x00908000L
 		sk_SSL_COMP_zero(SSL_COMP_get_compression_methods());
+# endif
 #endif
 	}
 #endif
@@ -887,6 +904,12 @@ typedef enum {
 	handshake_fail_NUM
 } handshake_fail_t;
 
+typedef enum {
+	handshake_dir_server = 0,
+	handshake_dir_client,
+	handshake_dir_NUM
+} handshake_fail_dir_t;
+
 static const char *handshake_fail_names[handshake_fail_NUM] = {
 	"protocol",
 	"cipher",
@@ -901,7 +924,7 @@ typedef struct {
 	cuint_t suppressed;
 } handshake_log_state_t;
 
-static handshake_log_state_t handshake_log[handshake_fail_NUM];
+static handshake_log_state_t handshake_log[handshake_dir_NUM][handshake_fail_NUM];
 
 #ifdef HAVE_PTHREAD
 static pthread_mutex_t handshake_log_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -1007,28 +1030,21 @@ classify_handshake_reason (int reason)
 }
 
 static void
-handshake_log_failure (cherokee_connection_t *conn,
-                       handshake_fail_t       category,
-                       const char            *detail)
+handshake_log_failure (const char         *peer,
+                       handshake_fail_dir_t dir,
+                       handshake_fail_t     category,
+                       const char          *detail)
 {
-	char       peer[CHE_INET_ADDRSTRLEN + 1];
-	const char *peer_str = "-";
-	cuint_t            summary = 0;
+	const char        *peer_str = ((peer != NULL) && (peer[0] != '\0')) ? peer : "-";
+	cuint_t            summary  = 0;
 	time_t             now;
-	cherokee_boolean_t log_it  = false;
-
-	if ((conn != NULL) &&
-	    (cherokee_socket_ntop (&conn->socket, peer, sizeof (peer) - 1) == ret_ok))
-	{
-		peer[sizeof (peer) - 1] = '\0';
-		peer_str = peer;
-	}
+	cherokee_boolean_t log_it   = false;
 
 	now = time (NULL);
 
 	handshake_log_lock ();
 	{
-		handshake_log_state_t *st = &handshake_log[category];
+		handshake_log_state_t *st = &handshake_log[dir][category];
 
 		if ((st->window == 0) || (now - st->window >= HANDSHAKE_LOG_INTERVAL)) {
 			summary    = st->suppressed;
@@ -1155,6 +1171,14 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 {
 	int   re;
 	ret_t ret;
+	char  peer[CHE_INET_ADDRSTRLEN + 1];
+
+	peer[0] = '\0';
+	if ((conn != NULL) &&
+	    (cherokee_socket_ntop (&conn->socket, peer, sizeof (peer) - 1) != ret_ok))
+	{
+		peer[0] = '\0';
+	}
 
 	/* Initialize
 	 */
@@ -1212,7 +1236,7 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 				          "system error", strerror(err_sys));
 			}
 			CLEAR_LIBSSL_ERRORS;
-			handshake_log_failure (conn, handshake_fail_eof, errbuf);
+			handshake_log_failure (peer, handshake_dir_server, handshake_fail_eof, errbuf);
 			return ret_error;
 		}
 
@@ -1229,7 +1253,7 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 			}
 
 			OPENSSL_LAST_ERROR (error, sizeof (error));
-			handshake_log_failure (conn, category, error);
+			handshake_log_failure (peer, handshake_dir_server, category, error);
 			return ret_error;
 		}
 		}
@@ -1551,119 +1575,427 @@ _socket_new (cherokee_cryptor_libssl_t         *cryp,
 	return ret_ok;
 }
 
-static ret_t
-_client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
-                  cherokee_buffer_t                *host,
-                  cherokee_socket_t                *socket)
+static int
+client_no_passphrase_cb (char *buf, int size, int rwflag, void *userdata)
 {
-	int  re;
-	char error[256];
+	UNUSED (buf);
+	UNUSED (size);
+	UNUSED (rwflag);
+	UNUSED (userdata);
 
-	/* New context
-	 */
-	cryp->ssl_ctx = SSL_CTX_new (SSLv23_client_method());
-	if (cryp->ssl_ctx == NULL) {
-		OPENSSL_LAST_ERROR(error, sizeof(error));
-		LOG_CRITICAL (CHEROKEE_ERROR_SSL_CREATE_CTX, error);
+	/* Never wait for a terminal prompt: an encrypted key is an error */
+	return 0;
+}
+
+
+static int
+client_name_is_ip (const char *name)
+{
+	struct in_addr  addr4;
+	struct in6_addr addr6;
+
+	if (inet_pton (AF_INET, name, &addr4) == 1) {
+		return 1;
+	}
+	if (inet_pton (AF_INET6, name, &addr6) == 1) {
+		return 1;
+	}
+
+	return 0;
+}
+
+
+static void
+client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
+                          SSL                                  *session)
+{
+	SSL_SESSION *sess;
+
+	if (session == NULL) {
+		return;
+	}
+
+	sess = SSL_get1_session (session);
+	if (sess == NULL) {
+		return;
+	}
+
+#if !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+	{
+		/* SSL_free() marks the session attached to the connection as not
+		 * resumable, so keep an independent copy for the cache. */
+		SSL_SESSION *copy = SSL_SESSION_dup (sess);
+
+		SSL_SESSION_free (sess);
+		sess = copy;
+		if (sess == NULL) {
+			return;
+		}
+	}
+
+	if (! SSL_SESSION_is_resumable (sess)) {
+		SSL_SESSION_free (sess);
+		return;
+	}
+#endif
+
+	CHEROKEE_MUTEX_LOCK (&ctx->session_mutex);
+	if (ctx->session != NULL) {
+		SSL_SESSION_free (ctx->session);
+	}
+	ctx->session = sess;
+	CHEROKEE_MUTEX_UNLOCK (&ctx->session_mutex);
+}
+
+
+static void
+client_ctx_session_apply (cherokee_cryptor_client_ctx_libssl_t *ctx,
+                          SSL                                  *session)
+{
+	CHEROKEE_MUTEX_LOCK (&ctx->session_mutex);
+	if (ctx->session != NULL) {
+		SSL_set_session (session, ctx->session);
+	}
+	CHEROKEE_MUTEX_UNLOCK (&ctx->session_mutex);
+}
+
+
+static ret_t
+_client_ctx_free (cherokee_cryptor_client_ctx_libssl_t *ctx)
+{
+	if (ctx->session != NULL) {
+		SSL_SESSION_free (ctx->session);
+		ctx->session = NULL;
+	}
+
+	if (ctx->context != NULL) {
+		SSL_CTX_free (ctx->context);
+		ctx->context = NULL;
+	}
+
+	CHEROKEE_MUTEX_DESTROY (&ctx->session_mutex);
+	free (ctx);
+	return ret_ok;
+}
+
+
+static ret_t
+_client_ctx_load_ca (SSL_CTX *context, const char *ca_file)
+{
+	struct stat st;
+
+	if ((ca_file == NULL) || (ca_file[0] == '\0')) {
+		if (SSL_CTX_set_default_verify_paths (context) != 1) {
+			return ret_error;
+		}
+		return ret_ok;
+	}
+
+	/* A directory is a hashed CA directory, anything else a PEM file */
+	if ((stat (ca_file, &st) == 0) && S_ISDIR (st.st_mode)) {
+		if (SSL_CTX_load_verify_locations (context, NULL, ca_file) != 1) {
+			return ret_error;
+		}
+		return ret_ok;
+	}
+
+	if (SSL_CTX_load_verify_locations (context, ca_file, NULL) != 1) {
 		return ret_error;
 	}
 
-	/* NOTE: outbound TLS is not enabled by any handler yet; certificate
-	 * verification must be implemented before exposing it (see the
-	 * offline TLS plan). */
-	SSL_CTX_set_verify (cryp->ssl_ctx, SSL_VERIFY_NONE, NULL);
+	return ret_ok;
+}
 
-	/* New session
-	 */
-	cryp->session = SSL_new (cryp->ssl_ctx);
-	if (cryp->session == NULL) {
-		OPENSSL_LAST_ERROR(error, sizeof(error));
-		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECTION, error);
+
+static ret_t
+_client_ctx_new (cherokee_cryptor_t                    *cryp,
+                 const cherokee_cryptor_client_props_t *props,
+                 void                                  **ret_ctx)
+{
+	int  rc;
+	char error[256];
+
+	CHEROKEE_NEW_STRUCT (n, cryptor_client_ctx_libssl);
+
+	n->context   = NULL;
+	n->session   = NULL;
+	n->base.free = (cryptor_func_client_ctx_free_t) _client_ctx_free;
+	CHEROKEE_MUTEX_INIT (&n->session_mutex, NULL);
+
+#if !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+	n->context = SSL_CTX_new (TLS_client_method());
+#else
+	n->context = SSL_CTX_new (SSLv23_client_method());
+#endif
+	if (n->context == NULL) {
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_CREATE_CTX, error);
 		goto error;
 	}
 
-	/* Set the socket file descriptor
-	 */
-	re = SSL_set_fd (cryp->session, socket->socket);
-	if (re != 1) {
-		OPENSSL_LAST_ERROR(error, sizeof(error));
-		LOG_ERROR (CHEROKEE_ERROR_SSL_FD, socket->socket, error);
+	/* Same protocol policy and cipher suites as the server side */
+	SSL_CTX_set_options (n->context, _protocol_options (cryp));
+
+	rc = SSL_CTX_set_cipher_list (n->context, CHEROKEE_CIPHERS_DEFAULT);
+	if (rc != 1) {
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_CIPHER, CHEROKEE_CIPHERS_DEFAULT, error);
 		goto error;
 	}
 
-	SSL_set_connect_state (cryp->session);
-
-#ifndef OPENSSL_NO_TLSEXT
-	if ((host != NULL) &&
-	    (! cherokee_buffer_is_empty (host)))
-	{
-		re = SSL_set_tlsext_host_name (cryp->session, host->buf);
-		if (re <= 0) {
-			OPENSSL_LAST_ERROR(error, sizeof(error));
-			LOG_ERROR (CHEROKEE_ERROR_SSL_SNI_SRV, error);
+#if CRYPTOR_HAS_TLS13
+	if (! cherokee_buffer_is_empty (&cryp->ciphersuites)) {
+		rc = SSL_CTX_set_ciphersuites (n->context, cryp->ciphersuites.buf);
+		if (rc != 1) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_ERROR (CHEROKEE_ERROR_SSL_CIPHERSUITES,
+			           cryp->ciphersuites.buf, error);
 			goto error;
 		}
 	}
 #endif
 
-	re = SSL_connect (cryp->session);
-	if (re <= 0) {
-		OPENSSL_LAST_ERROR(error, sizeof(error));
-		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
+	/* Remember sessions so later connections can resume them */
+	SSL_CTX_set_session_cache_mode (n->context, SSL_SESS_CACHE_CLIENT);
+
+	/* An encrypted private key is refused instead of prompting */
+	SSL_CTX_set_default_passwd_cb (n->context, client_no_passphrase_cb);
+
+	if (props->verify) {
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+		SSL_CTX_set_verify (n->context, SSL_VERIFY_PEER, NULL);
+
+		if (_client_ctx_load_ca (n->context, props->ca_file) != ret_ok) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_CLIENT_CA,
+			              ((props->ca_file != NULL) && (props->ca_file[0] != '\0')) ?
+			              props->ca_file : "system default certification authorities",
+			              error);
+			goto error;
+		}
+#else
+		/* Host name verification needs X509_VERIFY_PARAM_set1_host() */
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_CLIENT_VERIFY_UNSUPPORTED);
+		goto error;
+#endif
+	}
+
+	if ((props->client_cert != NULL) && (props->client_cert[0] != '\0')) {
+		if ((props->client_key == NULL) || (props->client_key[0] == '\0')) {
+			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_CLIENT_CERT_PAIR);
+			goto error;
+		}
+
+		rc = SSL_CTX_use_certificate_chain_file (n->context, props->client_cert);
+		if (rc != 1) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_CLIENT_CERT, props->client_cert, error);
+			goto error;
+		}
+
+		rc = SSL_CTX_use_PrivateKey_file (n->context, props->client_key, SSL_FILETYPE_PEM);
+		if (rc != 1) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_CLIENT_KEY, props->client_key, error);
+			goto error;
+		}
+
+		if (SSL_CTX_check_private_key (n->context) != 1) {
+			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_CLIENT_KEY_MATCH);
+			goto error;
+		}
+	} else if ((props->client_key != NULL) && (props->client_key[0] != '\0')) {
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_CLIENT_CERT_PAIR);
 		goto error;
 	}
 
+	*ret_ctx = CRYPTOR_CLIENT_CTX(n);
 	return ret_ok;
 
 error:
-	if (cryp->session != NULL) {
-		SSL_free (cryp->session);
-		cryp->session = NULL;
-	}
-
-	if (cryp->ssl_ctx != NULL) {
-		SSL_CTX_free (cryp->ssl_ctx);
-		cryp->ssl_ctx = NULL;
-	}
-
+	_client_ctx_free (n);
 	return ret_error;
 }
+
+
+static ret_t
+_client_init (cherokee_cryptor_client_libssl_t       *cryp,
+              const cherokee_cryptor_client_target_t *target,
+              cherokee_socket_t                      *socket,
+              cherokee_socket_status_t               *blocking)
+{
+	int   re;
+	int   err;
+	int   err_sys;
+	char  error[256];
+	SSL  *ssl = cryp->session;
+
+	if (ssl == NULL) {
+		ssl = SSL_new (cryp->ctx->context);
+		if (ssl == NULL) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECTION, error);
+			return ret_error;
+		}
+		cryp->session = ssl;
+
+		re = SSL_set_fd (ssl, socket->socket);
+		if (re != 1) {
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			LOG_ERROR (CHEROKEE_ERROR_SSL_FD, socket->socket, error);
+			return ret_error;
+		}
+
+		SSL_set_connect_state (ssl);
+
+		/* Offer HTTP/1.1 through ALPN; HTTP/2 is not implemented yet */
+#if (OPENSSL_VERSION_NUMBER >= 0x10002000L) && defined(TLSEXT_TYPE_application_layer_protocol_negotiation)
+		{
+			static const unsigned char alpn[] = { 8, 'h','t','t','p','/','1','.','1' };
+			SSL_set_alpn_protos (ssl, alpn, sizeof (alpn));
+		}
+#endif
+
+		/* Peer identity: SNI for DNS names only, and host name or IP
+		 * verification when the context requires it.
+		 */
+		if ((target != NULL) && (target->name != NULL) && (target->name[0] != '\0')) {
+			if (client_name_is_ip (target->name)) {
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+				X509_VERIFY_PARAM *param = SSL_get0_param (ssl);
+
+				X509_VERIFY_PARAM_set_hostflags (param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+				if (X509_VERIFY_PARAM_set1_ip_asc (param, target->name) != 1) {
+					OPENSSL_LAST_ERROR (error, sizeof (error));
+					LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
+					return ret_error;
+				}
+#endif
+			} else {
+#ifndef OPENSSL_NO_TLSEXT
+				re = SSL_set_tlsext_host_name (ssl, target->name);
+				if (re != 1) {
+					OPENSSL_LAST_ERROR (error, sizeof (error));
+					LOG_ERROR (CHEROKEE_ERROR_SSL_SNI_SRV, error);
+					return ret_error;
+				}
+#endif
+#if OPENSSL_VERSION_NUMBER >= 0x10002000L
+				{
+					X509_VERIFY_PARAM *param = SSL_get0_param (ssl);
+
+					X509_VERIFY_PARAM_set_hostflags (param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+					if (X509_VERIFY_PARAM_set1_host (param, target->name, 0) != 1) {
+						OPENSSL_LAST_ERROR (error, sizeof (error));
+						LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
+						return ret_error;
+					}
+				}
+#endif
+			}
+		}
+
+		/* Offer the session cached by an earlier connection, if any */
+		client_ctx_session_apply (cryp->ctx, ssl);
+	}
+
+	CLEAR_LIBSSL_ERRORS;
+	errno = 0;
+
+	re = SSL_connect (ssl);
+	if (re == 1) {
+		return ret_ok;
+	}
+
+	err_sys = errno;
+	err = SSL_get_error (ssl, re);
+	switch (err) {
+	case SSL_ERROR_WANT_READ:
+		*blocking = socket_reading;
+		return ret_eagain;
+
+	case SSL_ERROR_WANT_WRITE:
+		*blocking = socket_writing;
+		return ret_eagain;
+
+	case SSL_ERROR_ZERO_RETURN:
+		return ret_eof;
+
+	case SSL_ERROR_SYSCALL: {
+		char errbuf[256];
+
+		if ((err_sys == EAGAIN) || (err_sys == EINTR)) {
+			*blocking = socket_reading;
+			return ret_eagain;
+		}
+
+		if (err_sys == 0) {
+			snprintf (errbuf, sizeof (errbuf), "%s", "unexpected EOF");
+		} else {
+			snprintf (errbuf, sizeof (errbuf), "%s: %s",
+			          "system error", strerror (err_sys));
+		}
+		CLEAR_LIBSSL_ERRORS;
+		handshake_log_failure (target->label, handshake_dir_client,
+		                       handshake_fail_eof, errbuf);
+		return ret_error;
+	}
+
+	case SSL_ERROR_SSL:
+	default: {
+		unsigned long    err_code = ERR_peek_last_error ();
+		handshake_fail_t category = handshake_fail_other;
+
+		if (err_code != 0) {
+			category = classify_handshake_reason (ERR_GET_REASON (err_code));
+		}
+
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		handshake_log_failure (target->label, handshake_dir_client,
+		                       category, error);
+		return ret_error;
+	}
+	}
+}
+
 
 static ret_t
 _client_free (cherokee_cryptor_client_libssl_t *cryp)
 {
 	if (cryp->session != NULL) {
+		/* Keep the negotiated session so the next connection to the
+		 * same backend can resume it. */
+		client_ctx_session_store (cryp->ctx, cryp->session);
 		SSL_free (cryp->session);
 		cryp->session = NULL;
-	}
-
-	if (cryp->ssl_ctx != NULL) {
-		SSL_CTX_free (cryp->ssl_ctx);
-		cryp->ssl_ctx = NULL;
 	}
 
 	free (cryp);
 	return ret_ok;
 }
 
+
 static ret_t
 _client_new (cherokee_cryptor_t         *cryp,
+             void                       *client_ctx,
              cherokee_cryptor_client_t **cryp_client)
 {
 	ret_t ret;
 	CHEROKEE_NEW_STRUCT (n, cryptor_client_libssl);
 
-	UNUSED(cryp);
+	UNUSED (cryp);
 
 	ret = cherokee_cryptor_socket_init_base (CRYPTOR_SOCKET(n));
 	if (unlikely (ret != ret_ok))
 		return ret;
 
-	/* Client properties */
-	n->session = NULL;
-	n->ssl_ctx = NULL;
+	/* Socket properties shared with the server-side socket objects */
+	n->session    = NULL;
+	n->ssl_ctx    = NULL;
+	n->is_pending = false;
+	n->ctx        = CRYPTOR_CLIENT_CTX_SSL (client_ctx);
 
-	/* Socket */
+	/* Socket interface */
 	CRYPTOR_SOCKET(n)->shutdown = (cryptor_socket_func_shutdown_t) _socket_shutdown;
 	CRYPTOR_SOCKET(n)->read     = (cryptor_socket_func_read_t) _socket_read;
 	CRYPTOR_SOCKET(n)->write    = (cryptor_socket_func_write_t) _socket_write;
@@ -1671,8 +2003,8 @@ _client_new (cherokee_cryptor_t         *cryp,
 	CRYPTOR_SOCKET(n)->clean    = (cryptor_socket_func_clean_t) _socket_clean;
 
 	/* Client */
-	CRYPTOR_SOCKET(n)->free     = (cryptor_socket_func_free_t) _client_free;
-	CRYPTOR_CLIENT(n)->init     = (cryptor_client_func_init_t) _client_init_tls;
+	CRYPTOR_SOCKET(n)->free        = (cryptor_socket_func_free_t) _client_free;
+	CRYPTOR_SOCKET(n)->init_client = (cryptor_client_func_init_t) _client_init;
 
 	*cryp_client = CRYPTOR_CLIENT(n);
 	return ret_ok;
@@ -1700,8 +2032,9 @@ cherokee_cryptor_libssl_new (cherokee_cryptor_libssl_t **cryp)
 	MODULE(n)->free         = (module_func_free_t) _free;
 	CRYPTOR(n)->configure   = (cryptor_func_configure_t) _configure;
 	CRYPTOR(n)->vserver_new = (cryptor_func_vserver_new_t) _vserver_new;
-	CRYPTOR(n)->socket_new  = (cryptor_func_socket_new_t) _socket_new;
-	CRYPTOR(n)->client_new  = (cryptor_func_client_new_t) _client_new;
+	CRYPTOR(n)->socket_new     = (cryptor_func_socket_new_t) _socket_new;
+	CRYPTOR(n)->client_new     = (cryptor_func_client_new_t) _client_new;
+	CRYPTOR(n)->client_ctx_new = (cryptor_func_client_ctx_new_t) _client_ctx_new;
 
 	*cryp = n;
 	return ret_ok;

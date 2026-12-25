@@ -759,6 +759,31 @@ vservers_check_tls (cherokee_server_t *srv)
 
 
 static ret_t
+init_source_tls (cherokee_buffer_t *key, void *value, void *param)
+{
+	UNUSED (key);
+
+	return cherokee_source_init_tls (SOURCE(value), SRV(param));
+}
+
+
+static ret_t
+init_sources_tls (cherokee_server_t *srv)
+{
+	ret_t ret;
+
+	ret = cherokee_avl_while (AVL_GENERIC (&srv->sources),
+	                          (cherokee_avl_while_func_t) init_source_tls,
+	                          srv, NULL, NULL);
+	if (ret != ret_ok) {
+		return ret_error;
+	}
+
+	return ret_ok;
+}
+
+
+static ret_t
 init_vservers_tls (cherokee_server_t *srv)
 {
 	ret_t               ret;
@@ -924,6 +949,11 @@ cherokee_server_initialize (cherokee_server_t *srv)
 			RET_UNKNOWN(ret);
 			return ret_error;
 	}
+
+	/* Outbound TLS for handler sources uses the same cryptor */
+	ret = init_sources_tls (srv);
+	if (ret != ret_ok)
+		return ret;
 
 	if (srv->tls_enabled) {
 		/* Init TLS

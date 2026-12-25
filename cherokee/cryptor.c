@@ -145,12 +145,38 @@ cherokee_cryptor_socket_new (cherokee_cryptor_t         *cryp,
 
 ret_t
 cherokee_cryptor_client_new (cherokee_cryptor_t         *cryp,
+                             void                       *client_ctx,
                              cherokee_cryptor_client_t **cryp_client)
 {
 	if (unlikely (cryp->client_new == NULL))
 		return ret_error;
 
-	return cryp->client_new (cryp, (void **)cryp_client);
+	return cryp->client_new (cryp, client_ctx, (void **)cryp_client);
+}
+
+
+ret_t
+cherokee_cryptor_client_ctx_new (cherokee_cryptor_t                    *cryp,
+                                 const cherokee_cryptor_client_props_t *props,
+                                 void                                 **ctx)
+{
+	if (unlikely (cryp->client_ctx_new == NULL))
+		return ret_error;
+
+	return cryp->client_ctx_new (cryp, props, ctx);
+}
+
+
+ret_t
+cherokee_cryptor_client_ctx_free (void *ctx)
+{
+	if (unlikely (ctx == NULL))
+		return ret_error;
+
+	if (unlikely (CRYPTOR_CLIENT_CTX(ctx)->free == NULL))
+		return ret_error;
+
+	return CRYPTOR_CLIENT_CTX(ctx)->free (ctx);
 }
 
 
@@ -283,12 +309,13 @@ cherokee_cryptor_socket_pending (cherokee_cryptor_socket_t *cryp)
  */
 
 ret_t
-cherokee_cryptor_client_init (cherokee_cryptor_client_t *cryp,
-                              cherokee_buffer_t         *host,
-                              void                      *socket)
+cherokee_cryptor_client_init (cherokee_cryptor_client_t              *cryp,
+                              const cherokee_cryptor_client_target_t *target,
+                              void                                   *socket,
+                              void                                   *blocking)
 {
-	if (unlikely (cryp->init == NULL))
+	if (unlikely (cryp->base.init_client == NULL))
 		return ret_error;
 
-	return cryp->init (cryp, host, socket);
+	return cryp->base.init_client (cryp, target, socket, blocking);
 }

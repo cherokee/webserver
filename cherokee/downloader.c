@@ -178,24 +178,6 @@ cherokee_downloader_set_auth (cherokee_downloader_t *downloader,
 
 
 ret_t
-cherokee_downloader_set_cryptor (cherokee_downloader_t *downloader,
-                                 cherokee_cryptor_t    *cryptor)
-{
-	ret_t              ret;
-	cherokee_socket_t *sock = &downloader->socket;
-
-	if (cryptor == NULL)
-		return ret_ok;
-
-	ret = cherokee_cryptor_client_new (cryptor, (cherokee_cryptor_client_t **)&sock->cryptor);
-	if (ret != ret_ok)
-		return ret;
-
-	return ret_ok;
-}
-
-
-ret_t
 cherokee_downloader_get_reply_code (cherokee_downloader_t *downloader, cherokee_http_t *code)
 {
 	*code = downloader->header->response;
@@ -242,14 +224,11 @@ connect_to (cherokee_downloader_t *downloader,
 	if (unlikely(ret != ret_ok))
 		return ret;
 
-	/* Is this connection TLS?
-	 */
-	if ((protocol == https) &&
-	    (sock->cryptor != NULL))
-	{
-		ret = cherokee_socket_init_client_tls (sock, host);
-		if (ret != ret_ok)
-			return ret;
+	/* The downloader has no TLS support of its own; upstream TLS is
+	 * only wired into the handler sources. */
+	if (protocol == https) {
+		TRACE (ENTRIES, "%s", "HTTPS is not supported by the downloader\n");
+		return ret_error;
 	}
 
 	TRACE(ENTRIES, "Exits ok; socket=%p\n", sock);

@@ -34,6 +34,7 @@
 #include <cherokee/socket.h>
 #include <cherokee/config_node.h>
 #include <cherokee/connection.h>
+#include <cherokee/server.h>
 
 CHEROKEE_BEGIN_DECLS
 
@@ -50,6 +51,15 @@ typedef struct {
 	cint_t                 port;
 	const struct addrinfo *addr_current;
 
+	/* Upstream TLS settings, see cherokee_source_init_tls() */
+	cherokee_boolean_t     tls;
+	cherokee_boolean_t     tls_verify;
+	cherokee_buffer_t      tls_ca_file;
+	cherokee_buffer_t      tls_client_cert;
+	cherokee_buffer_t      tls_client_key;
+	cherokee_buffer_t      tls_sni;
+	void                  *tls_ctx;
+
 	cherokee_func_free_t   free;
 } cherokee_source_t;
 
@@ -63,9 +73,15 @@ ret_t cherokee_source_mrproper  (cherokee_source_t  *src);
 ret_t cherokee_source_configure (cherokee_source_t *src, cherokee_config_node_t *conf);
 ret_t cherokee_source_connect   (cherokee_source_t *src, cherokee_socket_t *socket);
 
+ret_t cherokee_source_init_tls (cherokee_source_t *src, cherokee_server_t *srv);
+
 ret_t cherokee_source_connect_polling (cherokee_source_t     *src,
                                        cherokee_socket_t     *socket,
                                        cherokee_connection_t *conn);
+
+ret_t cherokee_source_tls_connect_polling (cherokee_source_t     *src,
+                                           cherokee_socket_t     *socket,
+                                           cherokee_connection_t *conn);
 
 ret_t cherokee_source_copy_name       (cherokee_source_t     *src,
                                        cherokee_buffer_t     *buf);

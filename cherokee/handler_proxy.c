@@ -605,13 +605,13 @@ build_request (cherokee_handler_proxy_t *hdl,
 		cherokee_buffer_add_str    (buf, CRLF);
 	}
 
-	/* X-Forwarded-SSL */
+	/* X-Forwarded-SSL and X-Forwarded-Proto */
 	cherokee_buffer_add_str (buf, "X-Forwarded-SSL: ");
-	if (XFS) {
-		cherokee_buffer_add_str (buf, "on");
-	} else {
-		cherokee_buffer_add_str (buf, "off");
-	}
+	cherokee_buffer_add_str (buf, XFS ? "on" : "off");
+	cherokee_buffer_add_str (buf, CRLF);
+
+	cherokee_buffer_add_str (buf, "X-Forwarded-Proto: ");
+	cherokee_buffer_add_str (buf, XFS ? "https" : "http");
 	cherokee_buffer_add_str (buf, CRLF);
 
 	/* Additional headers */
@@ -1046,6 +1046,20 @@ cherokee_handler_proxy_init (cherokee_handler_proxy_t *hdl)
 				RET_UNKNOWN(ret);
 				return ret_error;
 			}
+		}
+
+		/* Upstream TLS handshake, when the source uses it */
+		ret = cherokee_source_tls_connect_polling (hdl->src_ref, &hdl->pconn->socket, conn);
+		switch (ret) {
+		case ret_ok:
+			break;
+		case ret_eagain:
+			return ret_eagain;
+		default:
+			cherokee_balancer_report_fail (props->balancer, conn, hdl->src_ref);
+			conn->error_code = http_bad_gateway;
+			hdl->pconn->keepalive_in = false;
+			return ret_error;
 		}
 
 		hdl->init_phase = proxy_init_build_headers;

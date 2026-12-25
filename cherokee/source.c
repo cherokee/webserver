@@ -29,6 +29,7 @@
 #include "util.h"
 #include "thread.h"
 #include "connection-protected.h"
+#include "server-protected.h"
 
 #define ENTRIES "source,src"
 
@@ -45,11 +46,19 @@ cherokee_source_init (cherokee_source_t *src)
 	cherokee_buffer_init (&src->original);
 	cherokee_buffer_init (&src->unix_socket);
 	cherokee_buffer_init (&src->host);
+	cherokee_buffer_init (&src->tls_ca_file);
+	cherokee_buffer_init (&src->tls_client_cert);
+	cherokee_buffer_init (&src->tls_client_key);
+	cherokee_buffer_init (&src->tls_sni);
 
 	src->type         = source_host;
 	src->port         = -1;
 	src->free         = NULL;
 	src->addr_current = NULL;
+
+	src->tls           = false;
+	src->tls_verify    = true;
+	src->tls_ctx       = NULL;
 
 	return ret_ok;
 }
@@ -62,11 +71,107 @@ cherokee_source_mrproper (cherokee_source_t *src)
 		src->free (src);
 	}
 
+	if (src->tls_ctx != NULL) {
+		cherokee_cryptor_client_ctx_free (src->tls_ctx);
+		src->tls_ctx = NULL;
+	}
+
 	cherokee_buffer_mrproper (&src->original);
 	cherokee_buffer_mrproper (&src->unix_socket);
 	cherokee_buffer_mrproper (&src->host);
+	cherokee_buffer_mrproper (&src->tls_ca_file);
+	cherokee_buffer_mrproper (&src->tls_client_cert);
+	cherokee_buffer_mrproper (&src->tls_client_key);
+	cherokee_buffer_mrproper (&src->tls_sni);
 
 	return ret_ok;
+}
+
+
+ret_t
+cherokee_source_init_tls (cherokee_source_t *src, cherokee_server_t *srv)
+{
+	ret_t                           ret;
+	cherokee_cryptor_client_props_t props;
+
+	if (! src->tls) {
+		return ret_ok;
+	}
+
+	if (srv->cryptor == NULL) {
+		LOG_CRITICAL (CHEROKEE_ERROR_SOURCE_TLS_CRYPTOR,
+		              cherokee_buffer_is_empty (&src->original) ? "unknown" : src->original.buf);
+		return ret_error;
+	}
+
+	props.verify      = src->tls_verify;
+	props.ca_file     = cherokee_buffer_is_empty (&src->tls_ca_file)     ? NULL : src->tls_ca_file.buf;
+	props.client_cert = cherokee_buffer_is_empty (&src->tls_client_cert) ? NULL : src->tls_client_cert.buf;
+	props.client_key  = cherokee_buffer_is_empty (&src->tls_client_key)  ? NULL : src->tls_client_key.buf;
+
+	ret = cherokee_cryptor_client_ctx_new (srv->cryptor, &props, &src->tls_ctx);
+	if (ret != ret_ok) {
+		LOG_CRITICAL (CHEROKEE_ERROR_SOURCE_TLS_CRYPTOR,
+		              cherokee_buffer_is_empty (&src->original) ? "unknown" : src->original.buf);
+		return ret_error;
+	}
+
+	return ret_ok;
+}
+
+
+ret_t
+cherokee_source_tls_connect_polling (cherokee_source_t     *src,
+                                     cherokee_socket_t     *socket,
+                                     cherokee_connection_t *conn)
+{
+	ret_t                            ret;
+	cherokee_socket_status_t         blocking = socket_closed;
+	cherokee_cryptor_client_target_t target;
+	cherokee_cryptor_client_t       *client;
+
+	if ((! src->tls) || (socket->is_tls == TLS)) {
+		return ret_ok;
+	}
+
+	if (socket->cryptor == NULL) {
+		ret = cherokee_cryptor_client_new (CONN_SRV(conn)->cryptor,
+		                                   src->tls_ctx, &client);
+		if (ret != ret_ok) {
+			return ret_error;
+		}
+		socket->cryptor = &client->base;
+	}
+
+	target.name  = cherokee_buffer_is_empty (&src->tls_sni) ? src->host.buf : src->tls_sni.buf;
+	target.label = cherokee_buffer_is_empty (&src->original) ? src->host.buf : src->original.buf;
+
+	ret = cherokee_cryptor_client_init (CRYPTOR_CLIENT(socket->cryptor),
+	                                    &target, socket, &blocking);
+	switch (ret) {
+	case ret_ok:
+		socket->is_tls = TLS;
+		TRACE (ENTRIES, "TLS handshake with %s completed%s", target.label, "\n");
+		return ret_ok;
+
+	case ret_eagain:
+		ret = cherokee_thread_deactive_to_polling (CONN_THREAD(conn), conn,
+		                                           SOCKET_FD(socket),
+		                                           (blocking == socket_writing) ?
+		                                           FDPOLL_MODE_WRITE : FDPOLL_MODE_READ,
+		                                           false);
+		if (ret != ret_ok) {
+			return ret_error;
+		}
+		return ret_eagain;
+
+	default:
+		cherokee_socket_close  (socket);
+		cherokee_socket_clean  (socket);
+		cherokee_socket_mrproper (socket);
+		cherokee_socket_init   (socket);
+		return ret_error;
+	}
 }
 
 
@@ -226,7 +331,7 @@ cherokee_source_connect_polling (cherokee_source_t     *src,
 	switch (ret) {
 	case ret_ok:
 		TRACE (ENTRIES, "Connected successfully fd=%d\n", socket->socket);
-		return ret_ok;
+		return cherokee_source_tls_connect_polling (src, socket, conn);
 	case ret_deny:
 		break;
 	case ret_eagain:
@@ -294,6 +399,7 @@ set_host (cherokee_source_t *src, cherokee_buffer_t *host)
 ret_t
 cherokee_source_configure (cherokee_source_t *src, cherokee_config_node_t *conf)
 {
+	ret_t                   ret;
 	cherokee_list_t        *i;
 	cherokee_config_node_t *child;
 
@@ -302,6 +408,30 @@ cherokee_source_configure (cherokee_source_t *src, cherokee_config_node_t *conf)
 
 		if (equal_buf_str (&child->key, "host")) {
 			set_host (src, &child->val);
+
+		} else if (equal_buf_str (&child->key, "tls")) {
+			ret = cherokee_atob (child->val.buf, &src->tls);
+			if (ret != ret_ok) return ret_error;
+
+		} else if (equal_buf_str (&child->key, "tls_verify")) {
+			ret = cherokee_atob (child->val.buf, &src->tls_verify);
+			if (ret != ret_ok) return ret_error;
+
+		} else if (equal_buf_str (&child->key, "tls_ca_file")) {
+			cherokee_buffer_clean (&src->tls_ca_file);
+			cherokee_buffer_add_buffer (&src->tls_ca_file, &child->val);
+
+		} else if (equal_buf_str (&child->key, "tls_client_cert")) {
+			cherokee_buffer_clean (&src->tls_client_cert);
+			cherokee_buffer_add_buffer (&src->tls_client_cert, &child->val);
+
+		} else if (equal_buf_str (&child->key, "tls_client_key")) {
+			cherokee_buffer_clean (&src->tls_client_key);
+			cherokee_buffer_add_buffer (&src->tls_client_key, &child->val);
+
+		} else if (equal_buf_str (&child->key, "tls_sni")) {
+			cherokee_buffer_clean (&src->tls_sni);
+			cherokee_buffer_add_buffer (&src->tls_sni, &child->val);
 		}
 
 		/* Base class: do not display error here

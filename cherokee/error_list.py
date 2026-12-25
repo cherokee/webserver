@@ -1334,6 +1334,34 @@ e('SSL_CLIENT_CA_NEEDED',
   title = "TLS client certificate verification requires a CA list file (vserver '%s')",
   desc  = "Configure ssl_ca_list_file or disable client certificate validation for the virtual server.")
 
+e('SSL_CLIENT_CA',
+  title = "OpenSSL: cannot load the trusted CA '%s' for upstream TLS: %s",
+  desc  = "The tls_ca_file of a source must be a PEM file with CA certificates or a hashed CA directory.")
+
+e('SSL_CLIENT_CERT',
+  title = "OpenSSL: cannot use upstream client certificate file '%s': %s",
+  desc  = "The tls_client_cert of a source must be a PEM file with the client certificate and its chain.")
+
+e('SSL_CLIENT_KEY',
+  title = "OpenSSL: cannot use upstream client private key file '%s': %s",
+  desc  = "The tls_client_key of a source must be an unencrypted PEM private key matching the client certificate.")
+
+e('SSL_CLIENT_KEY_MATCH',
+  title = "OpenSSL: upstream client private key does not match its certificate",
+  desc  = "The tls_client_key of a source must match the public key of the certificate configured with tls_client_cert.")
+
+e('SSL_CLIENT_CERT_PAIR',
+  title = "Upstream TLS client certificate and key must be configured together",
+  desc  = "Set both tls_client_cert and tls_client_key on the source, or neither of them.")
+
+e('SSL_CLIENT_VERIFY_UNSUPPORTED',
+  title = "Upstream TLS certificate verification requires OpenSSL 1.0.2 or newer",
+  desc  = "This build cannot verify the host name of an upstream TLS server. Upgrade OpenSSL or disable the check explicitly with tls_verify = 0.")
+
+e('SOURCE_TLS_CRYPTOR',
+  title = "Source '%s' uses TLS but its configuration or TLS backend failed",
+  desc  = "Check the tls_* keys of the source and make sure a TLS backend is enabled with server!tls.")
+
 e('SSL_SESSION_ID',
   title = "Unable to set SSL session-id context for '%s': %s",
   desc  = SYSTEM_ISSUE)
@@ -1363,8 +1391,8 @@ e('SSL_HANDSHAKE_CIPHER',
   desc  = "No cipher suite in common between the client and the server. Check the server-wide TLS 1.3 cipher suites and the per-virtual-server ssl_ciphers lists.")
 
 e('SSL_HANDSHAKE_CERTIFICATE',
-  title = "TLS handshake failed, client certificate rejected (%s): %s",
-  desc  = "The client certificate was missing or failed verification against the configured CA list.")
+  title = "TLS handshake failed, certificate verification failed (%s): %s",
+  desc  = "A certificate did not pass verification: the client certificate against the configured CA list, or the upstream server certificate against tls_ca_file and its host name.")
 
 e('SSL_HANDSHAKE_EOF',
   title = "TLS handshake failed, connection closed (%s): %s",

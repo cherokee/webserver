@@ -1433,26 +1433,6 @@ cherokee_socket_connect (cherokee_socket_t *sock)
 
 
 ret_t
-cherokee_socket_init_client_tls (cherokee_socket_t *socket,
-                                 cherokee_buffer_t *host)
-{
-	ret_t ret;
-
-	if (unlikely (socket->cryptor == NULL)) {
-		SHOULDNT_HAPPEN;
-		return ret_error;
-	}
-
-	ret = cherokee_cryptor_client_init (CRYPTOR_CLIENT(socket->cryptor), host, socket);
-	if (ret != ret_ok)
-		return ret;
-
-	socket->is_tls = TLS;
-	return ret_ok;
-}
-
-
-ret_t
 cherokee_socket_set_status (cherokee_socket_t *socket, cherokee_socket_status_t status)
 {
 	socket->status = status;

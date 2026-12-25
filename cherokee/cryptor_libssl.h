@@ -52,6 +52,7 @@
 #include <openssl/lhash.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/x509v3.h>
 #include <openssl/rand.h>
 #include <openssl/conf.h>
 
@@ -80,9 +81,20 @@ typedef struct {
 } cherokee_cryptor_socket_libssl_t;
 
 typedef struct {
-	cherokee_cryptor_client_t  base;
-	SSL                       *session;
-	SSL_CTX                   *ssl_ctx;
+	cherokee_cryptor_client_ctx_t  base;
+	SSL_CTX                       *context;
+	SSL_SESSION                   *session;
+	CHEROKEE_MUTEX_T              (session_mutex);
+} cherokee_cryptor_client_ctx_libssl_t;
+
+/* The prefix must match cherokee_cryptor_socket_libssl_t so the socket
+ * read, write, shutdown and pending methods work on client objects. */
+typedef struct {
+	cherokee_cryptor_socket_t             base;
+	SSL                                  *session;
+	SSL_CTX                              *ssl_ctx;
+	cherokee_boolean_t                    is_pending;
+	cherokee_cryptor_client_ctx_libssl_t *ctx;
 } cherokee_cryptor_client_libssl_t;
 
 #define OPENSSL_LAST_ERROR(errbuf, size)                        \
@@ -97,6 +109,7 @@ typedef struct {
 #define CRYPTOR_SSL(x)      ((cherokee_cryptor_libssl_t *)(x))
 #define CRYPTOR_VSRV_SSL(x) ((cherokee_cryptor_vserver_libssl_t *)(x))
 #define CRYPTOR_SOCK_SSL(x) ((cherokee_cryptor_socket_libssl_t *)(x))
+#define CRYPTOR_CLIENT_CTX_SSL(x) ((cherokee_cryptor_client_ctx_libssl_t *)(x))
 
 /* Methods
  */
