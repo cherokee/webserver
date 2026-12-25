@@ -1,11 +1,10 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: How to set up DBSlayer MySQL balancing
 
-Cookbook: How to set up DBSlayer MySQL balancing
-------------------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 [[introduction]]
-Introduction:
-~~~~~~~~~~~~~
+== Introduction:
 
 This recipe is meant to help in the task of setting up and
 understanding DBSlayer. This is a handler used to balance the load
@@ -25,8 +24,7 @@ As more than one SQL request can be issued at once -a transaction, for
 instance-, the responses are returned as a list of results.
 
 [[independence]]
-Independence:
-~~~~~~~~~~~~~
+== Independence:
 
 It is generally a good idea to separate the database balancer from
 your production web server, both for efficiency and security reasons.
@@ -73,8 +71,7 @@ procedure. Never dispatch them as separate queries, since your
 databases will rapidly become unstable.
 
 [[security]]
-Security:
-~~~~~~~~~
+== Security:
 
 As for security concerns, you must keep in mind that the handler is
 designed for internal secure networks. If you have concerns about
@@ -93,8 +90,7 @@ mechanisms provided by MySQL to enforce the integrity of the database
 makes sense.
 
 [[modularity]]
-Modularity:
-~~~~~~~~~~~
+== Modularity:
 
 The  MySQL bridge does not work alone. It is an integral part of the
 Cherokee web server infrastructure and, like any Cherokee module, it
@@ -110,8 +106,7 @@ running the MySQL bridge. Persistence will be correctly handled, and
 the performance will be optimal.
 
 [[replication]]
-Replication:
-~~~~~~~~~~~~
+== Replication:
 
 Odds are you want to use a M-M set-up, although that's entirely
 related to your database architecture and is something you'll have to
@@ -124,8 +119,7 @@ the task.
 
 
 [[configuration]]
-Configuration:
-~~~~~~~~~~~~~~
+== Configuration:
 
 We will configure a simple setup and show a very basic usage example
 so that you can go on from there.  This example will use a dedicated
@@ -209,8 +203,7 @@ image::media/images/cookbook_dbslayer4.png[MySQL Bridge, step 4]
 And these were all the steps required. You are ready to go!
 
 [[example_python]]
-Example Python script:
-~~~~~~~~~~~~~~~~~~~~~~
+== Example Python script:
 
 The following script is provided to show how you can use the database
 balancing. It is as simple as it gets. You will only have to change
@@ -249,8 +242,7 @@ print obj
 --------------------------------------
 
 [[example_php]]
-Example PHP script:
-~~~~~~~~~~~~~~~~~~~
+== Example PHP script:
 
 This is a simple fetch using cURL:
 
@@ -278,8 +270,7 @@ string automatically- is a design decision taken to make the
 underlying infrastructure more flexible.
 
 
-MySQL Wrapper for PHP
----------------------
+=== MySQL Wrapper for PHP
 
 To facilitate the use of the MySQL Database Bridge, the PHP-MySQL API
 has been replicated in a wrapper that can be found under

@@ -1,14 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee   1.0.0
+= Most common production server errors with Cherokee
 
-This document is mostly obsoleted by the built-in reporting system.
-It is kept here in case it is still not enough.
-///////////////////////////////////////////////////////////////////
-
-Most common production server errors with Cherokee
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 - *Page 500*
 
@@ -51,8 +44,7 @@ Most common production server errors with Cherokee
   killall -s KILL cherokee-worker
 ----
 
-Restarting
-~~~~~~~~~~
+== Restarting
 
 - If you just want to restart the webserver, this will do:
 +

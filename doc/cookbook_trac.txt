@@ -1,13 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee: 1.2.0
-* Trac     0.12
-* 2011/02/23
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up Trac
 
-Cookbook: Setting up Trac
--------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 This recipe will install link:http://trac.edgewall.org[Trac]: an
 integrated SCM and Project Management solution that gets along very
@@ -20,8 +14,7 @@ Cherokee would only have to relay the requests to Trac acting as an
 link:modules_handlers_proxy.html[HTTP reverse proxy] and no other
 configuration would be needed on that end.
 
-Trac
-~~~~
+== Trac
 The software requirements are Python-2.5, easy_install and
 SQLite-3.3.4 or above. Flup is also required unless you want to use
 the HTTP-proxy method, and SQLite can be replaced by PostgreSQL or
@@ -52,8 +45,7 @@ If you want to configure authentication or simply need more details,
 refer to the link:http://trac.edgewall.org/wiki/TracInstall[Trac
 installation instructions] on the official site.
 
-Cherokee
-~~~~~~~~
+== Cherokee
 The configuration on Cherokee's side is quite simple. You only need to
 know that you can spawn Trac as an SCGI process.
 

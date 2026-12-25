@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: HTTP Error
 
-Handler: HTTP Error
--------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The **HTTP Error** (``custom_error`` internally) handler is used to
 generate errors when certain rules are matched. For instance it can be
@@ -9,8 +9,7 @@ used to deny access to specific files, such as those containing
 passwords.
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 [options="header"]
 |============================================
 |Parameters |Type    |Description

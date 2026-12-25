@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: SCGI
 
-Handler: SCGI
--------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The `scgi handler` allows Cherokee to communicate with SCGI programs.
 The configuration parameters are exactly the same from the

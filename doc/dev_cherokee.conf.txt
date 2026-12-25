@@ -1,11 +1,10 @@
-== link:index.html[Index] -> link:dev.html[Development info]
+= Development: cherokee.conf
 
-Development: cherokee.conf
---------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
 
 [[introduction]]
-Introduction
-~~~~~~~~~~~~
+== Introduction
 
 Cherokee's configuration system is based on an internal text file
 format that the average user should not need to know about. The file
@@ -24,8 +23,7 @@ the consistency and validity checks for you, so that is the recommended
 route.
 
 [[format]]
-Format
-~~~~~~
+== Format
 
 The configuration file is plain text holding a tree of nodes. Each
 node has a value; the levels of the tree are separated by `!`:
@@ -47,8 +45,7 @@ The following sections summarise the keys the current Cherokee release
 understands.
 
 [[server]]
-Server
-~~~~~~
+== Server
 
 The server configuration keys define the server-wide properties, such
 as the user it runs as, the ports it listens on, or whether keep-alive
@@ -113,8 +110,7 @@ is allowed.
 
 
 [[virtual_server]]
-Virtual Server
-~~~~~~~~~~~~~~
+== Virtual Server
 
 A virtual server contains the information related to one or more
 domains under the same configuration. In a Cherokee server there must
@@ -157,8 +153,7 @@ Besides these configuration keys there are a few other more complex
 ones that need further explanation:
 
 [[rules]]
-Rules
-~~~~~
+== Rules
 
 A virtual server behavior is basically defined by a rule list, which
 includes a number of rules against which each request is checked.
@@ -332,8 +327,7 @@ Some validators have extra configuration keys.
 |====================================================================
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 
 Here are a few examples of how this notation works.
 
@@ -425,8 +419,7 @@ vserver!10!rule!100!handler!error = 400
 
 
 [[logs]]
-Logs
-~~~~
+== Logs
 
 The access log is configured on the virtual server through ``logger``,
 which names the log format and holds the writer:
@@ -475,8 +468,7 @@ vserver!1!error_writer!filename = /var/log/cherokee.error.log
 
 
 [[information_sources]]
-Information sources
-~~~~~~~~~~~~~~~~~~~
+== Information sources
 
 Information sources follow the format:
 ``source ! {source number} ! {key}``
@@ -514,8 +506,7 @@ source!1!type = host
 ----
 
 [[balancers]]
-Balancers
-~~~~~~~~~
+== Balancers
 
 The balancers must define the information sources to be used. For the
 sources defined above, a round robin balancer inside the FastCGI
@@ -531,8 +522,7 @@ vserver!10!rule!600!match!final = 1
 ----
 
 [[inclusion]]
-Inclusion of Configuration
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Inclusion of Configuration
 
 Sometimes it is nice to break out your configuration into several
 logical files to be more modular as well as more organized. You can
@@ -552,8 +542,7 @@ include = /etc/cherokee/mods-enabled/
 ----
 
 [[reverse_proxy]]
-Reverse Proxy
-~~~~~~~~~~~~~
+== Reverse Proxy
 
 The reverse proxy, like everything in Cherokee, is modular. It is
 configured as any other module that uses load balancers.

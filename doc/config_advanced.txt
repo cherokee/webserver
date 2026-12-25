@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Advanced Configuration
 
-Advanced Configuration
-----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration]
 
 Through this section you can fine-tune several of Cherokee's
 parameters. You should not attempt to do so unless you really know
@@ -19,8 +16,7 @@ link:cookbook_optimizations.html[Optimizing Cherokee] before you
 start tweaking things here.
 
 [[connections]]
-Connections
-~~~~~~~~~~~
+== Connections
 * KeepAlive:
   Enables the global keep-alive support for the client requests. It
   increases the client performance by reusing a connection for more
@@ -55,8 +51,7 @@ Connections
 image::media/images/admin_advanced1.png[Cherokee Admin interface]
 
 [[resources]]
-Resources
-~~~~~~~~~
+== Resources
 * Thread Number:
   Adjust the number of threads for Cherokee to work with. Increasing
   this will allow for better parallelization at the cost of system
@@ -102,8 +97,7 @@ Resources
 image::media/images/admin_advanced2.png[Cherokee Admin interface]
 
 [[io_cache]]
-I/O cache
-~~~~~~~~~
+== I/O cache
 * Status:
   Enabled by default. This is a system-wide setting required if you
   wish to enable caching in any of your virtual hosts. Useful for debugging.
@@ -128,8 +122,7 @@ I/O cache
 image::media/images/admin_advanced3.png[Cherokee Admin interface]
 
 [[special_files]]
-Special Files
-~~~~~~~~~~~~~
+== Special Files
 * Panic action:
   This specifies the program that will be called in case the server
   fails. It defaults to `cherokee-panic`, which is provided with
@@ -148,8 +141,7 @@ Special Files
 image::media/images/admin_advanced4.png[Cherokee Admin interface]
 
 [[tls]]
-TLS
-~~~
+== TLS
 * DH parameters:
   Here you can specify the paths to your Diffie Hellman parameters PEM
   files for 512, 1024, 2048 and 4096 bits.
@@ -158,8 +150,7 @@ TLS
 image::media/images/admin_advanced5.png[Cherokee Admin interface]
 
 [[internal_keys]]
-Server keys without a panel
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Server keys without a panel
 
 A few server keys have no cherokee-admin panel and can only be set in
 `cherokee.conf`:

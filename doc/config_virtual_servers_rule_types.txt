@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration] -> link:config_virtual_servers.html[Virtual servers]
-////
-Last checked: 2011/02/17 Cherokee 1.0.21b
-////
+= Rule Types
 
-Rule Types
-----------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration] -> link:config_virtual_servers.html[Virtual servers]
 
 There are many types of rules available on Cherokee, and each one
 allows you to define specific ways of matching HTTP requests. Further

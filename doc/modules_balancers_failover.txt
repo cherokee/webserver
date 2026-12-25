@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_balancers.html[Balancers]
+= Balancer: Failover
 
-Balancer: Failover
-------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_balancers.html[Balancers]
 
 This balancer type is intended to provided a failover or backup server
 to fulfill requests only during failure of the machine(s) in the

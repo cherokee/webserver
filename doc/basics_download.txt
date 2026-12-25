@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
+= Download
 
-Download
---------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 Cherokee is developed on link:https://github.com/cherokee/webserver[GitHub].
 The link:http://www.cherokee-project.com/downloads.html[downloads page]

@@ -1,21 +1,14 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee: 1.2.0
-* Joomla   1.5.16 stable
-* 2011/02/23
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up Joomla
 
-Cookbook: Setting up Joomla
----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Setting up link:http://www.joomla.org/[Joomla] with Cherokee is really
 easy. This recipe documents installing Joomla 1.5.x into a dedicated
 virtual server and configuring Cherokee by hand.
 
 [[manual_configuration]]
-Configuring Cherokee manually
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Configuring Cherokee manually
 
 You will need PHP support correctly configured in Cherokee, and PHP
 with the MySQL module installed. For this you will require php-cgi
@@ -76,8 +69,7 @@ refinements not really needed by Joomla to perform its basic
 functions.
 
 [[package_installation]]
-Installing Joomla
-~~~~~~~~~~~~~~~~~
+== Installing Joomla
 
 Both Cherokee and the system have to be prepared for Joomla to be
 installed. The database issue can be taken care of with the following

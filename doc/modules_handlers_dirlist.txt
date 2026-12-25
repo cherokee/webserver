@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: Directory Listing
 
-Handler: Directory Listing
---------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The **Only Listing** handler builds a list of directories and files
 within the requested directory, but **does not allow you to download
@@ -9,8 +9,7 @@ its contents**. Refer to link:modules_handlers_common.html[List &
 Send] for the opposite behavior.
 
 [[listing]]
-Parameters: Listing
-~~~~~~~~~~~~~~~~~~~
+== Parameters: Listing
 [cols="20%,20%,60%",options="header"]
 |====================================================================
 |Parameters |Type    |Description
@@ -32,8 +31,7 @@ Parameters: Listing
 |====================================================================
 
 [[theming]]
-Parameters: Theming
-~~~~~~~~~~~~~~~~~~~
+== Parameters: Theming
 [cols="20%,20%,60%",options="header"]
 |====================================================================
 |Parameters     |Type    |Description
@@ -60,8 +58,7 @@ Simply create a new directory in the above mentioned path containing
 the listed files and  you'll be able to select it in `cherokee-admin`.
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 
 This is just one of many possible configurations.
 

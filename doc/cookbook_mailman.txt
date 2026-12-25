@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Setting up Mailman
 
-Cookbook: Setting up Mailman
-----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 link:http://www.gnu.org/software/mailman/[GNU Mailman] is the
 most spread software for managing mailing-lists.

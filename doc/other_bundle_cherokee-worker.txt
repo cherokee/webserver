@@ -1,10 +1,8 @@
-== link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
-///////////////////////////////////////////////////////////////////
-Last checked: Cherokee 1.0.21b
-///////////////////////////////////////////////////////////////////
+= Man pages: cherokee-worker
 
-Man pages: cherokee-worker
---------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
+
 This executable is meant to be invoked only by the main
 link:other_bundle_cherokee.html[cherokee] instance. Executing it directly is
 a discouraged practice.

@@ -1,14 +1,13 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: Static Content
 
-Handler: Static Content
------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The **file** handler serves files from its document root.  No more, no
 less.
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 [cols="25%,25%,50%",options="header"]
 |===================================================
 |Parameters  |Type    |Description
@@ -24,8 +23,7 @@ It is a good idea to disable to I/O cache if the content of the
 directory changes often.
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 Lets imagine your virtual server DocumentRoot points to /var/www.
 
 [cols="25%,75%"]

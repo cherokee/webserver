@@ -1,11 +1,10 @@
-== link:index.html[Index] -> link:dev.html[Development info]
+= Development: Debugging Cherokee
 
-Development: Debugging Cherokee
--------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
 
 [[cherokee-admin]]
-cherokee-admin
-~~~~~~~~~~~~~~
+== cherokee-admin
 
 Cherokee Admin is written in Python. While making changes, you can use
 the `-x` or `--debug` parameter to see the Python back traces in the
@@ -13,8 +12,7 @@ active console.
 
 
 [[cherokee]]
-cherokee
-~~~~~~~~
+== cherokee
 
 If you need to debug the behavior of the web server (or an
 application), there are some helpful tools available for you.
@@ -136,8 +134,7 @@ image::media/images/tracelor.png[Output of tracelor.py]
 
 
 [[asan]]
-AddressSanitizer
-~~~~~~~~~~~~~~~~
+== AddressSanitizer
 
 AddressSanitizer catches memory errors (out-of-bounds accesses,
 use-after-free, buffer overflows) as soon as they happen, which makes

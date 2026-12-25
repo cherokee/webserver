@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules]
+= Modules: Validators
 
-Modules: Validators
--------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules]
 
 Validator modules are used to implement an authentication mechanism.
 Those can be selected from the `Security` section of each rule you

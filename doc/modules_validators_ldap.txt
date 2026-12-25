@@ -1,14 +1,13 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
+= Validator: LDAP
 
-Validator: LDAP
-~~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
 
 The LDAP validator allows you to authenticate a user using the
 Lightweight Directory Access Protocol v3.
 
 [[parameters]]
-Parameters
-^^^^^^^^^^
+== Parameters
 
 [cols="20%,80%",options="header"]
 |====================================================================
@@ -34,14 +33,12 @@ Parameters
 
 
 [[compatibility]]
-Compatibility
-^^^^^^^^^^^^^
+== Compatibility
 
 This validator is compatible with the **basic** scheme.
 
 [[notes]]
-Notes
-^^^^^
+== Notes
 The server address can be specified as an IP address or a hostname.
 
 Base DN, also known as search base, identifies the part of the

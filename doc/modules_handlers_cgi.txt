@@ -1,13 +1,12 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: CGI
 
-Handler: CGI
-------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The cgi handler executes CGI programs.
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 
 This module accepts three parameters:
 
@@ -35,8 +34,7 @@ allow the migration of applications supporting it whithout having to
 make major code rewrites.
 
 [[check_file_warning]]
-Warning:
-~~~~~~~~
+== Warning:
 
 The `Check file` flag affects how PATH_INFO and SCRIPT_NAME are
 generated. You should disable this when you have an application that
@@ -56,8 +54,7 @@ both settings and see how your application behaves.
 
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 
 This is a pretty common example. It defines a directory called `cgi`
 that points to a path out of the Sever root directory where the
@@ -95,7 +92,7 @@ Script Alias.
 After this, every request that matched the `/trac` path would be
 managed by the `trac.cgi` script.
 
-//////
+////
 Environment variables
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -129,4 +126,4 @@ This info will be added upon completion of issue 40
 * SERVER_PORT: Port to which the request was performed originally.
 
 * REMOTE_PORT: Port to which the request was served.
-//////
+////

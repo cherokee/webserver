@@ -1,12 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee 0.99.25
-* Sugar    5.5.0beta
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up SugarCRM
 
-Cookbook: Setting up SugarCRM
------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 For this recipe we will be using
 link:http://www.sugarcrm.com/crm/download/sugar-suite.html[Sugar
@@ -25,8 +20,7 @@ have it available for any reason.
 
 
 [[cherokee]]
-Adjusting Cherokee
-~~~~~~~~~~~~~~~~~~
+== Adjusting Cherokee
 
 You can either read through this whole section to install it manually,
 or you can follow the recommended method and use the provided
@@ -93,8 +87,7 @@ beautify your URLs, but those will have to be analyzed on an
 individual base.
 
 [[installation]]
-Package installation
-~~~~~~~~~~~~~~~~~~~~
+== Package installation
 
 Uncompress SugarCRM to your web document root and rename the directory
 to whatever you like. We will choose `/var/www/sugar` as installation

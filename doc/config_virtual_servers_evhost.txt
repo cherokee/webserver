@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration] -> link:config_virtual_servers.html[Virtual servers]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Advanced Virtual Hosting
 
-Advanced Virtual Hosting
-------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration] -> link:config_virtual_servers.html[Virtual servers]
 
 Cherokee currently support a mechanism by which a single virtual
 server can handle many different domains. The document root of this
@@ -31,8 +28,7 @@ request to the `alo.users.example.com` domain for the examples:
 
 
 [[slicing]]
-Slicing
-~~~~~~~
+== Slicing
 The template subsystem is sophisticated enough to provide slicing
 support, with a grammar that is heavily inspired in the Python syntax.
 It supports positive and negative indexes, and the omission of one of

@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:dev.html[Development info]
+= Development: Quality Assurance
 
-Development: Quality Assurance
-------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
 
 Cherokee ships a regression test bench in the `qa/` directory. Run it
 before sending a change that touches the core: it catches most simple
@@ -9,8 +9,7 @@ errors and tells you quickly whether a modification broke something
 else.
 
 [[running]]
-Running the bench
-~~~~~~~~~~~~~~~~~
+== Running the bench
 
 The bench needs a configured and built tree, because it reads paths and
 ports from the generated `qa/conf.py`. From the top of the source tree:
@@ -51,8 +50,7 @@ generated configuration are left behind and their paths are printed, so
 you can inspect what the test ran against.
 
 [[writing]]
-Writing a test
-~~~~~~~~~~~~~~
+== Writing a test
 
 Tests are files named `NNN-Name.py` (three digits, a dash, a descriptive
 name). They are sorted by number so the suite runs in a stable order.
@@ -121,8 +119,7 @@ The methods a test can override:
 * `JustBefore(www)` and `JustAfter(www)`: hooks around the request.
 
 [[shared_conf]]
-Rules for the shared configuration
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Rules for the shared configuration
 
 All selected tests contribute their `CONF` block to one server
 configuration, so every identifier must be globally unique:
@@ -139,8 +136,7 @@ will look like a bug in the server. Search `qa/` for the number you
 plan to use before you add a test.
 
 [[coverage]]
-What the bench covers
-~~~~~~~~~~~~~~~~~~~~~
+== What the bench covers
 
 Around 320 numbered tests cover the request path: protocol versions and
 error codes (001 onwards), CGI, virtual hosts, authentication, encoders,
@@ -160,8 +156,7 @@ exercise TLS. Where a test depends on such a condition, say so in its
 description or check the arithmetic in a 32-bit build separately.
 
 [[proxy]]
-Running the bench through a proxy
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Running the bench through a proxy
 
 The bench can send every test through an intermediate Cherokee proxy,
 which is how the proxy handler itself was tested. Start the bench with
@@ -183,8 +178,7 @@ A few tests are skipped in this mode, the ones involving the
 `X-Real-IP` header for example.
 
 [[valgrind]]
-Valgrind
-~~~~~~~~
+== Valgrind
 
 `-v` starts the server under Valgrind; `-vhel`, `-vcac` and `-vcal`
 select specific cache modes. This is slow, so run it on a subset of

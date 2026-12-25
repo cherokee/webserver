@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Managing logs
 
-Cookbook: Managing logs
------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Cherokee strictly follows a
 link:other_goodies.html#zero-downtime[downtime-free] policy. This also
@@ -31,8 +31,7 @@ You must be very careful when setting up cherokee-admin. Security
 should be of concern, since unauthorized access could in theory keep
 the server in backup mode until it runs out of auxiliary buffer space.
 
-cherokee-admin
-~~~~~~~~~~~~~~
+== cherokee-admin
 First, the remote administration handler must be configured, so we
 will have to create a rule for that (`Virtual Servers` -> `default` ->
 `Behavior` -> `Rule Management` -> `Add New`). We will use a
@@ -69,8 +68,7 @@ Remember to save the changes through a graceful restart, since the main
 purpose of this recipe is not loosing any logging information and
 keeping the server online.
 
-cherokee-tweak
-~~~~~~~~~~~~~~
+== cherokee-tweak
 To actually rotate the logs, you must use `logrotate` as command
 parameter.
 

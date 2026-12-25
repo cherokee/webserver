@@ -1,4 +1,7 @@
-== link:index.html[Index] -> Other information
+= Other information
+
+[role="breadcrumb"]
+link:index.html[Index]
 
   . link:other_faq.html[FAQ]: List of Frequently Asked Questions.
   . link:other_front_line_cache.html[Front-line Cache]: Specifics of the Caching subsystem.

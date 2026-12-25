@@ -1,4 +1,7 @@
-== link:index.html[Index] -> Development info
+= Development info
+
+[role="breadcrumb"]
+link:index.html[Index]
 
   . link:dev_quickstart.html[Quickstart]: Where to start?.
   . link:dev_code.html[Source layout and conventions]: How the tree is organised and the rules the code follows.

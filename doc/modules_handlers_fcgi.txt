@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: FastCGI
 
-Handler: FastCGI
-----------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The fcgi handler makes queries to *FastCGI* servers, such as PHP, Ruby
 on Rails or Django in order to get the request response. FastCGI is
@@ -22,8 +22,7 @@ a single host or interpreter (it has no performance penalty).
 
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 
 To set up the general gateway options, read about the common
 parameters shared with the link:modules_handlers_cgi.html[Common CGI
@@ -42,8 +41,7 @@ more details.
 
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 Refer to the link:cookbook.html[Cookbook] if you want specific
 examples on how to configure this
 handler. The recipe about link:cookbook_php.html[setting up PHP] is a

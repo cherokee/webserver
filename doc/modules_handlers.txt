@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules]
+= Modules: Handlers
 
-Modules: Handlers
------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules]
 
 Handlers are the Cherokee modules that actually manage the
 connections. You can specify what module actually must handle the

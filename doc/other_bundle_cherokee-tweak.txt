@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
-////
-Last checked: 2010/08/17 Cherokee 1.0.9b
-////
+= Man pages: cherokee-tweak
 
-Man pages: cherokee-tweak
--------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
 
 This command-line tool is also not as well known as it should. Again
 this is not by lack of merits, which in fact are considerable. Its

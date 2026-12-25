@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Frequently Asked Questions
 
-Other: Frequently Asked Questions
----------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 Here is a list of the most frequently asked questions. Please refer to
 the appropriate section of the documentation for more details.
@@ -11,7 +11,7 @@ development builds) are answered in the README that ships with the
 source tree.
 
 [[faq01]]
-=== How to create a self signed certificate for TLS
+== How to create a self signed certificate for TLS
 
 ----
 openssl req -days 1000 -new -x509 -nodes    \
@@ -20,7 +20,7 @@ openssl req -days 1000 -new -x509 -nodes    \
 ----
 
 [[faq02]]
-=== How to access cherokee-admin from a remote machine
+== How to access cherokee-admin from a remote machine
 
 cherokee-admin binds only to local loopback by default. There are some
 workarounds:
@@ -45,7 +45,7 @@ After that you can access the remote interface through
   the device running the cherokee instance you wanted to set up.
 
 [[faq03]]
-=== How to manually write configuration files without cherokee-admin
+== How to manually write configuration files without cherokee-admin
 
 The configuration file is a plain text file and its syntax is well
 documented. Check the link:dev_cherokee.conf.html[cherokee.conf]
@@ -55,7 +55,7 @@ always be kept updated to facilitate scripting tasks, working with
 embedded devices and other similar situations.
 
 [[faq04]]
-=== Does Cherokee speak WSGI natively like `mod_wsgi` does?
+== Does Cherokee speak WSGI natively like `mod_wsgi` does?
 
 In short: not like `mod_wsgi` at all. There is native support for the
 link:http://projects.unbit.it/uwsgi/[uWSGI server], which is a fast
@@ -64,7 +64,7 @@ professional python webapps deployment and development. Cherokee also
 provides a wizard to adjust its settings to those defined in the uWSGI
 configuration file of your project.
 
-/////////////////////////////////////////////////////////////////////
+////
 We believe that we should not implement anything like `mod_wsgi` for a
 number of reasons.
 
@@ -88,21 +88,21 @@ give it further consideration.
 Give Cherokee (SCGI|FastCGI) a try with your WSGI application.  We
 believe that besides fixing both the architectural and security flaws
 you will improve performance.
-/////////////////////////////////////////////////////////////////////
+////
 
 [[faq05]]
-=== I need to make an administration script: What signals are supported by Cherokee?
+== I need to make an administration script: What signals are supported by Cherokee?
 
 The list is documented in the link:other_signals.html[Signals] entry.
 
 [[faq06]]
-=== Is there a clean way of switching Cherokee to Maintenance mode?
+== Is there a clean way of switching Cherokee to Maintenance mode?
 
 Check the link:cookbook.html[Cookbook], there is a
 link:cookbook_maintenance.html[recipe on the subject].
 
 [[faq07]]
-=== What licensing is used by the Cherokee web server?
+== What licensing is used by the Cherokee web server?
 
 Cherokee is licensed under the GNU General Public License, version 2,
 which can be found in the file *COPYING* distributed with the source
@@ -115,7 +115,7 @@ licensing schemes can be negotiated on a particular basis. Contact
 mailto:alvaro@alobbs.com[Alvaro Lopez Ortega] if this is your case.
 
 [[faq08]]
-=== And what about the documentation?
+== And what about the documentation?
 
 The documentation is distributed under a
 link:http://creativecommons.org/licenses/by/3.0/[Creative Commons
@@ -124,7 +124,7 @@ what others can do with it. It lets others distribute, remix, tweak,
 and build upon the work, even commercially.
 
 [[faq09]]
-=== How can I contribute contents to the documentation?
+== How can I contribute contents to the documentation?
 
 The documentation is written and maintained using
 link:http://www.methods.co.nz/asciidoc/[AsciiDoc], a text document
@@ -139,7 +139,7 @@ Fork the repository on GitHub and send a pull request; the
 `contributing.md` file in the source tree has the details.
 
 [[faq10]]
-=== Can encoders be set for specific file types?
+== Can encoders be set for specific file types?
 
 Yes. Since content encoding is set on a per-rule basis, simply add a
 rule at the beginning of the virtual server that matches the specific
@@ -147,7 +147,7 @@ file extensions and has the encoding enabled. Set the rule to be
 non-final. That should do the trick.
 
 [[faq11]]
-=== I can't set TLS/SSL in Cherokee-Admin. There's no TLS/SSL (and nothing in the pulldown) for me.
+== I can't set TLS/SSL in Cherokee-Admin. There's no TLS/SSL (and nothing in the pulldown) for me.
 
 Cherokee was built without OpenSSL support. Install the OpenSSL
 development files (the `libssl-dev` or `openssl-devel` package) and
@@ -155,26 +155,26 @@ rebuild; the configure output should report libssl support. Check that
 `--with-libssl=no` was not passed to `./configure`.
 
 [[faq12]]
-=== Can I use an old configuration file with a new Cherokee release?
+== Can I use an old configuration file with a new Cherokee release?
 
 The answer is yes. Please refer to the
 link:basics_upgrade.html[Upgrading Cherokee] section of the
 documentation.
 
 [[faq13]]
-=== I'm using *BSD and can't compile Cherokee. What's wrong?
+== I'm using *BSD and can't compile Cherokee. What's wrong?
 
 Make sure you are building it with `gmake`.
 
 [[faq14]]
-=== Why do I keep getting HTTP Error 400 while uploading files to a PHP back-end?
+== Why do I keep getting HTTP Error 400 while uploading files to a PHP back-end?
 
 PHP is configured by default to limit the size of uploaded
 files. Check the link:cookbook_php.html#upload_limits[PHP upload
 limits] note to tweak the appropriate settings.
 
 [[faq15]]
-=== Why are my nicknames not matched, while *.example.com does work?
+== Why are my nicknames not matched, while *.example.com does work?
 
 The Cherokee Virtual Server nickname is not the first thing that is
 evaluated. In fact all the Host Matches are first evaluated from top
@@ -198,7 +198,7 @@ link:config_virtual_servers.html#domain_names[host matches] are
 performed if you still need further clarification.
 
 [[faq16]]
-=== SSLv2 and SSLv3 are ancient, how can I make sure they are disabled?
+== SSLv2 and SSLv3 are ancient, how can I make sure they are disabled?
 
 They are off by default. Within cherokee-admin, the Advanced section has
 a TLS panel that lets you allow or deny each protocol version
@@ -207,7 +207,7 @@ need special cipher strings to avoid them. Modern OpenSSL releases may
 refuse SSLv2 regardless of this setting.
 
 [[faq17]]
-=== I'm used to Apache's .htaccess. Will Cherokee ever support it?
+== I'm used to Apache's .htaccess. Will Cherokee ever support it?
 
 Short answer: No. Cherokee is designed to be efficient. Using
 .htaccess is not: it's not a scalable architecture at all, it's

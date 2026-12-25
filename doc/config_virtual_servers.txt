@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration]
-////
-Last checked: 2011/03/17 Cherokee 1.2.2b
-////
+= Virtual Server
 
-Virtual Server
---------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration]
 
 'Virtual Server' is an abstraction mechanism that allows you to define
 a custom number of parameters and rules that have to be applied to one
@@ -128,8 +125,7 @@ refined with further work.
 A detailed explanation of every tab follows.
 
 [[basics]]
-Basics
-~~~~~~
+== Basics
 - *Virtual Server nickname*
 
 The name that will be used to identify the virtual server.
@@ -191,8 +187,7 @@ domains].
 
 
 [[domain_names]]
-Host Match
-~~~~~~~~~~
+== Host Match
 
 This section allows to define the list of domains that the virtual
 server implements.
@@ -265,8 +260,7 @@ link:cookbook_traffic_restriction.html[restricting traffic by IP].
 
 
 [[behavior]]
-Behavior
-~~~~~~~~
+== Behavior
 
 This sections allows to define a set of rules to define how the server
 should handle the different requests. A summary of the existing rules
@@ -369,7 +363,7 @@ information, and would then evaluate once more the list of rules. This
 time the request would end in `.php` and thus it would match the
 `Extension` rule meant to handle PHP files.
 
-//////////////////////////////////////////////////////////////////////
+////
 # This section currently commented. The admin no longer supports this.
 # It will be implemented much more elegantly in the future.
 
@@ -408,12 +402,11 @@ vserver!10!user_dir!rule!100!match!final = 1
 vserver!10!user_dir!rule!100!no_log = 0
 vserver!10!user_dir!rule!100!only_secure = 0
 ----
-//////////////////////////////////////////////////////////////////////
+////
 
 
 [[error_handler]]
-Error Handler
-~~~~~~~~~~~~~
+== Error Handler
 
 Several mechanisms exist to handle errors.
 
@@ -442,8 +435,7 @@ Cherokee's disposal, in which case a standard http error is sent.
 
 
 [[logging]]
-Logging
-~~~~~~~
+== Logging
 
 The link:modules_loggers.html[loggers] are a type of Cherokee modules
 to write the server log information using different destinations
@@ -493,8 +485,7 @@ needs a `filename`, `exec` needs a `command`, and `syslog` and
 
 
 [[security]]
-Security
-~~~~~~~~
+== Security
 
 The virtual server must be configured with the path to the certificate
 before using secure connections (https). There is a document which

@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Signals
 
-Other: Signals
---------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 link:other_bundle_cherokee-admin.html[Cherokee-Admin] is all you need to
 interact with Cherokee. However, should you want to tap directly into

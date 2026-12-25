@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_balancers.html[Balancers]
+= Balancer: IP Hash
 
-Balancer: IP Hash
------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_balancers.html[Balancers]
 
 The IP Hash load balancer module distributes the incoming requests
 among the upstreams based on the IP address of the client. This method

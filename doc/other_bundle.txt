@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information] -> Man pages
-///////////////////////////////////////////////////////////////////
-Last checked: Cherokee 1.0.5b
-///////////////////////////////////////////////////////////////////
+= Man pages
+
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
  . link:other_bundle_cherokee.html[cherokee]: Main web server invoker.
  . link:other_bundle_cherokee-admin-launcher.html[cherokee-admin-launcher]: Launcher for the configuration UI.

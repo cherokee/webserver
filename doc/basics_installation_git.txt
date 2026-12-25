@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
+= Installation from GitHub
 
-Installation from GitHub
-------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
 
 The latest, bleeding edge Cherokee release can always be retrieved via
 Git. Note that this is the development release and could very well be
@@ -33,8 +33,7 @@ sudo yum install git-core
 
 
 [[clone]]
-Cloning the sources
-~~~~~~~~~~~~~~~~~~~
+== Cloning the sources
 
 To take a copy of the sources for the first time from the repository, use this
 command:
@@ -44,8 +43,7 @@ git clone https://github.com/cherokee/webserver cherokee
 ----
 
 [[update]]
-Updating the sources
-~~~~~~~~~~~~~~~~~~~~
+== Updating the sources
 
 To update the source with the latest changes, run this command within your
 local repository:
@@ -56,8 +54,7 @@ git pull
 
 
 [[compile]]
-Compiling and installing
-~~~~~~~~~~~~~~~~~~~~~~~~
+== Compiling and installing
 
 Once you have downloaded the latest source from Git, you will need to
 follow the installation instructions for your specific platform.

@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
+= Running Cherokee
 
-Running Cherokee
-----------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 There are several ways you can run Cherokee:
 

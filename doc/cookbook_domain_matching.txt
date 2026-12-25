@@ -1,11 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee 1.2.2b
-///////////////////////////////////////////////////////////////////
+= Cookbook: Matching domain and subdomains with Cherokee
 
-Cookbook: Matching domain and subdomains with Cherokee
-------------------------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Knowing how to match a domain or subdomain name is important to
 configure the behavior of your web server. The way in which HTTP
@@ -16,8 +12,7 @@ The order in which the virtual servers are listed determines what
 domain names are matched. The purpose of this recipe is to document
 what to do *after* these matches have been determined.
 
-Host Match
-~~~~~~~~~~
+== Host Match
 
 As it was mentioned before, Cherokee can handle any number of virtual
 servers. The list of defined virtual servers can be reviewed and
@@ -47,8 +42,7 @@ will be evaluated as a logical OR. This can be useful on some rare
 occasions, but is usually not needed.
 
 
-Dictating the behavior based on the match
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Dictating the behavior based on the match
 
 You could always define a virtual servers for each subdomain of a
 given domain name. Modeling the behavior in such scenario is trivial,

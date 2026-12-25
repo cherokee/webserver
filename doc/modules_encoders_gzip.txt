@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
+= Encoder: Gzip
 
-Encoder: Gzip
---------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
 
 This is a compression encoder. It is used to reduce the outgoing
 bandwidth consumed by the server and speed up things for the client.

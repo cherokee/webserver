@@ -96,14 +96,14 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.3;
 }
 
-h1, h2, h3 {
+h2, h3 {
   border-bottom: 1px solid silver;
 }
 
-h3 {
+h2 {
   float: left;
 }
-h3 + * {
+h2 + * {
   clear: left;
 }
 
@@ -430,11 +430,7 @@ div.toclevel4 {
     text-decoration: none;
 }
 
-h2 a {
-    font-style: italic;
-}
-
-h2 {
+h1 {
     color: #205cab;
     width: 100%;
     margin-left: -20px;
@@ -460,3 +456,13 @@ h2 {
     font-size:10pt;
 }
 
+
+.breadcrumb {
+    font-size: 90%;
+    color: #777;
+    margin-top: -0.4em;
+    margin-bottom: 1.4em;
+}
+.breadcrumb p {
+    margin: 0;
+}

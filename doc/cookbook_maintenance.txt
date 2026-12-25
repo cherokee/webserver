@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Maintenance
 
-Cookbook: Maintenance
----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 This recipe will show how to seamlessly switch the webserver to
 maintenance mode. By that it is understood that no existing
@@ -21,8 +21,7 @@ the public while the administrator will retain the ability to see the
 actual changes.
 
 [[basic]]
-Basic Example
-~~~~~~~~~~~~~
+== Basic Example
 
 The steps are fairly simple:
 
@@ -91,8 +90,7 @@ Remember to reverse the process once you are done. You'll only have to
 delete the copycat or position it below the real virtual host.
 
 [[advanced1]]
-Advanced Example: Static message
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Advanced Example: Static message
 
 - The first two steps are the same: create a copycat, and make it handle
 the same domains.
@@ -123,8 +121,7 @@ This set up will result in every request being redirected to the
 maintenance directory.
 
 [[advanced2]]
-Advanced Example: Staff review
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Advanced Example: Staff review
 
 By now you should be able of switching the server to and from
 maintenance mode.

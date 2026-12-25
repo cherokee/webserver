@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Redirecting all traffic from HTTP to HTTPS
 
-Cookbook: Redirecting all traffic from HTTP to HTTPS
-----------------------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Some times you will have a production website that has to be used via
 HTTPS.  However, many users are not aware that they need to type

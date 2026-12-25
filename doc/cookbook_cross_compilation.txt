@@ -1,11 +1,10 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: How to cross compile Cherokee
 
-Cookbook: How to cross compile Cherokee
----------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 [[linux2win32]]
-Cherokee-Win32 from Linux
-~~~~~~~~~~~~~~~~~~~~~~~~~
+== Cherokee-Win32 from Linux
 
 First of all, you will have to install the cross compiler:
 
@@ -69,8 +68,7 @@ $ make
 
 
 [[osx2win32]]
-Cherokee-Win32 from OS X
-~~~~~~~~~~~~~~~~~~~~~~~~
+== Cherokee-Win32 from OS X
 
 First of all, you will have to install MinGW for OS X and to check out the
 latest version of the source code, then fetch, uncompress and install

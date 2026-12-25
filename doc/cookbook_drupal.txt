@@ -1,13 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee: 1.2.0
-* Drupal 6.20
-* 2011/02/23
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up Drupal
 
-Cookbook: Setting up Drupal
----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Setting up link:http://drupal.org/[Drupal] with Cherokee is really
 easy. This recipe describes the Drupal 6.x installation, which is the
@@ -49,11 +43,9 @@ scenario, and will then make a trivial adaptation to cover the second
 case.
 
 [[cherokee]]
-Setting up Cherokee on a new virtual server
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Setting up Cherokee on a new virtual server
 
-Default virtual server
-^^^^^^^^^^^^^^^^^^^^^^
+=== Default virtual server
 
 We'll begin by cloning the default virtual server, just to keep the
 default PHP configuration. Create a clone named `example.net`.
@@ -72,11 +64,9 @@ managed by the `Redirection` handler, like this:
 This clears the first milestone. The remaining three will be
 accomplished by tweaking the `example.net` virtual server.
 
-example.net
-^^^^^^^^^^^
+=== example.net
 
-First step
-++++++++++
+==== First step
 
 Remember to set up the `Document root` to `/var/www/drupal`.
 
@@ -91,8 +81,7 @@ handler.
 |Internal |^/(.*)$            |/index.php?q=$1
 |=============================================
 
-Second step
-+++++++++++
+==== Second step
 
 Remember to set up Drupal as custom error handler for the virtual
 server. Do so in the `Error Handler` tab, selecting the `Custom
@@ -104,8 +93,7 @@ redirections` option and sending 404 errors to Drupal.
 |404 Not Found |/index.php
 |=========================
 
-Third step
-++++++++++
+==== Third step
 
 Next, we need to address the clean URLs matter. To do so, create
 another redirection rule.
@@ -116,8 +104,7 @@ another redirection rule.
 |Internal |^/(.\*)\?(.\*)$      |/index.php?q=$1&$2
 |================================================
 
-Fourth step
-+++++++++++
+==== Fourth step
 
 After this we will go straight to another milestone: directly serving
 static files, which is an easy task to accomplish.  Just set up a
@@ -130,8 +117,7 @@ statically serving them instead of processing them via PHP. In fact it
 is a good idea to keep your rules for dynamic contents in a high
 position on your list of rules.
 
-Fifth step
-++++++++++
+==== Fifth step
 
 Now to block bad paths, as specified by the htaccess file provided
 with Drupal. For this we will use an internal `Regular
@@ -148,8 +134,7 @@ Handle this with the `HTTP error` handler:
 |403 Forbidden
 |=============
 
-Sixth step
-++++++++++
+==== Sixth step
 
 The last thing to do on Cherokee's side is to specify a sixth rule
 that fixes an issue with how requests for the root are managed having
@@ -173,8 +158,7 @@ Now, to install Drupal!
 
 
 [[cherokee]]
-Setting up Cherokee on an existing virtual server
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Setting up Cherokee on an existing virtual server
 
 You will also have to define a set of 6 rules, although in this case
 it will be a bit different.
@@ -184,8 +168,7 @@ and we will assume we are going to install Drupal under
 `/var/www/drupal` on our directory tree.
 
 
-First step
-^^^^^^^^^^
+=== First step
 
 Regular Expression internal redirection.
 
@@ -200,8 +183,7 @@ image::media/images/cookbook_drupal_dir_rules_1.png[Drupal Directory Rule]
 |================================================
 
 
-Second step
-^^^^^^^^^^^
+=== Second step
 
 Regular Expression internal redirection.
 
@@ -215,15 +197,13 @@ image::media/images/cookbook_drupal_dir_rules_2.png[Drupal Directory Rule]
 |Internal |/blog/index.php    |^/blog/$
 |================================================
 
-Third step
-^^^^^^^^^^
+=== Third step
 `/blog` directory rule with custom document root set to `/var/www/drupal`
 
 .Custom document root
 image::media/images/cookbook_drupal_dir_rules_3.png[Drupal Directory Rule]
 
-Fourth step
-^^^^^^^^^^^
+=== Fourth step
 Now to block bad paths, as specified by the htaccess file provided
 with Drupal. For this we will use an internal `Regular
 expression`-type rule matching the following expression:
@@ -245,8 +225,7 @@ Handle this with the `HTTP error` handler:
 image::media/images/cookbook_drupal_dir_rules_4.png[Drupal Directory Rule]
 
 
-Fifth step
-^^^^^^^^^^
+=== Fifth step
 
 Send static files as such. For this you will define a complex rule
 using both a `Directory` (set to `/blog`), and a `File Exist` types.
@@ -278,8 +257,7 @@ image::media/images/cookbook_drupal_dir_rules_6.png[Drupal Directory Rule]
 |If dir, check index files | Disabled
 |=================================
 
-Sixth step
-^^^^^^^^^^
+=== Sixth step
 
 The last rule related to Drupal's configuration should be a catch-all
 internal redirection for a couple of regular expressions.
@@ -310,8 +288,7 @@ As before, once you are done configuring Cherokee you can proceed to
 set up Drupal.
 
 [[drupal]]
-Setting up Drupal
-~~~~~~~~~~~~~~~~~
+== Setting up Drupal
 
 First download and uncompress the distributed Drupal release into
 `/var/www/drupal`, and create a database suitable for the installation.
@@ -360,7 +337,7 @@ Server`. If you are not using a multilingual Drupal or find another
 workaround for the issue, you will probably want to enable gzip
 encoding on the PHP rule to increase performance.
 
-////////////////////////////////////////////////////////////////////////
+////
 # Config snippet from ericdrex
 # 2009
 
@@ -450,11 +427,11 @@ vserver!60!rule!100!match = default
 vserver!60!rule!100!match!final = 1
 vserver!60!rule!100!only_secure = 0
 
-////////////////////////////////////////////////////////////////////////
+////
 
 
 
-////////////////////////////////////////////////////////////////////////
+////
 # Drupal under a subdirectory
 # 2010/09
 
@@ -516,11 +493,11 @@ source!1!interpreter = /usr/bin/php-cgi -b 127.0.0.1:47990
 source!1!nick = PHP Interpreter
 source!1!type = interpreter
 
-////////////////////////////////////////////////////////////////////////
+////
 
 
 
-////////////////////////////////////////////////////////////////////////
+////
 # Drupal on a dedicated Virtual Server
 # 2010/09
 
@@ -571,4 +548,4 @@ source!1!interpreter = /usr/bin/php-cgi -b 127.0.0.1:47990
 source!1!nick = PHP Interpreter
 source!1!type = interpreter
 
-////////////////////////////////////////////////////////////////////////
+////

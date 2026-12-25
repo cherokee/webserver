@@ -1,4 +1,7 @@
-== link:index.html[Index] -> Modules
+= Modules
+
+[role="breadcrumb"]
+link:index.html[Index]
 
   . link:modules_handlers.html[Handlers]: Connection handling modules.
     - link:modules_handlers_file.html[Static Content]: Send files.

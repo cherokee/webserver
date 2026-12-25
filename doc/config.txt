@@ -1,4 +1,7 @@
-== link:index.html[Index] -> Configuration
+= Configuration
+
+[role="breadcrumb"]
+link:index.html[Index]
 
   . link:config_walkthrough.html[Walkthrough]: Overview and walkthrough.
   . link:config_index.html[Home]: Main section.

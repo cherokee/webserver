@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
-///////////////////////////////////////////////////////////////////
-Last checked: Cherokee 1.0.21b
-///////////////////////////////////////////////////////////////////
+= Man pages: cherokee-config
 
-Man pages: cherokee-config
---------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
 
 This command-line tool is less known than the rest because it is to be
 used by system administrators and developers. There is not much to be

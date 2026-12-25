@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Community
 
-Other: Community
-----------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 The project lives on GitHub. Bug reports, feature requests and
 questions all go through the issue tracker:
@@ -21,8 +21,7 @@ build steps and how to run the test suite before opening a pull
 request.
 
 
-Third party resources
-~~~~~~~~~~~~~~~~~~~~~
+== Third party resources
 
 * How to cross-compile
   link:http://wiki.elphel.com/index.php?title=Cherokee[Cherokee for

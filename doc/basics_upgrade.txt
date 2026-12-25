@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Upgrading Cherokee
 
-Upgrading Cherokee
-------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 If there is a prepackaged version of Cherokee for you platform of
 choice, we strongly encourage you to use it. Although upgrading

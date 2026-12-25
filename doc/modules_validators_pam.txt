@@ -1,26 +1,23 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
+= Validator: PAM
 
-Validator: PAM
-~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
 
 The pam validator uses the *Pluggable Authentication Module* to validate the
 username/password combination.
 
 [[parameters]]
-Parameters
-^^^^^^^^^^
+== Parameters
 
 Users: You can restrict to some local system users
 
 [[compatibility]]
-Compatibility
-^^^^^^^^^^^^^
+== Compatibility
 
 This validator is compatible with the **basic** scheme.
 
 [[example]]
-Example
-^^^^^^^
+== Example
 
 image::media/images/admin_validators_pam.png[Validator PAM]
 
@@ -29,8 +26,7 @@ directory. It will be available for all local users, unless a
 restriction list is provided.
 
 [[notes]]
-Notes
-^^^^^
+== Notes
 
 The PAM approach ensures a dynamic configuration for how the
 authentication is performed. This dynamic configuration must be

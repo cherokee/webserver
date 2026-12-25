@@ -1,13 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee: 1.2.0
-* Moodle   2.0
-* 2011/02/23
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up Moodle
 
-Cookbook: Setting up Moodle
----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Running link:http://moodle.org/[Moodle] on Cherokee is easy to
 do. Since Moodle has relatively high requirements (1GB RAM is
@@ -22,8 +16,7 @@ installer will detail exactly what are the missing modules, soy you
 can install whatever you need during that part of the process.
 
 [[manual_configuration]]
-Setting up Moodle
-~~~~~~~~~~~~~~~~~
+== Setting up Moodle
 
 Setting up Moodle on Cherokee requires nothing more than PHP support
 correctly configured in Cherokee. Please refer to the PHP Wizard or to
@@ -42,8 +35,7 @@ Server`.
 image::media/images/cookbook_moodle_document_root.png[Moodle settings]
 
 [[moodle]]
-Moodle manula steps
-~~~~~~~~~~~~~~~~~~~
+== Moodle manula steps
 
 Of course, you will need to download Moodle from the
 link:http://download.moodle.org/[download site] if you don't already

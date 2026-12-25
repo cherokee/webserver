@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Setting up PHP
 
-Cookbook: Setting up PHP
-------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 There is not much to learn to configure PHP with Cherokee.
 Cherokee-admin ships a one-click wizard that will do everything for
@@ -27,8 +27,7 @@ configured now.
 
 
 [[php_fastcgi]]
-PHP FastCGI support
-~~~~~~~~~~~~~~~~~~~
+== PHP FastCGI support
 
 Note that only FastCGI-enabled binaries of PHP will work with the
 FastCGI handler. Many prepackaged versions already enable this by
@@ -46,8 +45,7 @@ You cannot proceed unless the *"cgi-fcgi"* string is present.
 
 
 [[php_env]]
-PHP process Environment Variables
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== PHP process Environment Variables
 To specify Environment Variables at the Information Source level
 be sure to uncheck **Inherit Environment**.  This will display the
 form to enter variables and values.
@@ -64,8 +62,7 @@ up resources and possible memory leaks.
 
 
 [[advanced]]
-Advanced configuration
-~~~~~~~~~~~~~~~~~~~~~~
+== Advanced configuration
 
 Once PHP is configured, you are free to tweak the configuration to
 adapt it to your specific needs. You may want to change some of the
@@ -112,8 +109,7 @@ image::media/images/admin_handler_fastcgi2.png[Fastcgi]
 |====================================================================
 
 [[multi-site]]
-Multi-site support
-~~~~~~~~~~~~~~~~~~
+== Multi-site support
 An even more advanced scenario would be one that required custom PHP
 settings for each virtual host.
 
@@ -128,8 +124,7 @@ refer to PHP's documentation. It is the file located in
 '/opt/local/etc/php5/php.ini' on MacPorts, etc.
 
 
-PHP configuration file
-^^^^^^^^^^^^^^^^^^^^^^
+=== PHP configuration file
 You will have to customize and specify different `php.ini` files for
 each information source. A nifty trick to do this and provide custom
 environment variables is by wrapping the required parameters in a
@@ -180,8 +175,7 @@ source!2!nick = php-vhost2
 source!2!interpreter = /usr/local/bin/php-cgi -c /usr/local/etc/php/php-vhost2.ini -b 127.0.0.1:2999
 ------
 
-PHP configuration variables
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+=== PHP configuration variables
 
 The variables specified in `php.ini` can also be overridden setting a
 custom environment variable on a per-virtual-server basis.
@@ -217,8 +211,7 @@ memory limits for both information sources.
 |====================================================================
 
 [[upload_limits]]
-PHP upload limits
-~~~~~~~~~~~~~~~~~
+== PHP upload limits
 
 Every now and then this issue pops up: an HTTP error 400 appears
 repeatedly when uploading files to a PHP back-end.

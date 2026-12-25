@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:dev.html[Development info]
+= Development: Quickstart
 
-Development: Quickstart
------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
 
 So you have found something in Cherokee worth improving and feel the
 urge to contribute. Where to start?
@@ -35,8 +35,7 @@ link:https://github.com/cherokee/webserver/issues[issue tracker] to
 make sure you are not wasting effort on something already solved or
 already discussed.
 
-Quick Tips
-~~~~~~~~~~
+== Quick Tips
 
 If you modify the core of Cherokee, run the whole
 link:dev_qa.html[QA] bench to ensure you are not introducing

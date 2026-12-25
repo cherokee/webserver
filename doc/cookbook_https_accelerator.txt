@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: SSL Offloading with Cherokee
 
-Cookbook: SSL Offloading with Cherokee
---------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 It is no secret that HTTPS traffic has an important performance impact
 when compared to HTTP. This penalty is influenced by a number of
@@ -32,8 +32,7 @@ all the back-ends do not have to suffer the constant hammering involved
 with HTTPS overhead, and their contents can be efficiently cached.
 
 [[details]]
-The process in detail
-~~~~~~~~~~~~~~~~~~~~~
+== The process in detail
 
 Lets assume your back-end servers are running on your local network on
 10.0.0.101:8080, 10.0.0.102:8080, and so on.

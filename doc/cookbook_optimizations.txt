@@ -1,15 +1,14 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Optimizing Cherokee
 
-Cookbook: Optimizing Cherokee
------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Cherokee's default parameters are suitable for most cases. However,
 there are a number of things that can be tweaked in order to improve
 the behavior of Cherokee under special circumstances.
 
 [[compiled]]
-Compiled capabilities
-~~~~~~~~~~~~~~~~~~~~~
+== Compiled capabilities
 
 First of all you should check the capabilities that have been built
 into your specific Cherokee build. This can be done by:
@@ -46,8 +45,7 @@ methods, the existence of sendfile() and the Pthreads support.
 
 
 [[tweaks]]
-Tweaks
-~~~~~~
+== Tweaks
 
 There is no general recommendation that is the best for everybody. In
 general Cherokee's default values try to offer a good compromise
@@ -121,8 +119,7 @@ Advanced::
   bug in your server's configuration.
 
 [[trace]]
-Debug: Disable TRACE
-~~~~~~~~~~~~~~~~~~~~
+== Debug: Disable TRACE
 When compiled with debugging support, Cherokee's performance is
 heavily penalized. Being able to trace the state of the web server at
 a very low level is quite useful when you have to fine tune your

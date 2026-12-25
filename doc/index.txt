@@ -1,4 +1,4 @@
-== Cherokee documentation
+= Cherokee documentation
 
 Cherokee is a lightweight, embeddable web server. This manual is
 organised by what you want to do with it.

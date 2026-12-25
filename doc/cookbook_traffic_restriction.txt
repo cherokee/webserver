@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Restricting traffic by IP
 
-Cookbook: Restricting traffic by IP
------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 This section answers some general questions regarding the current
 behavior of several parts of Cherokee that might lead to

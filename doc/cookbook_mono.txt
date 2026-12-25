@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Setting up ASP.NET
 
-Cookbook: Setting up ASP.NET
-----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 To run ASP.NET applications with Cherokee, you will need to install
 link:http://www.mono-project.com/[Mono]. The Mono Project is a UNIX

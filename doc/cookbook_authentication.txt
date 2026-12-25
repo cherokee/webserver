@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Authentication
 
-Cookbook: Authentication
-------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 In this section you will find information useful to set up
 authentication mechanisms with several of Cherokee's validators.
@@ -41,7 +41,7 @@ same as for `plain` validation. The only difference is the tools used
 to create the passwords' file.
 
 [[htdigest]]
-=== htdigest
+== htdigest
 
 To use this validator you will need a file created by the `htdigest`
 command. It is a tool to manage user files for digest (and basic)
@@ -69,7 +69,7 @@ testuser:secret:f24f76261bcd65780b33edde00855897
 -----
 
 [[htpasswd]]
-=== htpasswd
+== htpasswd
 
 For this validator, the tool `htpasswd` is needed to create the
 files. The basic usage information is this:
@@ -105,7 +105,7 @@ you cross paths with.
 
 
 [[mysql]]
-=== MySQL
+== MySQL
 
 Lets set up a simple server requiring authentication against a MySQL
 database to fetch any content.
@@ -164,8 +164,7 @@ authentication against the database.
 
 
 [[example]]
-Another usage example
-~~~~~~~~~~~~~~~~~~~~~
+== Another usage example
 
 As you can see, getting the hang of how authentication works is pretty
 easy. Let's illustrate another easy example. How to serve PHP files,
@@ -203,7 +202,7 @@ directory, just the second rule would apply.
 
 
 [[fixed_list]]
-=== Fixed list
+== Fixed list
 
 For this validator you will only need to add user-password pairs, and
 the mandatory `realm` field.
@@ -212,7 +211,7 @@ image::media/images/admin_validators_authlist.png[Fixed List]
 
 
 [[ldap]]
-=== LDAP
+== LDAP
 
 Here is a basic example of the LDAP validator in action. It assumes
 you have a working LDAP service running at your localhost, and it uses

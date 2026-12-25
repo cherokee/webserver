@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
+= Why Cherokee?
 
-Why Cherokee?
--------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 Welcome to the Cherokee documentation. Cherokee is a lightweight web
 server, fast enough to serve static files and dynamic applications from

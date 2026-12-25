@@ -1,12 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee   0.99.25
-* phpMyAdmin 3.1.2
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up phpMyAdmin
 
-Cookbook: Setting up phpMyAdmin
--------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Setting up link:http://www.phpmyadmin.net[phpMyAdmin] to work with
 Cherokee is trivial, as Cherokee already provides everything that is
@@ -47,8 +42,7 @@ Simply use Cherokee-Admin's phpMyAdmin Wizard, located under the
 better have the package installed prior to using the Wizard, or else
 the Wizard will not let you proceed.
 
-Express setup
-~~~~~~~~~~~~~
+== Express setup
 The only thing you need to do is make phpMyAdmin accessible by
 Cherokee and all the script files must have permissions suitable for
 the user running Cherokee.
@@ -84,8 +78,7 @@ the MySQL user information to access the databases.
 .phpMyAdmin in action
 image::media/images/cookbook_phpmyadmin.png[phpMyAdmin in action!]
 
-Generic setup
-~~~~~~~~~~~~~
+== Generic setup
 
 If your platform doesn't provide phpMyAdmin, download it from the
 link:http://www.phpmyadmin.net/home_page/downloads.php[main download
@@ -97,8 +90,7 @@ the required information. Alternatively you can either install
 directly under your `document root` or make a symbolic link.
 
 [[wizard]]
-Configuring with the Wizard
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Configuring with the Wizard
 
 There is also a wizard to assist you with your configuration. Once
 phpMyAdmin is installed, simply access one of your virtual servers in
@@ -108,8 +100,7 @@ there, use the `Add` button at the top of the panel to see the
 available wizards, and choose the phpMyAdmin wizard that can be found
 under the `Web Applications` category.
 
-Considerations
-~~~~~~~~~~~~~~
+== Considerations
 
 * Cherokee's default setup encodes the output of PHP with gzip, which
   in turn improves the server's performance. You will get garbled

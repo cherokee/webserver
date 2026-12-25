@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: uWSGI
 
-Handler: uWSGI
---------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The `uwsgi handler` allows Cherokee to communicate with the uWSGI
 server. The configuration parameters are exactly the same from the

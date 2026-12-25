@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Installation on FreeBSD
 
-Installation on FreeBSD
---------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
 
 If you have a prepackaged version of Cherokee available in FreeBSD, 
 please use the provided installation mechanism of choice. 
@@ -16,8 +13,7 @@ If you do not find a prepackaged version that suits your needs, you
 can always download and compile your own.
 
 [[quickstart]]
-Quickstart
-~~~~~~~~~~
+== Quickstart
 
 . link:basics_download.html[Download] a fresh copy of Cherokee
 . Configure the package for your system:
@@ -33,8 +29,7 @@ Read the pkg-message after install.
 -----------------------------------------
 
 [[autostart]]
-Autostart
-~~~~~~~~~
+== Autostart
 
 If you need the cherokee webserver to start at boot
 
@@ -43,4 +38,3 @@ echo 'cherokee_enable="YES"' >> /etc/rc.conf
 -----------------------------------------
 
 That's it.
---------------------

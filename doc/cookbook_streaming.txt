@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Streaming Audio and Video
 
-Cookbook: Streaming Audio and Video
------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 It's really easy to configure Cherokee so it streams audio and video
 files instead of sending then as a regular file.
@@ -11,8 +11,7 @@ with the required libraries. In this case, the FFMpeg library set is
 required. Cherokee uses it to extract information of the media files.
 
 [[wizard]]
-Standard configuration
-~~~~~~~~~~~~~~~~~~~~~~
+== Standard configuration
 
 To configure Cherokee to stream media files is trivial. The only thing
 you will have to do is to choose the virtual server on which you want

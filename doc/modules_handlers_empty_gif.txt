@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: 1x1 Transparent GIF
 
-Handler: 1x1 Transparent GIF
-----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 Nothing can be specified for this handler. It just return a 1 pixel
 transparent image.

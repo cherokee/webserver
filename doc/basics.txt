@@ -1,4 +1,7 @@
-== link:index.html[Index] -> Getting started
+= Getting started
+
+[role="breadcrumb"]
+link:index.html[Index]
 
  . link:basics_why_cherokee.html[Why Cherokee?]: Feature overview.
  . link:basics_requirements.html[Requirements]: Hardware and software requirements.

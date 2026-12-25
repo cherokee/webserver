@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules]
+= Modules: Encoders
 
-Modules: Encoders
-------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules]
 
 Encoders are Cherokee modules that can be used as filters. The most
 common usage is to compress information allowing you to save

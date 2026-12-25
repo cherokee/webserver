@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Setting up GlassFish
 
-Cookbook: Setting up GlassFish
-------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Supporting Java with Cherokee is almost trivial using
 link:https://glassfish.dev.java.net[GlassFish], an enterprise class
@@ -17,8 +17,7 @@ We will be using GlassFish v2 here since GlassFish v3 is still under
 development.
 
 [[debian]]
-Debian installation
-~~~~~~~~~~~~~~~~~~~
+== Debian installation
 
 If you are lucky enough to be using a Debian based Linux distribution,
 simply installing the `glassfishv2` package will be enough.
@@ -31,8 +30,7 @@ This will completely deploy the needed infrastructure and launch the
 application server.
 
 [[generic]]
-Generic installation
-~~~~~~~~~~~~~~~~~~~~
+== Generic installation
 
 If you are using another OS or Linux distribution, there should be an
 alternative available. You can always download it and follow the
@@ -75,8 +73,7 @@ $ lib/ant/bin/ant -f setup-cluster.xml
 ----
 
 [[glassfish]]
-Launching Glassfish
-~~~~~~~~~~~~~~~~~~~
+== Launching Glassfish
 
 To launch the service you will have to start up the GlassFish
 server.
@@ -130,8 +127,7 @@ This means you have GlassFish up and running. Now you can:
   Proxy handler to hit the GlassFish server at port 8080.
 
 [[cherokee]]
-Configuring Cherokee
-~~~~~~~~~~~~~~~~~~~~
+== Configuring Cherokee
 
 Cherokee provides a wizard that will assist you on this task. You can
 either dedicate a new virtual server for this, or use a preexisting
@@ -155,8 +151,7 @@ link:#deployment[deployment] section of this recipe. If for any reason
 the Wizard doesn't work for you, you can always use the manual method
 described below.
 
-Manual method
-^^^^^^^^^^^^^
+=== Manual method
 You can either create a new virtual server with a matching rule (be it
 `default` or anything else) if you are sharing the proxy machine, or
 completely dedicate a machine to the Proxy Handler. This will be our
@@ -187,8 +182,7 @@ Refer to the link:modules_handlers_proxy.html[HTTP reverse proxy]
 documentation if you need any further help with this.
 
 [[deployment]]
-Deploy application
-~~~~~~~~~~~~~~~~~~
+== Deploy application
 
 We will deploy the `quickstart` sample provided by the package using
 the administration interface. You can actually skip the web interface

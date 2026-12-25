@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
+= Validator: Mysql
 
-Validator: Mysql
-~~~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_validators.html[Validators]
 
 The MySQL validator allows you to authenticate a user against a MySQL database.
 
@@ -37,7 +37,6 @@ The query must return one row with one column as the password.  The name of the
 column does not matter.
 
 [[compatibility]]
-Compatibility
-^^^^^^^^^^^^^
+== Compatibility
 This validator is compatible with both **basic** and **digest** schemes.
 

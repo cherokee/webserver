@@ -1,41 +1,33 @@
-== link:index.html[Index] -> link:config.html[Configuration]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= General Configuration
 
-General Configuration
----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration]
 
 [[networking]]
-Network
-~~~~~~~
+== Network
 
 .Network settings
 image::media/images/admin_general_networking.png[Network]
 
 
-IPv6 support
-^^^^^^^^^^^^
+=== IPv6 support
 The IPv6 configuration key brings the possibility of activating or
 deactivating the IPv6 support at the server. IPv6 is compiled in by
 default; if Cherokee was built with `--disable-ipv6`, this
 configuration entry will be ignored.
 
 
-SSL/TLS Back-end
-^^^^^^^^^^^^^^^^
+=== SSL/TLS Back-end
 Specifies the TLS/SSL backend to be used, if any. The current option
 is OpenSSL.
 
 
-Timeout
-^^^^^^^
+=== Timeout
 Sets the number of seconds that Cherokee will wait before closing the
 connection.
 
 
-Server Tokens
-^^^^^^^^^^^^^
+=== Server Tokens
 
 This specifies the string that Cherokee should use to identify
 itself.
@@ -55,13 +47,11 @@ release builds omit it.
 
 By default, Cherokee will use *Full*.
 
-Graphs type
-^^^^^^^^^^^
+=== Graphs type
 Through this you can enable or disable the usage of RRD graphs. Check
 the link:other_graphs.html[usage graphs] section for more details.
 
-Upload Tracking
-^^^^^^^^^^^^^^^
+=== Upload Tracking
 
 Turns on the request-body tracking mechanism. The upload reporting
 handler (link:modules_handlers_postreport.html[Upload Reporting])
@@ -70,8 +60,7 @@ this is `server!post_track`, whose only value is `post_track`;
 selecting Disabled in cherokee-admin removes the key.
 
 [[ports_to_listen]]
-Ports to listen
-~~~~~~~~~~~~~~~
+== Ports to listen
 
 .Ports
 image::media/images/admin_general_ports.png[Ports to listen]
@@ -85,14 +74,12 @@ interface. In case the text entry is empty, the server will accept
 connections from that port on any interface.
 
 [[server_permissions]]
-Server Permissions
-~~~~~~~~~~~~~~~~~~
+== Server Permissions
 
 .Permissions
 image::media/images/admin_general_permissions.png[Server Permissions]
 
-User & Group
-^^^^^^^^^^^^
+=== User & Group
 
 The User directive configures which user the Cherokee daemon will
 normally run as. By default, Cherokee runs as root which is considered
@@ -105,16 +92,14 @@ quickly as possible after startup.
 There are two possible formats: using the user or group name, or using
 the system ID.
 
-Chroot
-^^^^^^
+=== Chroot
 
 Cherokee can be jailed inside a directory. Note that this should not
 be used as the sole security measure.
 
 
 [[icons]]
-Icon management
-~~~~~~~~~~~~~~~
+== Icon management
 The icons configuration file associates an icon image with one or more
 file extensions. This information will be used mainly by the
 link:modules_handlers_dirlist.html[dirlist] handler.
@@ -146,8 +131,7 @@ image::media/images/admin_general_icons.png[Icons]
 
 
 [[mime]]
-MIME Types
-~~~~~~~~~~
+== MIME Types
 This section allows to add support for new MIME types or edit the
 existing ones.
 

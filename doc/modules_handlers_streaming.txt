@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: Audio/Video Streaming
 
-Handler: Audio/Video Streaming
-------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 This handler is used to stream media files. Both audio and video files
 are supported.
@@ -28,8 +28,7 @@ any MP3, OGG, AVI or Matroska file would be streamed according to
 their bitrate.
 
 
-Parameters: Listing
-~~~~~~~~~~~~~~~~~~~
+== Parameters: Listing
 [cols="20%,10%,70%",options="header"]
 |====================================================================
 |Parameters       |Type    |Description
@@ -45,8 +44,7 @@ Parameters: Listing
 |====================================================================
 
 
-Notes on FLV streaming
-~~~~~~~~~~~~~~~~~~~~~~
+== Notes on FLV streaming
 
 It is important to remember that FLV videos must be indexed. It is
 only possible to seek along the media file if it has some meta data
@@ -57,8 +55,7 @@ link:http://www.buraks.com/flvmdi/[FLVMDI] or
 link:http://yamdi.sourceforge.net/[Yamdi] that can be used to insert
 these tags.
 
-Notes on H264 (mp4) streaming
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Notes on H264 (mp4) streaming
 
 H264 files must be written in a special way so the server can stream
 them. If a H264 file is ready for progressive streaming, Flash 9 (and

@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
-///////////////////////////////////////////////////////////////////
-Last checked: Cherokee 1.0.14b
-///////////////////////////////////////////////////////////////////
+= Man pages: cherokee-admin-launcher
 
-Man pages: cherokee-admin-launcher
-----------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
 
 This is a launcher for the administration user interface,
 link:other_bundle_cherokee-admin.html[cherokee-admin]. It will check

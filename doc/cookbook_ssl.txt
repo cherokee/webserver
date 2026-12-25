@@ -1,14 +1,13 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: SSL, TLS and certificates
 
-Cookbook: SSL, TLS and certificates
------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 This section answers some general questions and details the procedure
 to generate SSL keys.
 
 [[configure-vserver-ssl-certificates]]
-Configure vServer SSL Certificates
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Configure vServer SSL Certificates
 
 To start serving HTTPS traffic from Cherokee you will have to
 link:#ssl-support[enable SSL support] and obtain a
@@ -35,8 +34,7 @@ image::media/images/admin_vserver_security_ssl.png[Virtual Server - Security]
 
 
 [[general]]
-General questions
-~~~~~~~~~~~~~~~~~
+== General questions
 
 .Can the same server provide HTTP and HTTPS?
 
@@ -233,8 +231,7 @@ $ curl https://localhost/
 
 
 [[overview]]
-Private keys and Certificates overview
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Private keys and Certificates overview
 First some terminology:
 
 . RSA private key file: a digital file that can be used to decrypt
@@ -280,8 +277,7 @@ certificates.
 
 
 [[locate]]
-Locate CA.pl or CA.sh
-~~~~~~~~~~~~~~~~~~~~~
+== Locate CA.pl or CA.sh
 
 * On Debian or Ubuntu those are usually located under /usr/lib/ssl/misc/
 * On MacOS X, you will find them in /System/Library/OpenSSL/misc/
@@ -289,8 +285,7 @@ Locate CA.pl or CA.sh
 In any other case ``find / -iname CA.pl -print`` will help you to locate it.
 
 [[create]]
-Create a new CA
-~~~~~~~~~~~~~~~
+== Create a new CA
 ----
      $ /usr/lib/ssl/misc/CA.pl -newca
      CA certificate filename (or enter to create) <press enter>
@@ -319,8 +314,7 @@ Create a new CA
 ----
 
 [[generate]]
-Generate a certificate request
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Generate a certificate request
 ----
      $ /usr/lib/ssl/misc/CA.pl -newreq
      Generating a 1024 bit RSA private key
@@ -353,8 +347,7 @@ Generate a certificate request
 ----
 
 [[sign]]
-Sign the certificate request
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Sign the certificate request
 ----
   $ /usr/lib/ssl/misc/CA.pl -sign:
   Using configuration from /usr/lib/ssl/openssl.cnf
@@ -394,8 +387,7 @@ Sign the certificate request
 ----
 
 [[self_sign]]
-Self signed certificates
-~~~~~~~~~~~~~~~~~~~~~~~~
+== Self signed certificates
 
 It is another way to generate certificate files. Ramon Pons sent this
 little script to create self signed certificates::
@@ -433,8 +425,7 @@ a secure location.
 
 
 [[passphrase]]
-Pass-phrase issues
-~~~~~~~~~~~~~~~~~~
+== Pass-phrase issues
 
 As noted above, if you have a pass-phrase on your SSL private key file,
 the web-server start up will remain on hold until you enter it. Here
@@ -470,8 +461,7 @@ Since the server.key now contains an unencrypted copy of the key, if
 anyone gets it they will be able to impersonate you on the net.
 
 [[verification]]
-Verifying that a private key matches its Certificate
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Verifying that a private key matches its Certificate
 
 To view the Certificate and the key run the commands:
 ----
@@ -498,8 +488,7 @@ $ openssl req -noout -modulus -in server.csr | openssl md5
 ----
 
 [[free-certificates]]
-Free signed SSL/TLS certificates
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Free signed SSL/TLS certificates
 
 Most services will require a fee to provide you with signed
 certificates, but some services will do this for free on their
@@ -511,16 +500,15 @@ works by default on Windows, Linux, and Mac is
 link:http://www.startssl.com[StartSSL] is one such service, although there
 are probably others out there.
 
-/////
+////
 References on getting a free signed cert used while testing the documentation:
 https://ziyan.info/2009/10/how-to-secure-your-website-using-ssl-for-free/
 http://arstechnica.com/security/news/2009/12/how-to-get-set-with-a-secure-sertificate-for-free.ars
-/////
+////
 
 
 [[chained-certificates]]
-Chained SSL certificates
-~~~~~~~~~~~~~~~~~~~~~~~~
+== Chained SSL certificates
 
 .What
 If your public certificate is signed by a Certificate Authority's

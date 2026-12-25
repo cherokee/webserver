@@ -1,14 +1,13 @@
-== link:index.html[Index] -> link:dev.html[Development info]
+= Development: Source layout and conventions
 
-Development: Source layout and conventions
-------------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
 
 This page is the map of the tree and the conventions the code follows.
 It should save you the first hour of reading files at random.
 
 [[layout]]
-Source layout
-~~~~~~~~~~~~~
+== Source layout
 
 [cols="26%,74%",options="header"]
 |==================================================================
@@ -28,8 +27,7 @@ restarts the worker, `cherokee-worker`, the server itself, and
 `cherokee-admin`.
 
 [[request_flow]]
-A request's path through the server
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== A request's path through the server
 
 * `server.c` owns the server, its configuration and its threads;
   `thread.c` runs the per-connection phase state machine (`phase_*`).
@@ -52,8 +50,7 @@ A request's path through the server
   next.
 
 [[buffers]]
-Buffers and size arithmetic
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Buffers and size arithmetic
 
 `cherokee_buffer_t` (`buffer.h`) is the growable buffer used
 throughout the server. Its `size` and `len` fields are 32-bit unsigned
@@ -73,8 +70,7 @@ A test that passes on a 64-bit machine can miss a wraparound that only
 happens on 32-bit.
 
 [[style]]
-Code style
-~~~~~~~~~~
+== Code style
 
 * Tabs for scope indentation (8 columns), spaces for alignment.
 * Declarations near the top of the block.
@@ -88,8 +84,7 @@ Code style
   unreachable.
 
 [[modules]]
-Modules and registration
-~~~~~~~~~~~~~~~~~~~~~~~~
+== Modules and registration
 
 Handlers, validators, encoders, loggers, balancers and rule types are
 plugins registered through `plugin.h` and `plugin_loader.c`. Dynamic

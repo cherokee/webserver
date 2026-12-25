@@ -1,21 +1,13 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee 0.99.25
-* Adobe ColdFusion 9
+= Cookbook: Setting up ColdFusion
 
-Thanks to pubcrawler.com@gmail.com for this contribution.
-///////////////////////////////////////////////////////////////////
-
-Cookbook: Setting up ColdFusion
--------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Supporting link:http://www.adobe.com/products/coldfusion/[ColdFusion]
 with Cherokee is almost trivial.
 
 [[cherokee]]
-Configuring Cherokee
-~~~~~~~~~~~~~~~~~~~~
+== Configuring Cherokee
 
 Cherokee provides a wizard that will assist you on this task. You can
 either dedicate a new virtual server to the task, or use a preexisting
@@ -38,8 +30,7 @@ Cherokee configuration and let it deal with all the load balancing.
 No extra steps are necessary. If for any reason the Wizard doesn't
 work for you, you can always use the manual method described below.
 
-Manual method
-^^^^^^^^^^^^^
+=== Manual method
 Getting Cherokee to work with ColdFusion (MX 6 versions and newer) is
 simple and this emulates how tie-in is done with Apache and other
 out-of-box supported web servers.

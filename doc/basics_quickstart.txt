@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
+= Quickstart
 
-Quickstart
-----------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 This page takes you from a fresh source tree to a running site. It
 assumes a Unix-like system and a compiler toolchain; the
@@ -9,8 +9,7 @@ link:basics_installation.html[installation] and
 link:basics_requirements.html[requirements] pages have the details.
 
 [[install]]
-Install
-~~~~~~~
+== Install
 
 Fetch the sources and build them:
 
@@ -33,8 +32,7 @@ Everything else, including the server and the test bench, builds and
 runs on Python 3.
 
 [[serve]]
-Serve a directory right away
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Serve a directory right away
 
 To check that the installation works, serve a directory without writing
 a configuration file:
@@ -62,8 +60,7 @@ Use link:other_bundle_cherokee.html[`cherokee`] instead of
 restarts the worker if it dies.
 
 [[configure]]
-Configure a server
-~~~~~~~~~~~~~~~~~~
+== Configure a server
 
 For a real site, configure Cherokee with
 link:other_bundle_cherokee-admin.html[cherokee-admin]. It needs to write
@@ -86,8 +83,7 @@ through a full setup step by step, and the
 link:cookbook_php.html[PHP recipe] covers the most common backend.
 
 [[next]]
-Where to go next
-~~~~~~~~~~~~~~~~
+== Where to go next
 
 * link:config_virtual_servers.html[Virtual servers]: domains, document roots and rules.
 * link:config_virtual_servers_rule.html[Rule options]: handlers, authentication, caching and headers.

@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: List & Send
 
-Handler: List & Send
---------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The **List & Send** (``common`` internally) handler behavior depends
 on whether it replies a request for a directory or a file.
@@ -12,8 +12,7 @@ list its contents. And, in case a file is request, it will use the
 link:modules_handlers_file.html[File Sending] handler.
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 [cols="20%,10%,70%",options="header"]
 |==================================================================
 |Parameters       |Type    |Description
@@ -40,8 +39,7 @@ This example shows the practical effect of **pathinfo**::
 ----
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 
 Here is a basic example.
 
@@ -68,8 +66,7 @@ image::media/images/admin_handler_dirlist.png[Dirlist configuration]
 image::media/images/admin_handler_dirlist_ex.png[Dirlist example]
 
 [[indexes]]
-Indexes
-~~~~~~~
+== Indexes
 This is the behavior inherited from the
 link:modules_handlers_dirlist.html[dirlist/Only listing] handler.
 

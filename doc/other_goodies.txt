@@ -1,14 +1,13 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Cherokee goodies
 
-Other: Cherokee goodies
------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 There are several important features of Cherokee that really do make a
 difference in real-world production environments.
 
 [[cherokee-admin]]
-Cherokee-Admin
-~~~~~~~~~~~~~~
+== Cherokee-Admin
 Cherokee bundles a one of a kind GUI to set up every available feature
 without the need of editing any configuration files by hand. It is a
 modern and easy to manage web application that allows to set up the
@@ -19,8 +18,7 @@ passwords are generated each time the program is launched. This can be
 used to give temporary access to a remote administrator.
 
 [[cherokee-tweak]]
-Cherokee-Tweak
-~~~~~~~~~~~~~~
+== Cherokee-Tweak
 The Swiss-army knife of the Cherokee bundle. This little tool enables
 you, among other things, to rotate the logs with absolutely no
 downtime at all. No connections are lost. No delay happens. It can
@@ -31,8 +29,7 @@ This tool has its own documentation under the
 link:other_bundle_cherokee-tweak.html[cherokee-tweak] section.
 
 [[x-sendfile]]
-X-Sendfile
-~~~~~~~~~~
+== X-Sendfile
 X-Sendfile is a special, non-standard HTTP header that has been
 supported by Cherokee for a while. At first you might think it is no
 big deal, but think again.It can be enabled in any CGI, FastCGI, SCGI,
@@ -66,8 +63,7 @@ basis, so you can have several rules and handlers on your virtual
 servers with the feature ON or OFF according to your needs.
 
 [[zero-downtime]]
-Zero Downtime Updates, AKA "Graceful restart"
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Zero Downtime Updates, AKA "Graceful restart"
 Cherokee has an ability hardly ever seen in any service delivering
 application, be it web content, multimedia streaming or almost any
 other server you can think of.
@@ -97,8 +93,7 @@ With Cherokee you can cope with this and much more. With Cherokee, it's
 easier done than said.
 
 [[ssl-vhosts]]
-SSL Virtual Hosts
-~~~~~~~~~~~~~~~~~
+== SSL Virtual Hosts
 
 A problem arises when virtual hosts and SSL must be used
 simultaneously. This is due to the fact that a web server cannot see
@@ -149,8 +144,7 @@ used. Check the link:cookbook_ssl.html[SSL recipe] of our
 link:cookbook.html[cookbook] for more details.
 
 [[dbslayer]]
-Database load balancing
-~~~~~~~~~~~~~~~~~~~~~~~
+== Database load balancing
 Ever heard of the *DB Access Layer*, AKA
 link:http://code.nytimes.com/projects/dbslayer/[DBSlayer]?
 
@@ -174,8 +168,7 @@ enable easier migrations and administration, load balancing and
 automatic fail over.
 
 [[reverse_proxy]]
-Reverse Proxy
-~~~~~~~~~~~~~
+== Reverse Proxy
 Yes, that too! Cherokee also provides a state of the art
 link:modules_handlers_proxy.html[HTTP reverse proxy] module. Check the
 documentation for more details and give it a try.
@@ -184,16 +177,14 @@ And if that is not enough, you can always take a look at the rest of
 the link:modules.html[modules] bundled with Cherokee.
 
 [[streaming]]
-Audio and video streaming
-~~~~~~~~~~~~~~~~~~~~~~~~~
+== Audio and video streaming
 Both audio and video streaming are supported, intelligently handling
 the available bandwidth to maximize service. Are you planning on being
 the next Youtube? Take a look at the
 link:modules_handlers_streaming.html[Streaming handler].
 
 [[secure_downloads]]
-Secure downloads
-~~~~~~~~~~~~~~~~
+== Secure downloads
 A pretty nifty feature that has been having great acceptance is
 Cherokee's capability of generating temporal URLs to serve hidden
 file. The link:modules_handlers_secdownload.html[Hidden Downloads]
@@ -203,8 +194,7 @@ scripts. Of course that is not the sole use of this. Cherokee only
 implements the security. From there on, the sky is the limit.
 
 [[boolean_rules]]
-AND, OR and NOT rule types
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+== AND, OR and NOT rule types
 
 These rule types have been fully implemented for a long time. The
 things achievable by these rules are at the same time very powerful
@@ -212,8 +202,7 @@ and very complex. You can combine them with as much flexibility as you
 want.
 
 [[wizards]]
-Configuration Wizards
-~~~~~~~~~~~~~~~~~~~~~
+== Configuration Wizards
 
 Another interesting feature is a project aimed at providing
 configuration wizards as an easy way to deploy a set of standard
@@ -225,8 +214,7 @@ Even though the obtained configuration could not be perfect, it will
 always be a good starting point to play with for further tuning.
 
 [[slowloris]]
-Slowloris resilient
-~~~~~~~~~~~~~~~~~~~
+== Slowloris resilient
 
 Slowloris is the name of a perl-based HTTP client that can be used to
 perform DOS attacks on web servers. It uses a minimal amount of TCP
@@ -239,8 +227,7 @@ link:http://www.funtoo.org/en/security/slowloris/[Slowloris DOS
 Mitigation Guide].
 
 [[rrdtool]]
-Statistics and usage graphs
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Statistics and usage graphs
 
 Cherokee-Admin uses RRDtool to collect and display statistical
 data. If this feature is enabled, you will access a wide variety of
@@ -248,8 +235,7 @@ information. Check the link:other_graphs.html[usage graphs] section
 for more details.
 
 [[templating]]
-Template subsystem
-~~~~~~~~~~~~~~~~~~~
+== Template subsystem
 
 There is an advanced template subsystem used for both the
 link:config_virtual_servers_evhost.html[Advanced Virtual Hosting]
@@ -267,8 +253,7 @@ section of the link:config_virtual_servers_evhost.html[Advanced
 Virtual Hosting] documentation.
 
 [[caching]]
-Front-line Cache
-~~~~~~~~~~~~~~~~
+== Front-line Cache
 
 Cherokee has built-in support for efficient caching mechanisms. These
 allow it to cache anything that passes by (whether static or dynamic

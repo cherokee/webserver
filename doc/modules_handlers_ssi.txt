@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: Server Side Includes
 
-Handler: Server Side Includes
------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 Server Side Includes, also known as SSI, are directives placed in HTML
 pages meant to be evaluated on the web server while the requests are
@@ -34,8 +34,7 @@ HTML page at the location of the token.
 
 
 [[examples]]
-Examples
-~~~~~~~~
+== Examples
 
 A typical use would be using and include file for header and footer,
 allowing for an easy and fast way of updating the whole theme of a

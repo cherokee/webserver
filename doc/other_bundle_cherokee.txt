@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
-///////////////////////////////////////////////////////////////////
-Last checked: Cherokee 1.0.21b
-///////////////////////////////////////////////////////////////////
+= Man pages: cherokee
 
-Man pages: cherokee
--------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
 
 This command-line tool is the main Cherokee executable. It is used as
 a safety net to invoke `cherokee-worker` and to ensure it is always

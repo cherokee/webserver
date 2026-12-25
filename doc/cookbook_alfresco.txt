@@ -1,12 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee 0.99.25
-* Alfresco Labs 3c
-///////////////////////////////////////////////////////////////////
+= Cookbook: Setting up Alfresco
 
-Cookbook: Setting up Alfresco
------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 For this recipe we will be using
 link:http://wiki.alfresco.com/wiki/Download_Alfresco_Community_Network[Alfresco
@@ -27,8 +22,7 @@ We will be installing the package and then setting up Cherokee as a
 reverse proxy to access this Enterprise Content Management solution.
 
 [[alfresco]]
-Phase one: Alfresco
-~~~~~~~~~~~~~~~~~~~
+== Phase one: Alfresco
 
 Once you've downloaded the full installer, the process is as simple as
 running it and follow the easy step by step assistant.
@@ -108,8 +102,7 @@ image::media/images/cookbook_alfresco_alfresco.png[Alfresco]
 
 
 [[Cherokee]]
-Phase two: Cherokee
-~~~~~~~~~~~~~~~~~~~
+== Phase two: Cherokee
 
 Now to set up Cherokee. To do this, use the provided `Wizard`. Launch
 Cherokee-Admin on your proxy machine and then you will find this

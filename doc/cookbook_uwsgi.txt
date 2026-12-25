@@ -1,12 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-///////////////////////////////////////////////////////////////////
-Last checked:
-* Cherokee: 0.99.25
-* uWSGI 0.92
-///////////////////////////////////////////////////////////////////
+= Cookbook: Deployment of an uWSGI application
 
-Cookbook: Deployment of an uWSGI application
---------------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Python applications can be deployed in many ways, be it using flup,
 FastCGI, SCGI, WSGI, etc. link:http://projects.unbit.it/uwsgi/[uWSGI]
@@ -45,8 +40,7 @@ have a Django application which you want to adapt. You'll have to
 create 2 configuration files on your django project directory.
 
 [[Django]]
-Django
-~~~~~~
+== Django
 
 We'll call this one `django_wsgi.py`:
 
@@ -59,8 +53,7 @@ os.environ['DJANGO_SETTINGS_MODULE'] = 'settings'
 application = django.core.handlers.wsgi.WSGIHandler()
 ---------------------------------------------------------
 
-uWSGI
-~~~~~
+== uWSGI
 .uwsgi.xml
 ---------------------------------------------------------
 <uwsgi>
@@ -76,13 +69,11 @@ Since it is unlikely you'll have the Django project on your system
 path, it should be reflected on the 'pythonpath' line. In this example,
 it would be under '/var/www/example/'
 
-Cherokee
-~~~~~~~~~
+== Cherokee
 The wizard will look for the uWSGI server, find out the mountpoint and
 configure the web server accordingly. Nothing more to do.
 
-Troubleshooting
-~~~~~~~~~~~~~~~
+== Troubleshooting
 This should work out of the box, but in case it doesn't you might need
 some pointers to determine what is going wrong exactly.
 

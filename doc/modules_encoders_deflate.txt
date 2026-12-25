@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
+= Encoder: deflate
 
-Encoder: deflate
------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
 
 This compression encoder is similar to the
 link:modules_encoders_gzip.html[gzip] encoder. The `gzip` compression

@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Installation on Unix
 
-Installation on Unix
---------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started] -> link:basics_installation.html[Installation]
 
 If you have a prepackaged version of Cherokee available in your
 Unix/Linux favorite variant, please use the provided installation
@@ -15,8 +12,7 @@ If no recent package exists for your platform, download and compile
 your own.
 
 [[quickstart]]
-Quickstart
-~~~~~~~~~~
+== Quickstart
 
 . link:basics_download.html[Download] a fresh copy of Cherokee
 . Configure the package for your system:
@@ -48,8 +44,7 @@ make install
 . Start link:other_bundle_cherokee-admin.html[cherokee-admin]
 
 [[advanced]]
-Advanced parameters
-~~~~~~~~~~~~~~~~~~~
+== Advanced parameters
 
 If you want to learn more about 'configure' you can run `./configure
 --help`. The list of parameter is extensive, so you might want to take
@@ -90,8 +85,7 @@ used parameters are these:
 |======================================================================
 
 [[autostart]]
-Autostart
-~~~~~~~~~
+== Autostart
 
 If you need the cherokee webserver to start at boot (through init's
 runlevel) you can find a start/stop script in the contrib source
@@ -108,8 +102,7 @@ each distribution offers its own tools to do so.
 
 
 [[packages]]
-Distribution packages
-~~~~~~~~~~~~~~~~~~~~~
+== Distribution packages
 
 Cherokee was packaged by several distributions, but those packages have
 not been updated for years: Debian last shipped 1.0.8 in squeeze, and

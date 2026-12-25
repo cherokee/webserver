@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: Upload Reporting
 
-Handler: Upload Reporting
--------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 The 'Upload Progress' plug-in provides feedback to the web browser
 about the status of an ongoing POST request.

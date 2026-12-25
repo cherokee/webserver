@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_loggers.html[Loggers]
+= Logger: Combined
 
-Logger: Combined
-~~~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_loggers.html[Loggers]
 
 This logger produces logfiles that conform to the _Combined Log
 Format_. It is commonly used by many programs, being the standard

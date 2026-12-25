@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules]
+= Modules: Balancers
 
-Modules: Balancers
-------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules]
 
 These Cherokee modules allow to balance the load among several
 servers. Cherokee is completely modular, and thus a distinction must

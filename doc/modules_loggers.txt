@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules]
+= Modules: Loggers
 
-Modules: Loggers
-----------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules]
 
 Loggers are a type of Cherokee modules unsurprisingly used to log
 events. They can be configured on a per virtual server basis through

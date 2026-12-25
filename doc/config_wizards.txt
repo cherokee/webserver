@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Configuration Wizards
 
-Configuration Wizards
----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration]
 
 A whole lot of effort has been invested in making Cherokee as painless
 to configure as possible. To this extent, its nifty configuration
@@ -49,8 +46,7 @@ something interesting in the least expected place.
 
 These are the wizards currently implemented:
 
-Available Wizards
-~~~~~~~~~~~~~~~~~
+== Available Wizards
 
 * link:cookbook_alfresco.html[Alfresco]: open source ECM.
 

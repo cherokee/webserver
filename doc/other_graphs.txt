@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Usage graphs
 
-Other: Usage graphs
--------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 When link:http://oss.oetiker.ch/rrdtool/[RRDtool] is available in your
 system, the information collector option of the
@@ -16,15 +16,13 @@ The graphs can be accessed through the link:config_status.html[status
 section] and the link:config_virtual_servers.html#logging[logging tab]
 of each virtual server.
 
-link:config_status.html[Status section]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== link:config_status.html[Status section]
 
 Three types of graphs are available. You can switch between them at
 any time.
 
 [[traffic]]
-Server-traffic
-^^^^^^^^^^^^^^
+=== Server-traffic
 
 This is a straight forward representation showing the amount of bytes
 per second that were downloaded from and uploaded to the server.
@@ -32,8 +30,7 @@ per second that were downloaded from and uploaded to the server.
 image::media/images/other_graphs_traffic.png[Server-traffic]
 
 [[connections]]
-Connections / Requests
-^^^^^^^^^^^^^^^^^^^^^^
+=== Connections / Requests
 
 This one displays HTTP requests and TCP connections. Since you can
 have Keep-alive enabled connections, several HTTP requests can be
@@ -45,8 +42,7 @@ connections.
 image::media/images/other_graphs_conns.png[Connections / Requests]
 
 [[timeouts]]
-Connections Timeout
-^^^^^^^^^^^^^^^^^^^
+=== Connections Timeout
 
 This graph will show the maximum, minimum and average number of
 connections that are timed out per second. These timeouts can happen
@@ -67,8 +63,7 @@ the calculated average.
 image::media/images/other_graphs_timeouts.png[Connections Timeout]
 
 [[vserver]]
-link:config_virtual_servers.html#logging[Virtual server's logging tab]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== link:config_virtual_servers.html#logging[Virtual server's logging tab]
 
 Just like the Server-traffic graph, it displays the amount of bytes
 per second moving back and forth, in this case limited to a specific

@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:dev.html[Development info] -> Cherokee Tool Kit
+= Introduction to CTK
 
-Introduction to CTK
--------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info] -> Cherokee Tool Kit
 
 CTK, the Cherokee ToolKit, is a toolkit originally implemented to
 develop Cherokee-admin in Python. It aims to deliver all the fanciness
@@ -19,8 +19,7 @@ to Cherokee, and in fact some of its widgets aren't even used in
 Cherokee-Admin. It is currently used in every Cherokee release since
 1.0, and is also used by some other third party applications.
 
-Rationale
-~~~~~~~~~
+== Rationale
 
 The design of CTK makes developing rich web-applications easy and fun
 once you've understood the rationale behind it. Of course, some
@@ -49,16 +48,14 @@ Some of the things provided by CTK:
 What make CTK particularly interesting is that everything can be
 written and maintained in Python.
 
-Overview
-~~~~~~~~
+== Overview
 
 CTK will communicate your application with the web server through the
 well known SCGI protocol, so you'll just have to setup an information
 source in Cherokee and access it through the SCGI handler to get
 started.
 
-CTK-run
-^^^^^^^
+=== CTK-run
 
 You can quickly try out your CTK applications by using the provided
 CTK-run command. It will launch an instance of Cherokee listening to
@@ -71,8 +68,7 @@ The syntax of CTK-run is pretty straight forward:
  python CTK-run [-d /path/to/CTK] <file.py>
 -----
 
-Basic CTK app
-^^^^^^^^^^^^^
+=== Basic CTK app
 
 The skeleton of a CTK application is also fairly simple:
 
@@ -83,8 +79,7 @@ The skeleton of a CTK application is also fairly simple:
 . Define a custom commit function if needed
 . Specify a port in which CTK must be launched and let it run.
 
-Simple examples
-~~~~~~~~~~~~~~~
+== Simple examples
 
 The examples listed here will set port 8000 for SCGI, so all of them
 can be run quickly using CTK-run. Just copy and paste the scripts, and
@@ -96,8 +91,7 @@ CTK/tests to see some very basic examples using CTK. Those have been
 written as quick tests for some of the basic widgets. Any of them can
 be run using the provided CTK-run command.
 
-Hello World
-^^^^^^^^^^^^^
+=== Hello World
 
 The one example that can never be missing: Hello World!
 
@@ -125,8 +119,7 @@ request will fall through to the entry for `''`. In this case it means
 that any request to http://localhost:9091 will yield a “Hello World”
 as response.
 
-Hello Button
-^^^^^^^^^^^^
+=== Hello Button
 
 This one goes a little further, and binds click events to actions.
 
@@ -167,8 +160,7 @@ demand. All CTK Widgets provide some basic methods, such as:
   event (it accepts parameters and selectors other than the default
   one -the unique ID of the widget-).
 
-Form submission
-^^^^^^^^^^^^^^^
+=== Form submission
 
 With CTK, validating, submitting, and processing forms is very
 simple. Take a look at the following script.
@@ -264,8 +256,7 @@ button will do nothing unless all these are filled up.
 Each widget has a specific syntax, so better the API in detail or dig
 into the code.
 
-Dialogs
-^^^^^^^
+=== Dialogs
 
 Using dialogs with CTK is also easy. In this example we will instance
 two dialogs, one of which is opened on-load, and the other one bound
@@ -316,8 +307,7 @@ CTK.publish ('', default)
 CTK.run (port=8000)
 ----
 
-Tabs
-^^^^
+=== Tabs
 
 As was mentioned before, you can add widgets to other widgets. Thanks
 to this approach, using tabs is also intuitive. Just instantiate a
@@ -345,8 +335,7 @@ CTK.publish ('', default)
 CTK.run (port=8000)
 -----
 
-Refreshable elements
-^^^^^^^^^^^^^^^^^^^^
+=== Refreshable elements
 
 The CTK.Refreshable class allows the creation of objects that can be
 rendered asynchronously in response to a given event. Normally every
@@ -396,8 +385,7 @@ element/node. Should you mistakenly provide the same identifier for
 both Refreshable objects, clicking on anyone of the buttons would
 probably update the same element (and only one of them).
 
-Advanced examples
-~~~~~~~~~~~~~~~~~
+== Advanced examples
 
 If the basic examples don't seem enough for you, there are lots of
 more complex examples at your disposal. The best way to dive into CTK
@@ -407,15 +395,13 @@ specific needs of Cherokee Admin, so most likely you'll find examples
 as complex as you want that will help you fully understand how things
 are working.
 
-Some considerations
-~~~~~~~~~~~~~~~~~~~
+== Some considerations
 
 So far you've seen some very basic examples. Before you begin hacking
 on Cherokee-Admin, you'll probably need to know some more about other
 CTK elements.
 
-CTK.post
-^^^^^^^^
+=== CTK.post
 
 This is used to access every element submitted using the POST
 method. You've seen how it works on some of the previous examples. The
@@ -436,8 +422,7 @@ CTK.get_val('show_delay')
 Would return the same value, although the second appearance lets you
 specify a default value as optional argument.
 
-CTK.cfg
-^^^^^^^
+=== CTK.cfg
 
 The class CTK.Config seamlessly handles the Cherokee configuration
 tree. With it you can read and write a configuration file, parse and
@@ -472,8 +457,7 @@ methods available, probably the most used are:
   when having to add any new element to the configuration, such as a
   new rule, a new virtual server, a new information source, and so on.
 
-The tmp configuration node
-^^^^^^^^^^^^^^^^^^^^^^^^^^
+=== The tmp configuration node
 
 Whenever the configuration three is altered, a flag is set indicating
 the configuration tree has been changed. In turn, the 'Save' button on
@@ -488,8 +472,7 @@ the intermediate values gathered along all the different stages.
 Every configuration entry hanging from this node can be set and
 retrieved exactly like the rest, but nothing will be saved to disk.
 
-Config related widgets
-^^^^^^^^^^^^^^^^^^^^^^
+=== Config related widgets
 
 You have been some Widgets being used in the example about form
 submission. What you haven't yet seen are all the variants specially
@@ -507,8 +490,7 @@ values are retrieved from the configuration tree itself. Once
 submitted, one call to the method CTK.cfg_apply_post will set the new
 values in the configuration tree as well.
 
-HTTP responses
-^^^^^^^^^^^^^^
+=== HTTP responses
 
 Complex things can be achieved through the use of custom HTTP
 responses. Of course, CTK provides a convenient way to do this.
@@ -521,15 +503,13 @@ specified.
 Any response can be issued, just dig into the class and try it out if
 needed.
 
-CTK.url_request
-^^^^^^^^^^^^^^^
+=== CTK.url_request
 
 Sometimes passing parameters through the URL migh come in handy. Just
 access the CTK.url_request property and you'll be able to parse to
 your heart's contempt.
 
-CTK.cookie
-^^^^^^^^^^
+=== CTK.cookie
 
 Basic cookie support is provided through this object.  Cookies can be
 set an read using the well known bracket-syntax:
@@ -544,8 +524,7 @@ and
 user = CTK.cookie['user']
 -----
 
-Final notes
-~~~~~~~~~~~
+== Final notes
 
 Although CTK was conceived as a tool to help in the development of
 Cherokee-Admin, it has grown in complexity and flexibility to the

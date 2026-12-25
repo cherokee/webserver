@@ -1,11 +1,10 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
+= Cookbook: Cherokee on embedded devices
 
-Cookbook: Cherokee on embedded devices
---------------------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 [[elphel]]
-Elphel Cameras:
-~~~~~~~~~~~~~~~
+== Elphel Cameras:
 These are network cameras that can provide high-resolution at high
 frame video rates, and the embedded software and FPGA bitstream are
 stored in the camera flash memory and can be updated. The embedded
@@ -16,8 +15,8 @@ For information on how to do this, refer to the
 link:http://wiki.elphel.com/index.php?title=Cherokee[Elphel Project
 Wiki].
 
-//////
+////
 TO DO:
 Talk about uCherokee.
 Collect information about more devices, such as the NSLU2.
-//////
+////

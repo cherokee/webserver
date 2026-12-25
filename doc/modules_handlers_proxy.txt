@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: HTTP reverse proxy
 
-Handler: HTTP reverse proxy
----------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 This handler is one of the most demanded features of Cherokee. It
 dispatches in-bound network traffic to a set of servers, and presents
@@ -58,8 +58,7 @@ Then you will have to specify the Reverse Proxy Settings by adjusting
 the following settings.
 
 [[handler]]
-Handler
-~~~~~~
+== Handler
 * Reuse connections: the maximum number of connections per server to be
   kept with Keep-alive. If not specified, the default value of 16 will
   be taken.
@@ -86,8 +85,7 @@ server to handle it.
 
 
 [[request_reply]]
-Request / Reply
-~~~~~~~~~~~~~~~
+== Request / Reply
 These setting apply respectively to the HTTP request or response.
 
 * URL rewriting rules, which are specified using regular expressions
@@ -99,8 +97,7 @@ These setting apply respectively to the HTTP request or response.
 
 
 [[backend]]
-Back-end Servers
-~~~~~~~~~~~~~~~~
+== Back-end Servers
 * Balancer: the type of load balancing strategy to be used to dispatch connections.
 
 * Information sources: where you will assign the previously defined

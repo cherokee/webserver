@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:cookbook.html[Cookbook]
-////
-Last checked: 2011/03/17 Cherokee 1.2.2b
-////
+= Cookbook: Redirections
 
-Cookbook: Redirections
-----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 Every now and then a redirection example is requested in the
 link:other_community.html[mailing list]. This recipe is meant to be a
@@ -42,8 +39,7 @@ redirection] steps later on this document.
 
 
 [[simple-domain-redir]]
-Redirecting www.example.net to example.net
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+== Redirecting www.example.net to example.net
 
 Sometimes a site will have several domains or subdomains pointing to
 the same official name. For whatever reasons (site statistics, for
@@ -84,8 +80,7 @@ to rewrite the URL. If it wasn't, the redirection would be applied
 but no change would be displayed to the users while browsing the site.
 
 [[https-redir]]
-Redirecting to HTTPS
-~~~~~~~~~~~~~~~~~~~~
+== Redirecting to HTTPS
 
 Now lets imagine a scenario where the name of the virtual server
 matched is of importance for the substitution.  For instance, supose
@@ -103,8 +98,7 @@ appropriate _Substitution_: https://${host}/secure_dir/$1
 image::media/images/cookbook_redir_https.png[HTTPS redirections]
 
 [[global-redirs]]
-Global redirections
-~~~~~~~~~~~~~~~~~~~
+== Global redirections
 
 It is fairly simple to configure a www redirect for every (sub)domain
 name, where requests of the form http://www.domain.name must be

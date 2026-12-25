@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_loggers.html[Loggers]
+= Logger: Custom
 
-Logger: Custom
-~~~~~~~~~~~~~~
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_loggers.html[Loggers]
 
 This module implements a flexible mechanism for logging requests made
 to the server, using a user-specified format.
@@ -45,8 +45,7 @@ the link:other_goodies.html#templating[Template Subsystem] section of
 the documentation.
 
 [[examples]]
-Example
-~~~~~~~
+== Example
 
 For instance, the following format string:
 
@@ -61,8 +60,7 @@ would generate this entry in the log:
 ----
 
 
-Apache's comined format
-~~~~~~~~~~~~~~~~~~~~~~~
+== Apache's comined format
 The following formats are all like Apache's combined format, except the second field not being the client ident but the (way more interesting) HTTP host or vserver name.
 
 * Virtual server name

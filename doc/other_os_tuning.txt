@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: System Tuning
 
-Other: System Tuning
---------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 Depending on the environment you are running Cherokee into, the
 default OS setting might require adjustments. In most cases the
@@ -14,16 +14,14 @@ running on a system with at least 2GB of memory.
 
 
 [[linux]]
-Linux
-~~~~~
+== Linux
 
 The Linux kernel can auto-configure many of its internal limits
 regarding memory sizes and resources. However, there are some tweaks
 that we recommend you to configure by hand, including:
 
 
-Ephemeral port range
-^^^^^^^^^^^^^^^^^^^^
+=== Ephemeral port range
 
 +/proc/sys/net/ipv4/ip_local_port_range+: Range of local ports for
    outgoing connections. Actually quite small by default, 1024 to
@@ -34,8 +32,7 @@ echo "1024 65535" > /proc/sys/net/ipv4/ip_local_port_range
 ----
 
 
-Listen queue
-^^^^^^^^^^^^
+=== Listen queue
 
 +/proc/sys/net/ipv4/tcp_syncookies+: Without SYN cookies, a much
    larger value for tcp_max_syn_backlog is required, but this consumes
@@ -57,8 +54,7 @@ echo 2 > /proc/sys/net/ipv4/tcp_orphan_retries
 ----
 
 
-TIME_WAIT
-^^^^^^^^^
+=== TIME_WAIT
 
 +/proc/sys/net/ipv4/tcp_max_tw_buckets+: Maximal number of timewait
    sockets held by the system simultaneously. If this number is
@@ -92,8 +88,7 @@ Linux 4.12, and on older kernels enabling it drops connections from
 clients behind NAT.
 
 
-Network buffer size
-^^^^^^^^^^^^^^^^^^^
+=== Network buffer size
 
 +/proc/sys/net/ipv4/tcp_mem+: Determines how the TCP stack should
    behave for memory usage; each count is in memory pages (typically
@@ -110,8 +105,7 @@ echo "128000 200000 262144" > /proc/sys/net/ipv4/tcp_mem  # 1Gb
 ----
 
 
-File descriptors
-^^^^^^^^^^^^^^^^
+=== File descriptors
 
 +/proc/sys/fs/file-max+: This is basically the number of file
    descriptors available in the kernel. Which also affects the number
@@ -126,24 +120,22 @@ echo 2097152 > /proc/sys/fs/file-max
 ----
 
 
-////////////////////////////////
+////
 Other Flags:
 
 echo 0 > /proc/sys/net/ipv4/tcp_window_scaling
 echo 0 > /proc/sys/net/ipv4/tcp_sack
 echo 0 > /proc/sys/net/ipv4/tcp_ecn
-////////////////////////////////
+////
 
 
 
-MacOS X and BSD
-~~~~~~~~~~~~~~~
+== MacOS X and BSD
 
 Most of the following parameters apply to BSD systems and MacOS X:
 
 
-Listen queue
-^^^^^^^^^^^^
+=== Listen queue
 
 +kern.ipc.somaxconn+: This tuning increases the listen queue size for
    the OS (from a default value of 128), which enables the operating
@@ -155,8 +147,7 @@ Listen queue
 
 
 
-TIME_WAIT
-^^^^^^^^^
+=== TIME_WAIT
 
 +net.inet.tcp.msl+: After the connection was closed the socket enters
    the TIME_WAIT state. In this state it can live for 60 seconds by
@@ -168,8 +159,7 @@ TIME_WAIT
 ----
 
 
-Ephemeral port range
-^^^^^^^^^^^^^^^^^^^^
+=== Ephemeral port range
 
 +net.inet.ip.portrange.first+: Outgoing connection are bind to the
     ports from the 49152 – 65535 range (16 thousands). Depending on
@@ -182,8 +172,7 @@ Ephemeral port range
 ----
 
 
-File Descriptors
-^^^^^^^^^^^^^^^^
+=== File Descriptors
 
 +kern.maxfiles+: This parameter sets the file descriptor limit of the
    system, which allows Cherokee to handle more concurrent

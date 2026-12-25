@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
+= Handler: MySQL bridge
 
-Handler: MySQL bridge
----------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
 This handler offers a lightweight database abstraction layer that
 will provide all the benefits of connection pooling. This in turn
@@ -35,8 +35,7 @@ to manage *at least one* link:config_info_sources.html[information
 source]: the MySQL server being bridged.
 
 [[parameters]]
-Parameters
-~~~~~~~~~~
+== Parameters
 
 [options="header"]
 |========================================================

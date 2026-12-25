@@ -1,7 +1,7 @@
-== link:index.html[Index] -> link:other.html[Other information]
+= Other: Front-line Cache
 
-Other: Front-line Cache
------------------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:other.html[Other information]
 
 Cherokee has very sophisticated content caching mechanisms, 
 allowing it to cache anything (static files, dynamic content, etc.).  

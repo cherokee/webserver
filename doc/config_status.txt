@@ -1,10 +1,7 @@
-== link:index.html[Index] -> link:config.html[Configuration]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Status
 
-Status
-------
+[role="breadcrumb"]
+link:index.html[Index] -> link:config.html[Configuration]
 
 This section allows you to monitor the web server. You need to enable
 the `Information Collector` setting in the

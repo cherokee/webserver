@@ -1,14 +1,10 @@
-== link:index.html[Index] -> link:basics.html[Getting started]
-////
-Last checked: 2010/04/26 Cherokee 0.99.46b
-////
+= Requirements
 
-Requirements
-------------
+[role="breadcrumb"]
+link:index.html[Index] -> link:basics.html[Getting started]
 
 [[hw]]
-Hardware
-~~~~~~~~
+== Hardware
 Cherokee is very light, completely modular and it can be tailored to
 your specific needs. As such, disk requirements will vary depending on
 the options selected for the building process. A static build for
@@ -19,8 +15,7 @@ little as 133Mhz ARM processors. It could very well work on something
 smaller, but we haven't really had the chance to try it out.
 
 [[sw]]
-Software
-~~~~~~~~
+== Software
 Cherokee has no dependencies besides a standard libc. Everything else
 is optional. Obviously anything beyond serving mere static content
 must be available for Cherokee to correctly execute the task. This
