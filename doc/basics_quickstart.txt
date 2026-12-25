@@ -75,9 +75,9 @@ sudo cherokee-admin
 
 It prints a user name and a one-time password, then listens on
 `http://127.0.0.1:9090`. If no configuration file exists yet, the admin
-offers to create one. From the `Virtual Servers` section you can change
-the default virtual server's document root under the `Basics` tab; the
-`Home` section starts and stops the server.
+offers to create one. From the `vServers` panel you can change the
+default virtual server's document root under the `Basics` tab; the
+`Home` panel has the buttons that start and stop the server.
 
 From the same interface you can add rules and wizards for PHP, uWSGI,
 Django, Rails and the rest. The

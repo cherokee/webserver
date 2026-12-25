@@ -21,7 +21,7 @@ Request handling
 - Fixes for crashes in the "Closest match" error handler, a heap
   overflow in the CGI handler, and an XSS issue in error responses.
 - The front-line cache drops entries when the client closes the
-  connection early, instead of serving incomplete content.
+  connection early.
 
 TLS
 ---
