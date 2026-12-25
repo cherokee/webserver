@@ -341,7 +341,8 @@ run-tests.py \
 318-PostLimit-Chunked-Ok.py \
 319-PostLimit-Chunked-Exceeded.py \
 320-PostLimit-Chunked-Multiple.py \
-321-PostLimit-Chunked-Huge.py
+321-PostLimit-Chunked-Huge.py \
+322-TLS-Defaults.py
 
 if USE_OPENSSL
 ssl-keys/set-1.pem: ssl-keys/set-1.key openssl.cnf
