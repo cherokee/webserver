@@ -59,6 +59,7 @@ Key areas inside `cherokee/`:
 - Per-request state must be reset for keep-alive reuse: `cherokee_post_clean()`/`cherokee_connection_clean()` reset post fields and buffers; new per-request fields in `cherokee_post_t` belong in `cherokee_post_init()` and `cherokee_post_clean()`.
 - `process_chunk()` (chunked decoder) invariants: parse a bounded hex chunk-size field, validate CRLF, preserve incomplete chunk-size lines/data across reads by trimming only the already-processed prefix (do not discard buffered tail bytes), count decoded payload in `post->chunked.processed`, enforce `post->max_len` before copying a chunk, reject oversized declared chunk sizes early with `post->too_large`, and propagate allocation/copy failures. Terminal `0` chunks carry no payload and must remain accepted.
 - `handler_common` depends on `file` and `dirlist`; static builds need those module sources plus `common.deps`/other `.deps` wiring.
+- The kqueue fd-poll backend caches readiness in `fdevents[]`. `_watch()` must discard the previous watch's event bits even when `kevent()` returns 0 (timeout); otherwise polling connections are reactivated on stale readiness and their timeouts are continuously refreshed. `event_fds` tracks the last watch's fds so this clear is O(events), not a full `system_nfiles` memset.
 
 ## C style and buffer rules
 

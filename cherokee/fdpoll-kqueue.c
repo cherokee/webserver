@@ -63,8 +63,10 @@ typedef struct {
 	int                     kqueue;
 	struct kevent          *changelist;
 	int                    *fdevents;
+	int                    *event_fds;
 	int                    *fdinterest;
 	size_t                  nchanges;
+	int                     nevents;
 } cherokee_fdpoll_kqueue_t;
 
 
@@ -81,6 +83,7 @@ _free (cherokee_fdpoll_kqueue_t *fdp)
 	 */
 	free (fdp->changelist);
 	free (fdp->fdevents);
+	free (fdp->event_fds);
 	free (fdp->fdinterest);
 
 	/* Caller has to set this pointer to NULL.
@@ -146,6 +149,7 @@ _del (cherokee_fdpoll_kqueue_t *fdp, int fd)
 
 	re = _add_change (fdp, fd, fdp->fdinterest[fd], EV_DELETE);
 	if (re == ret_ok) {
+		fdp->fdevents[fd] = 0;
 		FDPOLL(fdp)->npollfds--;
 	}
 
@@ -167,6 +171,15 @@ _watch (cherokee_fdpoll_kqueue_t *fdp, int timeout_msecs)
 	 * activity
 	 */
 again:
+	/* Discard the previous event mask.  kevent() only reports
+	 * currently ready descriptors, so a timeout (0 events) must not
+	 * leave stale readiness in fdevents[].
+	 */
+	for (i = 0; i < fdp->nevents; ++i) {
+		fdp->fdevents[fdp->event_fds[i]] = 0;
+	}
+	fdp->nevents = 0;
+
 	n_events = kevent (fdp->kqueue,
 	                   fdp->changelist,
 	                   fdp->nchanges,
@@ -184,22 +197,32 @@ again:
 		return 0;
 
 	} else if (n_events > 0) {
-		memset (fdp->fdevents, 0, FDPOLL(fdp)->system_nfiles * sizeof(int));
-
 		for (i = 0; i < n_events; ++i) {
+			int fd = fdp->changelist[i].ident;
+			int event;
+
+			if (unlikely (fd < 0 || fd >= FDPOLL(fdp)->system_nfiles)) {
+				SHOULDNT_HAPPEN;
+				continue;
+			}
+
 			/* Filter */
 			if (fdp->changelist[i].filter == EVFILT_READ) {
-				fdp->fdevents[fdp->changelist[i].ident] = KQUEUE_READ_EVENT;
+				event = KQUEUE_READ_EVENT;
 			} else if (fdp->changelist[i].filter == EVFILT_WRITE) {
-				fdp->fdevents[fdp->changelist[i].ident] = KQUEUE_WRITE_EVENT;
+				event = KQUEUE_WRITE_EVENT;
 			} else {
 				SHOULDNT_HAPPEN;
+				continue;
 			}
 
 			/* Flags */
 			if (fdp->changelist[i].flags & (EV_EOF | EV_ERROR)) {
-				fdp->fdevents[fdp->changelist[i].ident] = KQUEUE_CLOSE;
+				event = KQUEUE_CLOSE;
 			}
+
+			fdp->fdevents[fd] = event;
+			fdp->event_fds[fdp->nevents++] = fd;
 		}
 	}
 
@@ -311,11 +334,14 @@ fdpoll_kqueue_new (cherokee_fdpoll_t **fdp, int sys_fd_limit, int fd_limit)
 	 */
 	n->kqueue          = -1;
 	n->nchanges        = 0;
+	n->nevents         = 0;
 	n->changelist      = (struct kevent *) calloc (nfd->nfiles * 2, sizeof(struct kevent));
 	n->fdevents        = (int *) calloc (nfd->system_nfiles, sizeof(int));
+	n->event_fds       = (int *) calloc (nfd->nfiles, sizeof(int));
 	n->fdinterest      = (int *) calloc (nfd->system_nfiles, sizeof(int));
 
-	if (n->fdevents == NULL || n->changelist == NULL || n->fdinterest == NULL) {
+	if (n->fdevents == NULL || n->event_fds == NULL ||
+	    n->changelist == NULL || n->fdinterest == NULL) {
 		_free (n);
 		return ret_nomem;
 	}
