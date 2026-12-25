@@ -95,6 +95,13 @@ These setting apply respectively to the HTTP request or response.
 
 * Hidden returned headers: to eliminate specific HTTP headers.
 
+The proxy adds `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Host`,
+`X-Forwarded-SSL` (`on` or `off`) and `X-Forwarded-Proto` (`http` or
+`https`) to the forwarded request unless the client sent the ones that
+are meant to preserve a previous hop (`X-Forwarded-For`,
+`X-Forwarded-Host`). Back ends can use them to learn whether the client
+connection to Cherokee was HTTPS.
+
 
 [[backend]]
 == Back-end Servers

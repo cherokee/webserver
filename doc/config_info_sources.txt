@@ -88,6 +88,30 @@ For instance an entry such as `/var/tmp/socket-tmp.1` should get
 everything to simply work if that was a correct path.
 
 
+[[upstream_tls]]
+== Upstream TLS
+
+A source can connect to its back end over TLS. Enable `TLS` on the source
+and configure how the back end is trusted:
+
+[cols="28%,72%",options="header"]
+|====================================================================
+|Field             |Meaning
+|TLS               |Connect to the source over TLS. Requires a TLS back end (`server!tls`).
+|Verify Certificate|Verify the back end certificate chain and host name (on by default). Disabling it accepts any certificate and must only be done for testing.
+|CA File           |PEM file or directory with the CA certificates trusted for this source. Empty uses the system default paths.
+|Client Certificate|PEM file with the client certificate and its chain, for back ends that require mutual TLS.
+|Client Key        |Private key matching the client certificate. Encrypted keys are rejected at startup.
+|SNI Name          |Name used for host name verification and sent as SNI. Defaults to the source host name. IP addresses never send SNI.
+|====================================================================
+
+The connection uses the same protocol policy and cipher suites as the
+server side (TLS 1.2 and TLS 1.3 by default). Certificate and key files
+are read at startup, so configuration mistakes stop the server instead
+of failing at request time. Back-end connections that are kept alive by
+the proxy are reused over the same TLS session; new connections try to
+resume the last session negotiated with that source.
+
 [[further_insight]]
 == Further insight
 

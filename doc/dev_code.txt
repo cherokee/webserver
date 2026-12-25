@@ -141,10 +141,28 @@ Policy notes that are easy to get wrong:
   cache. The iocache and sendfile paths stay disabled for TLS
   connections: serving from the mmap cache measured no faster than the
   read()-into-buffer loop over TLS. kTLS is not enabled.
-* The outbound/client TLS path (`cryptor_client*`, `downloader.c`) is
-  not used by upstream handlers and still sets `SSL_VERIFY_NONE`; do not
-  expose it for proxy/backend use until verification and hostname checks
-  are implemented. See the deferred TLS plan.
+* Upstream TLS (`source!N!tls*`) lives in `source.c` and the cryptor
+  client API: `cherokee_source_init_tls()` builds one client `SSL_CTX`
+  per source at startup (`_client_ctx_new()` in `cryptor_libssl.c`) with
+  the server-wide protocol policy, `SSL_VERIFY_PEER` by default,
+  `tls_ca_file` or the system default CA paths, optional client
+  certificate/key (encrypted keys are refused: no TTY prompt) and a
+  strictly bounded session cache. The handshake is a nonblocking state
+  machine (`_client_init()`) driven by `cherokee_source_tls_connect_polling()`
+  after the TCP connect in `cherokee_source_connect_polling()` and in
+  `handler_proxy.c`. It sends SNI only for DNS names, verifies the peer
+  with `X509_VERIFY_PARAM_set1_host()`/`set1_ip_asc()` (fails closed on
+  OpenSSL older than 1.0.2 when verification is requested), offers
+  `http/1.1` through ALPN and caches the last session in the client
+  context (`SSL_SESSION_dup()` because `SSL_free()` marks the
+  connection's own session as not resumable), so a new connection to the
+  same source resumes. Handshake failures use the same classified,
+  rate-limited logging as server handshakes under their own counter
+  (`handshake_dir_client`). A client cryptor object has the same layout
+  as `cherokee_cryptor_socket_libssl_t`, so the shared socket
+  read/write/shutdown methods work on it; `_client_new()` sets
+  `init_client` on the socket vtable. `downloader.c` no longer carries
+  a TLS path: it rejects https URLs.
 
 [[style]]
 == Code style

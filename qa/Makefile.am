@@ -359,6 +359,9 @@ run-tests.py \
 336-TLS-Log-Tokens.py \
 337-TLS-Connection-Info.py \
 338-TLS-Handshake-Errors.py \
+339-Proxy-TLS.py \
+340-Proxy-TLS-Failures.py \
+341-SCGI-TLS.py \
 tls_helpers.py \
 openssl.cnf \
 ca-sign.cnf \

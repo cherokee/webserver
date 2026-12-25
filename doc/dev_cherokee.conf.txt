@@ -501,6 +501,12 @@ Information sources follow the format:
 |interpreter  |String   |command to launch the service if any
 |type         |Type     |`host` \| `interpreter`
 |timeout      |Number   |spawning timeout specified in seconds
+|tls          |Bool     |connect to the source over TLS (default off)
+|tls_verify   |Bool     |verify the back end certificate and host name (default on)
+|tls_ca_file  |Path     |PEM file or directory with the trusted CAs (empty: system defaults)
+|tls_client_cert |Path  |client certificate chain for mutual TLS
+|tls_client_key  |Path  |private key matching tls_client_cert (unencrypted)
+|tls_sni      |String   |name to verify and send as SNI (default: host name; never sent for IP literals)
 |=============================================================
 
 Examples:

@@ -76,7 +76,7 @@ class Test (TestBase):
             except Exception:
                 pass
 
-            if self._wait_count (srv, "client certificate rejected", 1) < 1:
+            if self._wait_count (srv, "certificate verification failed", 1) < 1:
                 return -1
 
         # 3. Repeats of one class are rate limited.
