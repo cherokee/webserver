@@ -138,12 +138,12 @@ plan to use before you add a test.
 [[coverage]]
 == What the bench covers
 
-Around 330 numbered tests cover the request path: protocol versions and
-error codes (001 onwards), CGI, virtual hosts, authentication, encoders,
-headers, range requests, caching, the chunked request decoder (315
-onwards) and TLS behaviour (322 onwards). Each new test file has to be
-listed in `qa/Makefile.am` under `EXTRA_DIST`, otherwise it is not
-packaged.
+More than 330 numbered tests cover the request path: protocol versions
+and error codes (001 onwards), CGI, virtual hosts, authentication,
+encoders, headers, range requests, caching, the chunked request decoder
+(315 onwards), TLS behaviour (322 onwards) and HSTS/only-secure redirects
+(292, 333, 334). Each new test file has to be listed in `qa/Makefile.am`
+under `EXTRA_DIST`, otherwise it is not packaged.
 
 Fixtures are produced on the fly: shell CGI scripts written by
 `Prepare`, and small Python CGI, SCGI or FastCGI servers launched with

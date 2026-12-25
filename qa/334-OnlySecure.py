@@ -1,9 +1,8 @@
 from base import *
 
 from conf import SSL_CERT_FILE, SSL_CERT_KEY_FILE
-from tls_helpers import LocalServer, connect, http_get
+from tls_helpers import LocalServer, connect, http_get, raw_exchange
 import os
-import socket
 
 BINDS = [(True, "127.0.0.1"), (False, "127.0.0.1")]
 
@@ -43,21 +42,6 @@ class Test (TestBase):
         self.WriteFile (droot, "index.html", 0o644, "ONLY-SECURE-334")
         self.droot = os.path.abspath (droot)
 
-    def _plain (self, port, request):
-        sock = socket.create_connection (("127.0.0.1", port), 4)
-        sock.settimeout (4)
-        try:
-            sock.sendall (request)
-            data = b""
-            while True:
-                chunk = sock.recv (4096)
-                if not chunk:
-                    break
-                data += chunk
-        finally:
-            sock.close ()
-        return data
-
     def _tls_get (self, port, host_header, path):
         sock = connect ("127.0.0.1", port, sni=host_header, timeout=4)
         try:
@@ -78,8 +62,9 @@ class Test (TestBase):
             tls_port, plain = srv.ports
 
             # A plain request is redirected, without the old Upgrade header.
-            reply = self._plain (plain, b"GET /private?q=1 HTTP/1.0\r\n"
-                                        b"Host: example.test\r\n\r\n")
+            reply = raw_exchange ("127.0.0.1", plain,
+                                  b"GET /private?q=1 HTTP/1.0\r\n"
+                                  b"Host: example.test\r\n\r\n", timeout=4)
             head = reply.split (b"\r\n\r\n", 1)[0]
             if not head.startswith (b"HTTP/1.") or b" 308 " not in head:
                 return -1
@@ -91,8 +76,9 @@ class Test (TestBase):
 
             # The redirect keeps the original URL even when the matching
             # rule serves a custom document root and trims the prefix.
-            reply = self._plain (plain, b"GET /app/index.html?x=1 HTTP/1.0\r\n"
-                                        b"Host: app.test\r\n\r\n")
+            reply = raw_exchange ("127.0.0.1", plain,
+                                  b"GET /app/index.html?x=1 HTTP/1.0\r\n"
+                                  b"Host: app.test\r\n\r\n", timeout=4)
             head = reply.split (b"\r\n\r\n", 1)[0]
             if b" 308 " not in head:
                 return -1

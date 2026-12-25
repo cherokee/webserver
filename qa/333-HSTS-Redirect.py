@@ -1,7 +1,6 @@
 from base import *
 
-from tls_helpers import LocalServer, connect, http_get
-import socket
+from tls_helpers import LocalServer, connect, http_get, raw_exchange
 
 # The first TLS listener is a wildcard one, so a redirect that named the
 # first TLS listener of the server would use the wrong port.  The request
@@ -31,21 +30,6 @@ class Test (TestBase):
     def Precondition (self):
         return self.is_ssl
 
-    def _plain (self, port, request):
-        sock = socket.create_connection (("127.0.0.1", port), 4)
-        sock.settimeout (4)
-        try:
-            sock.sendall (request)
-            data = b""
-            while True:
-                chunk = sock.recv (4096)
-                if not chunk:
-                    break
-                data += chunk
-        finally:
-            sock.close ()
-        return data
-
     def Run (self, host, port):
         # max_age is a non-negative integer of seconds: junk, negative
         # numbers and overflow abort startup instead of becoming 0.
@@ -62,8 +46,9 @@ class Test (TestBase):
             first_tls, loop_tls, plain = srv.ports
 
             # Plain request: 308 to the TLS listener of the same interface.
-            reply = self._plain (plain, b"GET /some/path?q=1&r=2 HTTP/1.0\r\n"
-                                        b"Host: example.test\r\n\r\n")
+            reply = raw_exchange ("127.0.0.1", plain,
+                                  b"GET /some/path?q=1&r=2 HTTP/1.0\r\n"
+                                  b"Host: example.test\r\n\r\n", timeout=4)
             head = reply.split (b"\r\n\r\n", 1)[0]
             if not head.startswith (b"HTTP/1.") or b" 308 " not in head:
                 return -1
@@ -79,9 +64,10 @@ class Test (TestBase):
 
             # POST is redirected with the same status, so the method and
             # the request body survive the hop.
-            reply = self._plain (plain, b"POST /submit HTTP/1.0\r\n"
-                                        b"Host: example.test\r\n"
-                                        b"Content-Length: 0\r\n\r\n")
+            reply = raw_exchange ("127.0.0.1", plain,
+                                  b"POST /submit HTTP/1.0\r\n"
+                                  b"Host: example.test\r\n"
+                                  b"Content-Length: 0\r\n\r\n", timeout=4)
             head = reply.split (b"\r\n\r\n", 1)[0]
             if b" 308 " not in head:
                 return -1
