@@ -21,6 +21,16 @@ class Test (TestBase):
     def Precondition (self):
         return self.is_ssl
 
+    def _server_info (self, port):
+        sock = connect ("127.0.0.1", port, sni="localhost", timeout=4)
+        try:
+            reply = http_get (sock, "localhost", "/server_info/info/js")
+        finally:
+            sock.close ()
+        if b" 200 " not in reply.split (b"\r\n", 1)[0]:
+            return b""
+        return reply.split (b"\r\n\r\n", 1)[1]
+
     def Run (self, host, port):
         with LocalServer (extra_vserver=VSERVER) as srv:
             if not srv.wait_tls ():
@@ -29,19 +39,22 @@ class Test (TestBase):
             # A TLS connection left waiting for the rest of its request.
             held = connect ("127.0.0.1", srv.port, sni="localhost", timeout=4)
             held.sendall (b"GET /index.html HTTP/1.1\r\nHost: localhost\r\n")
-            time.sleep (0.3)
-
-            sock = connect ("127.0.0.1", srv.port, sni="localhost", timeout=4)
             try:
-                reply = http_get (sock, "localhost", "/server_info/info/js")
+                # Wait until both this connection and the one asking for the
+                # list show up in it.
+                deadline = time.time () + 3.0
+                body = b""
+                while True:
+                    body = self._server_info (srv.port)
+                    if (body.count (b'"tls_protocol"') >= 2) or (time.time () > deadline):
+                        break
+                    time.sleep (0.05)
             finally:
-                sock.close ()
                 held.close ()
 
-        if b" 200 " not in reply.split (b"\r\n", 1)[0]:
+        if not body:
             return -1
 
-        body = reply.split (b"\r\n\r\n", 1)[1]
         for expected in (b'"tls_protocol": "TLSv',
                          b'"tls_cipher": "',
                          b'"tls_session_reused": "no"',
@@ -50,7 +63,6 @@ class Test (TestBase):
             if expected not in body:
                 return -1
 
-        # Both connections (the parked one and the one asking) carry them.
         if body.count (b'"tls_protocol"') < 2:
             return -1
 
