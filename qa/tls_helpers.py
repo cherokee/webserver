@@ -558,8 +558,7 @@ def free_port ():
 
 
 _CONF_COMMON = """
-server!bind!1!port = %(port)d
-server!bind!1!interface = 127.0.0.1
+%(binds)s
 server!timeout = %(timeout)d
 server!pid_file = %(pid_file)s
 server!module_dir = %(mods)s
@@ -577,7 +576,6 @@ vserver!1!error_writer!type = stderr
 
 _CONF_TLS = """
 server!tls = libssl
-server!bind!1!tls = 1
 vserver!1!ssl_certificate_file = %(cert)s
 vserver!1!ssl_certificate_key_file = %(key)s
 """
@@ -595,21 +593,27 @@ class LocalServer:
             sock = connect (srv.host, srv.port)
 
     `tls=True` (the default) configures a TLS listener using the QA
-    certificate; `tls=False` starts a plain HTTP listener.  Extra binds,
-    settings or virtual servers go in `extra_server`/`extra_vserver`
-    (for example `vserver!2!nick = second`).  The worker runs with an
-    isolated document root, log file and port, and is terminated and
-    cleaned up on exit.
+    certificate; `tls=False` starts a plain HTTP listener.  `binds`
+    overrides the listeners with a sequence of ``(tls, interface)``
+    pairs, one per listener (an empty interface leaves the wildcard
+    address); the allocated ports are exposed as `ports`, and the first
+    one is `port`.  Extra settings or virtual servers go in
+    `extra_server`/`extra_vserver` (for example `vserver!2!nick =
+    second`).  The worker runs with an isolated document root, log file
+    and ports, and is terminated and cleaned up on exit.
     """
 
     host = "127.0.0.1"
 
     def __init__ (self, extra_server="", extra_vserver="", timeout=20,
-                  tls=True):
+                  tls=True, binds=None):
         self.extra_server  = extra_server
         self.extra_vserver = extra_vserver
         self.timeout       = timeout
-        self.tls           = tls
+        if binds is None:
+            binds = [(tls, "127.0.0.1")]
+        self.binds         = [(bool (b_tls), b_iface) for b_tls, b_iface in binds]
+        self.ports         = []
         self.port          = None
         self.tempdir       = None
         self.config_path   = None
@@ -618,9 +622,19 @@ class LocalServer:
         self.log_path      = None
         self._log          = None
 
-    def _config (self, port):
+    def _bind_lines (self):
+        lines = []
+        for num, (b_tls, interface) in enumerate (self.binds, 1):
+            lines.append ("server!bind!%d!port = %d" % (num, self.ports[num - 1]))
+            if interface:
+                lines.append ("server!bind!%d!interface = %s" % (num, interface))
+            if b_tls:
+                lines.append ("server!bind!%d!tls = 1" % num)
+        return "\n".join (lines)
+
+    def _config (self):
         lines = {
-            "port":          port,
+            "binds":         self._bind_lines (),
             "timeout":       self.timeout,
             "pid_file":      os.path.join (self.tempdir, "cherokee.pid"),
             "mods":          os.path.abspath (CHEROKEE_MODS),
@@ -634,14 +648,14 @@ class LocalServer:
         }
         # The TLS lines are inserted before the common block so that
         # extra_vserver can still override the certificate settings.
-        if self.tls:
+        if any (b_tls for b_tls, _ in self.binds):
             tls_lines = _CONF_TLS % lines
         else:
             tls_lines = ""
         return tls_lines + (_CONF_COMMON % lines)
 
     def _prepare (self):
-        """Create the temp tree, pick a port and write the config file."""
+        """Create the temp tree, pick the ports and write the config file."""
         self.tempdir = tempfile.mkdtemp (prefix="cherokee_local_")
         try:
             www = os.path.join (self.tempdir, "www")
@@ -649,7 +663,8 @@ class LocalServer:
             with open (os.path.join (www, "index.html"), "w") as f:
                 f.write ("LOCAL-TLS\n")
 
-            self.port = free_port ()
+            self.ports = [free_port () for _ in self.binds]
+            self.port  = self.ports[0]
             self.config_path = os.path.join (self.tempdir, "cherokee.conf")
             self.write_config ()
         except Exception:
@@ -665,7 +680,7 @@ class LocalServer:
         if self.config_path is None:
             raise RuntimeError ("LocalServer.write_config() requires a started server")
         with open (self.config_path, "w") as f:
-            f.write (self._config (self.port))
+            f.write (self._config ())
         return self.config_path
 
     def _launch (self, cfg):

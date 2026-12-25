@@ -28,7 +28,7 @@ class Test (TestBase):
         self.request          = "GET / HTTP/1.0\r\n" + \
                                 "Host: %s\r\n" %(NICK)
         self.expected_error   = 200
-        self.expected_content = ["Strict-Transport-Security:", "includeSubdomains"]
+        self.expected_content = ["Strict-Transport-Security:", "includeSubDomains"]
 
     def Prepare (self, www):
         droot = self.Mkdir (www, "%s_droot"%(NICK))

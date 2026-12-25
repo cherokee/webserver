@@ -19,7 +19,7 @@ class Test (TestBase):
                                  "Host: %s\r\n" %(NICK)
         self.expected_error    = 200
         self.expected_content  = ["Strict-Transport-Security:"]
-        self.forbidden_content = ["includeSubdomains"]
+        self.forbidden_content = ["includeSubDomains"]
 
     def Prepare (self, www):
         droot = self.Mkdir (www, "%s_droot"%(NICK))

@@ -193,7 +193,11 @@ restart with configuration reload (`332`). Test `331` covers the server
 chain, hostname and validity checks, `ssl_verify_depth` limits,
 `tolerate` without a trust store, startup validation failures and SNI
 switching between vservers with different client-certificate policies;
-`332` exercises the `LocalServer` restart, log and shutdown helpers.
+`332` exercises the `LocalServer` restart, log and shutdown helpers. The
+redirect tests `333` (HSTS: 308, redirect port across multiple binds,
+`includeSubDomains`/`preload` header, `max_age` validation) and `334`
+(only-secure rules: 308 to the TLS listener, original URL preserved after
+a custom document root) run their own plain and TLS listeners.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.
@@ -272,7 +276,9 @@ that. The two modes are exclusive: a private-server test must not set
   isolated document root, log, config file, port and pid file, and
   removes them on exit. `extra_server`/`extra_vserver` add settings,
   extra binds (`server!bind!2!...`) or extra vservers (`vserver!2!...`).
-  `tls=False` starts a plain HTTP listener without a certificate.
+  `tls=False` starts a plain HTTP listener without a certificate, and
+  `binds=[(tls, interface), ...]` replaces the listener list when a test
+  needs several; the allocated ports are in `ports`, the first is `port`.
 - `start()` plus `wait_ready()` or `wait_tls()` runs a worker that is
   expected to come up (the wait helpers raise if `start()` was never
   called); `try_check(callable)` retries the callable while the
@@ -290,7 +296,7 @@ that. The two modes are exclusive: a private-server test must not set
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.
 
-Tests `325` and `328` through `332` use these helpers. For
+Tests `325` and `328` through `334` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

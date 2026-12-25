@@ -353,6 +353,8 @@ run-tests.py \
 330-TLS-Backpressure.py \
 331-TLS-CertBoundaries.py \
 332-TLS-Server-Restart.py \
+333-HSTS-Redirect.py \
+334-OnlySecure.py \
 tls_helpers.py \
 openssl.cnf \
 ca-sign.cnf \
