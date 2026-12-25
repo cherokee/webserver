@@ -291,12 +291,10 @@ $(doc_DATA) \
 $(doc_DATA:.html=.txt) \
 $(docmediacss_DATA) \
 $(docmediaimages_DATA) \
-test_images.py \
-test_links.py
+test_docs.py
 
 serve:
 	../cherokee/cherokee -r .
 
 test:
-	$(PYTHON) ./test_images.py
-	$(PYTHON) ./test_links.py
+	$(PYTHON) ./test_docs.py
