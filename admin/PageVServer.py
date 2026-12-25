@@ -49,6 +49,9 @@ NOTE_CIPHERS          = N_('OpenSSL cipher list for TLS 1.2 and older. An empty 
 NOTE_CIPHER_SERVER_PREFERENCE = N_('The cipher sequence that is specified by the server should have preference over the client preference. (Default: True).')
 NOTE_COMPRESSION      = N_('Explicitly enable or disable serverside compression support. (Default: Disabled).')
 NOTE_DH_LENGTH        = N_('Diffie-Hellman parameters length. Auto lets OpenSSL choose (recommended); 2048 and 4096 select explicit parameters. 512 and 1024 are unsupported and fall back to automatic selection.')
+NOTE_OCSP_STAPLING    = N_('Fetch an OCSP response for the certificate in the background and staple it to TLS handshakes, so clients do not have to ask the CA themselves. Handshakes continue without a staple when no valid response is cached.')
+NOTE_OCSP_RESPONDER   = N_('Optional http:// URL of the OCSP responder. The OCSP URI of the certificate AIA extension is used when empty. HTTPS responder URLs are not supported.')
+NOTE_OCSP_TIMEOUT     = N_('Seconds allowed for one OCSP request (Default: 10; 1 to 3600).')
 NOTE_CLIENT_CERTS     = N_('Skip does not request a client certificate. Tolerate requests one but accepts any result, including none. Accept validates a certificate when one is presented. Require rejects clients without a valid certificate. Accept and Require need a CA list.')
 NOTE_VERIFY_DEPTH     = N_('Maximum number of intermediate CA links verified in a client certificate chain (Default: 1; 0 only accepts certificates signed directly by a trusted CA).')
 NOTE_ERROR_HANDLER    = N_('Allows the selection of how to generate the error responses.')
@@ -137,6 +140,7 @@ VALIDATIONS = [
     ("vserver![\d]+!ssl_certificate_key_file",   validations.is_valid_certkey),
     ("vserver![\d]+!ssl_ca_list_file",           validation_ca_list),
     ("vserver![\d]+!ssl_verify_depth",           validations.is_positive_int),
+    ("vserver![\d]+!ssl_ocsp_stapling_timeout",  validations.is_number_gt_0),
     ("vserver![\d]+!hsts!max_age",               validations.is_positive_int),
     ("vserver![\d]+!error_writer!filename",      validations.can_create_file),
     ("vserver![\d]+!error_writer!command",       validations.is_local_file_exists),
@@ -682,6 +686,12 @@ class SecutiryWidgetContent (CTK.Container):
 
             if CTK.cfg.get_val('%s!ssl_ca_list_file' %(pre)):
                 table.Add (_('Verify Depth'), CTK.TextCfg ('%s!ssl_verify_depth' %(pre), False, {'size': 4}), _(NOTE_VERIFY_DEPTH))
+
+        table.Add (_('OCSP Stapling'),         CTK.CheckCfgText ('%s!ssl_ocsp_stapling' % (pre), False, _('Enable')), _(NOTE_OCSP_STAPLING))
+
+        if CTK.cfg.get_val('%s!ssl_ocsp_stapling' %(pre)):
+            table.Add (_('OCSP Responder'),    CTK.TextCfg ('%s!ssl_ocsp_responder' %(pre), False), _(NOTE_OCSP_RESPONDER))
+            table.Add (_('OCSP Timeout'),      CTK.TextCfg ('%s!ssl_ocsp_stapling_timeout' %(pre), False, {'size': 4}), _(NOTE_OCSP_TIMEOUT))
 
         submit = CTK.Submitter (url_apply)
         submit.bind ('submit_success', refreshable.JS_to_refresh())
