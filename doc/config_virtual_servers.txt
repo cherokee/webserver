@@ -281,8 +281,10 @@ is presented, containing several fields of information:
   . *Root*: Indicates if the rule defines an alternative document root
     path.
 
-  . *Secure*: Which indicates that the rule only applies for HTTPS
-    connections.
+  . *Secure*: Plain HTTP requests to the rule are redirected to HTTPS
+    with `308 Permanent Redirect`. See
+    link:config_virtual_servers_rule.html#restrictions[Access
+    Restrictions] on the Rule Entry page.
 
   . *Encoders*: Indicates if any encoding is applied to the rule.
 
@@ -553,4 +555,32 @@ vserver!1!ssl_ciphers = ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA25
 vserver!1!ssl_client_certs = require
 vserver!1!ssl_ca_list_file = /etc/cherokee/ca.pem
 vserver!1!ssl_verify_depth = 2
+----
+
+[[vserver_hsts]]
+.Always use HTTPS: HTTP Strict Transport Security
+
+The `HTTP Strict Transport Security (HSTS)` block at the bottom of the
+Security tab makes the virtual server enforce HTTPS. A plain HTTP
+request is answered with `308 Permanent Redirect` to the same URL on
+the HTTPS listener (the TLS listener of the same interface, or the
+first one if there is none for that interface). Unlike `301`, the `308`
+status preserves the method and the request body, so redirected `POST`
+requests are not turned into `GET`. Once HSTS is enabled, secure
+responses also carry a `Strict-Transport-Security` header.
+
+[cols="32%,68%",options="header"]
+|====================================================================
+|Setting                |Key and meaning
+|Enable HSTS            |`hsts`: redirect plain HTTP requests to HTTPS and send the HSTS header. Off by default.
+|HSTS Max-Age           |`hsts!max_age`: seconds the browser should remember to use HTTPS. A non-negative integer; invalid values abort startup. Default 31536000 (one year).
+|Include Subdomains     |`hsts!subdomains`: add the `includeSubDomains` directive so the policy also covers every subdomain of this virtual server. Default on.
+|Preload                |`hsts!preload`: add the `preload` directive. Browser HSTS preload lists also expect `includeSubDomains` and a long `max_age`. Off by default.
+|====================================================================
+
+----
+vserver!1!hsts = 1
+vserver!1!hsts!max_age = 31536000
+vserver!1!hsts!subdomains = 1
+vserver!1!hsts!preload = 0
 ----

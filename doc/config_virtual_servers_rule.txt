@@ -273,9 +273,11 @@ information
 * Only https::
   This configuration entry determines that the directory will be
   served by the secure server (*https*) only.
-  If you access directory /admin -or any sub-directory- through a
-  non-secure connection Cherokee will report a *426 Upgrade Required
-  error*.
+  A plain HTTP request to such a rule is answered with *308 Permanent
+  Redirect* to the HTTPS URL, on the TLS listener of the same
+  interface. The `308` status preserves the method and the request
+  body, so a redirected `POST` is not turned into a `GET`. Requests
+  that arrive over HTTPS are served normally.
 
 * Allow From::
   This parameter lets you set up which IP or IP ranges will be allowed
