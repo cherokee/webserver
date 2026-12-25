@@ -220,15 +220,33 @@ Wire level:
 
 Server side: use `LocalServer` for any test that needs a private
 server-wide configuration instead of duplicating config templates and
-process plumbing:
+process plumbing. Mark the test with `self.private_server = True` in
+`__init__` so the runner knows it does not use the shared server: when
+no selected test needs the shared server, the runner skips starting it,
+and `NeedsSharedServer()` (overridden for `TestCollection`) decides
+that. The two modes are exclusive: a private-server test must not set
+`self.conf`, and a shared-server test must not spin up workers.
 
-- `LocalServer(extra_server=..., extra_vserver=...)` gives an isolated
-  document root, log, port and pid file, and cleans up on exit.
-- `start()` plus `wait_tls()` (or `try_check(callable)`) runs a worker
-  that is expected to come up; `try_check` retries the callable while
+- `LocalServer(extra_server=..., extra_vserver=..., tls=True)` gives an
+  isolated document root, log, config file, port and pid file, and
+  removes them on exit. `extra_server`/`extra_vserver` add settings,
+  extra binds (`server!bind!2!...`) or extra vservers (`vserver!2!...`).
+  `tls=False` starts a plain HTTP listener without a certificate.
+- `start()` plus `wait_ready()` or `wait_tls()` runs a worker that is
+  expected to come up; `try_check(callable)` retries the callable while
   the connection is refused and returns its result.
 - `expect_failure()` runs the worker to completion and returns
   `(returncode, output)` for startup-validation tests (`325`).
+- `output()` returns the captured worker log, before or after stop.
+- `write_config()` rewrites `config_path` from the current settings;
+  `restart()` closes the worker gracefully and starts it again on the
+  same port, which is how a config or certificate change is applied.
+- `graceful_stop()` sends SIGHUP and waits: a standalone
+  `cherokee-worker` has no supervisor, so its graceful restart request
+  ends the process instead of reloading in place.
+- `free_port()` never returns the same port twice in a process or the
+  shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
+  multiple `LocalServer` instances cannot race for one ephemeral port.
 
 Tests `325`, `328`, `329` and `330` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set

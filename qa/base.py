@@ -68,6 +68,7 @@ class TestBase:
         self.file                    = file    # 001-basic.py
         self.name                    = None    # Test 01: Basic functionality
         self.conf                    = None    # Directory /test { .. }
+        self.private_server          = False   # True: test runs its own worker
         self.request                 = ""      # GET / HTTP/1.0
         self.proxy_suitable          = True
         self.post                    = None
@@ -76,6 +77,16 @@ class TestBase:
         self.forbidden_content       = None
         self.disabled                = False
         self._initialize()
+
+    def NeedsSharedServer (self):
+        """Whether the test talks to the runner's shared server.
+
+        Tests that start their own worker (LocalServer in tls_helpers)
+        set `private_server` and must not contribute to or depend on the
+        shared configuration.  The runner uses this to skip starting the
+        shared server when no selected test needs it.
+        """
+        return not self.private_server
 
     def _initialize (self):
         self.ssl                     = None
@@ -463,6 +474,9 @@ class TestCollection (TestBase):
         self.num      = 0
         self.disabled = False
         self.delay    = 0
+
+    def NeedsSharedServer (self):
+        return any (t.NeedsSharedServer () for t in self.tests)
 
     def Add (self, test):
         self.num += 1

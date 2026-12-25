@@ -311,9 +311,15 @@ cfg_file = tempfile.mktemp("cherokee_tmp_cfg")
 with open (cfg_file, 'wb') as cfg_fd:
     cfg_fd.write (cfg.encode('utf-8', 'surrogateescape'))
 
+# Tests that declare private_server run their own worker and do not use
+# the shared server, so it can be skipped entirely when none of them need it.
+needs_shared_server = any (obj.NeedsSharedServer () for obj in objs)
+
 # Launch Cherokee
 pid = -1
-if port is None:
+if port is None and not needs_shared_server:
+    print("Skipping the shared server: every selected test runs its own worker")
+elif port is None:
     pid = os.fork()
     if pid == 0:
         if valgrind != None:

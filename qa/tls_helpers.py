@@ -9,6 +9,7 @@ socket, certificate and temporary-server plumbing in each file.
 import errno
 import os
 import shutil
+import signal
 import socket
 import ssl
 import struct
@@ -17,8 +18,8 @@ import tempfile
 import time
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
-                  CHEROKEE_THEMES, OPENSSL_BIN, SSL_CERT_FILE,
-                  SSL_CERT_KEY_FILE)
+                  CHEROKEE_THEMES, OPENSSL_BIN, PORT, PORT_TLS,
+                  SSL_CERT_FILE, SSL_CERT_KEY_FILE)
 
 # TLS record and handshake constants used by the raw ClientHello helpers.
 CONTENT_ALERT     = 0x15
@@ -317,21 +318,36 @@ def memory_bio_handshake (host, port, context=None, timeout=3,
 
 
 # ---------------------------------------------------------------------------
-# Temporary server helper for server-wide TLS configuration tests
+# Private worker helper for tests with their own server configuration
+
+_reserved_ports = set ()
+
 
 def free_port ():
-    sock = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind (("127.0.0.1", 0))
-    port = sock.getsockname ()[1]
-    sock.close ()
-    return port
+    """Return a TCP port that no other helper has handed out in this process.
+
+    The shared QA server owns the configured well-known ports, so those
+    are never returned.  Remembering the ports we return keeps parallel
+    tests (runner threads, several LocalServer instances) from racing for
+    the same ephemeral port between this bind and the worker's own bind.
+    """
+    for _attempt in range (64):
+        sock = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.bind (("127.0.0.1", 0))
+            port = sock.getsockname ()[1]
+        finally:
+            sock.close ()
+        if (port in _reserved_ports) or (port in (PORT, PORT_TLS)):
+            continue
+        _reserved_ports.add (port)
+        return port
+    raise RuntimeError ("Could not allocate a free TCP port")
 
 
-SERVER_CONF = """
-server!tls = libssl
+_CONF_COMMON = """
 server!bind!1!port = %(port)d
 server!bind!1!interface = 127.0.0.1
-server!bind!1!tls = 1
 server!timeout = %(timeout)d
 server!pid_file = %(pid_file)s
 server!module_dir = %(mods)s
@@ -341,42 +357,57 @@ server!themes_dir = %(themes)s
 
 vserver!1!nick = default
 vserver!1!document_root = %(www)s
-vserver!1!ssl_certificate_file = %(cert)s
-vserver!1!ssl_certificate_key_file = %(key)s
 %(extra_vserver)s
 vserver!1!rule!1!match = default
 vserver!1!rule!1!handler = common
 vserver!1!error_writer!type = stderr
 """
 
+_CONF_TLS = """
+server!tls = libssl
+server!bind!1!tls = 1
+vserver!1!ssl_certificate_file = %(cert)s
+vserver!1!ssl_certificate_key_file = %(key)s
+"""
+
 
 class LocalServer:
-    """Run a temporary cherokee-worker with a self-contained TLS config.
+    """Run a private cherokee-worker with a self-contained configuration.
 
-    Intended for tests that need server-wide TLS settings or must inspect
-    startup failures.  Use as a context manager:
+    For tests that need a server-wide setting, their own virtual servers
+    or inspection of startup failures.  Use it as a context manager:
 
-        with LocalServer(extra_server="server!tls!timeout_handshake = 2") as srv:
+        with LocalServer (extra_server="server!tls!timeout_handshake = 2") as srv:
             if not srv.wait_tls ():
                 ...
-            srv.port
+            sock = connect (srv.host, srv.port)
 
-    The worker runs with an isolated document root and writable temp
-    directory, and is terminated/killed on exit.
+    `tls=True` (the default) configures a TLS listener using the QA
+    certificate; `tls=False` starts a plain HTTP listener.  Extra binds,
+    settings or virtual servers go in `extra_server`/`extra_vserver`
+    (for example `vserver!2!nick = second`).  The worker runs with an
+    isolated document root, log file and port, and is terminated and
+    cleaned up on exit.
     """
 
-    def __init__ (self, extra_server="", extra_vserver="", timeout=20):
-        self.extra_server = extra_server
+    host = "127.0.0.1"
+
+    def __init__ (self, extra_server="", extra_vserver="", timeout=20,
+                  tls=True):
+        self.extra_server  = extra_server
         self.extra_vserver = extra_vserver
-        self.timeout = timeout
-        self.port = None
-        self.tempdir = None
-        self.proc = None
-        self.log_path = None
-        self._log = None
+        self.timeout       = timeout
+        self.tls           = tls
+        self.port          = None
+        self.tempdir       = None
+        self.config_path   = None
+        self._output       = None
+        self.proc          = None
+        self.log_path      = None
+        self._log          = None
 
     def _config (self, port):
-        return SERVER_CONF % {
+        lines = {
             "port":          port,
             "timeout":       self.timeout,
             "pid_file":      os.path.join (self.tempdir, "cherokee.pid"),
@@ -385,14 +416,21 @@ class LocalServer:
             "themes":        os.path.abspath (CHEROKEE_THEMES),
             "extra_server":  self.extra_server,
             "www":           os.path.join (self.tempdir, "www"),
+            "extra_vserver": self.extra_vserver,
             "cert":          os.path.abspath (SSL_CERT_FILE),
             "key":           os.path.abspath (SSL_CERT_KEY_FILE),
-            "extra_vserver": self.extra_vserver,
         }
+        # The TLS lines are inserted before the common block so that
+        # extra_vserver can still override the certificate settings.
+        if self.tls:
+            tls_lines = _CONF_TLS % lines
+        else:
+            tls_lines = ""
+        return tls_lines + (_CONF_COMMON % lines)
 
     def _prepare (self):
         """Create the temp tree, pick a port and write the config file."""
-        self.tempdir = tempfile.mkdtemp (prefix="cherokee_tls_")
+        self.tempdir = tempfile.mkdtemp (prefix="cherokee_local_")
         try:
             www = os.path.join (self.tempdir, "www")
             os.mkdir (www)
@@ -400,26 +438,112 @@ class LocalServer:
                 f.write ("LOCAL-TLS\n")
 
             self.port = free_port ()
-            cfg = os.path.join (self.tempdir, "cherokee.conf")
-            with open (cfg, "w") as f:
-                f.write (self._config (self.port))
+            self.config_path = os.path.join (self.tempdir, "cherokee.conf")
+            self.write_config ()
         except Exception:
             self.stop ()
             raise
-        return cfg
+        return self.config_path
+
+    def write_config (self):
+        """(Re)write the configuration file from the current settings."""
+        with open (self.config_path, "w") as f:
+            f.write (self._config (self.port))
+        return self.config_path
+
+    def _launch (self, cfg):
+        # Append so output() keeps everything across a restart().
+        self.log_path = os.path.join (self.tempdir, "worker.log")
+        self._log = open (self.log_path, "ab")
+        self.proc = subprocess.Popen (
+            [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
+            stdout=self._log, stderr=subprocess.STDOUT)
 
     def start (self):
+        """Start the worker and return its port."""
         cfg = self._prepare ()
         try:
-            self.log_path = os.path.join (self.tempdir, "worker.log")
-            self._log = open (self.log_path, "wb")
-            self.proc = subprocess.Popen (
-                [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
-                stdout=self._log, stderr=subprocess.STDOUT)
+            self._launch (cfg)
         except Exception:
             self.stop ()
             raise
         return self.port
+
+    def _terminate (self):
+        if self.proc is not None:
+            if self.proc.poll () is None:
+                self.proc.terminate ()
+                try:
+                    self.proc.wait (timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill ()
+                    self.proc.wait ()
+            self.proc = None
+        if self._log is not None:
+            self._log.close ()
+            self._log = None
+
+    def stop (self):
+        """Terminate the worker and remove its temporary directory."""
+        if self.log_path is not None and self._output is None:
+            self._output = self.output ()
+        self._terminate ()
+        if self.tempdir is not None:
+            shutil.rmtree (self.tempdir, ignore_errors=True)
+            self.tempdir = None
+
+    def signal (self, sig):
+        """Send a signal to the running worker."""
+        if (self.proc is None) or (self.proc.poll () is not None):
+            raise RuntimeError ("LocalServer.signal() requires a running worker")
+        self.proc.send_signal (sig)
+
+    def graceful_stop (self, timeout=8):
+        """Ask the worker to shut down gracefully (SIGHUP) and wait.
+
+        A standalone cherokee-worker has no supervisor to respawn it, so
+        the graceful restart request ends the process: the listeners are
+        closed and the threads exit once their connections drain.  Use
+        `restart()` to bring the worker back, optionally after editing
+        `config_path`.  Returns False if the worker is still running
+        when `timeout` expires.
+        """
+        if (self.proc is None) or (self.proc.poll () is not None):
+            return False
+        self.proc.send_signal (signal.SIGHUP)
+        try:
+            self.proc.wait (timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        self._terminate ()
+        return True
+
+    def restart (self, timeout=8):
+        """Shut the worker down gracefully and start it again.
+
+        The temporary directory, configuration file and port are reused,
+        so tests can rewrite `config_path` between the two steps.
+        """
+        if self.tempdir is None:
+            raise RuntimeError ("LocalServer.restart() requires a started server")
+        if (self.proc is not None) and (self.proc.poll () is None):
+            if not self.graceful_stop (timeout):
+                self._terminate ()
+        else:
+            self._terminate ()
+        self._launch (os.path.join (self.tempdir, "cherokee.conf"))
+        return self.port
+
+    def output (self):
+        """Return the worker output captured so far.
+
+        The text stays available after stop(), which snapshots it before
+        removing the temporary directory.
+        """
+        if self.log_path is None or not os.path.exists (self.log_path):
+            return self._output or ""
+        with open (self.log_path, "rb") as f:
+            return f.read ().decode ("utf-8", "replace")
 
     def expect_failure (self, timeout=10):
         """Run the worker and wait for startup to fail.
@@ -440,6 +564,46 @@ class LocalServer:
         finally:
             self.stop ()
 
+    def wait_ready (self, timeout=8):
+        """Wait until the worker accepts TCP connections."""
+        deadline = time.time () + timeout
+        while time.time () < deadline:
+            if (self.proc is None) or (self.proc.poll () is not None):
+                return False
+            try:
+                sock = socket.create_connection ((self.host, self.port), 0.5)
+            except (ConnectionRefusedError, socket.timeout, TimeoutError):
+                time.sleep (0.05)
+            except OSError as e:
+                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
+                    return False
+                time.sleep (0.05)
+            else:
+                sock.close ()
+                return True
+        return False
+
+    def wait_tls (self, timeout=8):
+        """Wait until the worker completes a TLS handshake."""
+        deadline = time.time () + timeout
+        while time.time () < deadline:
+            if (self.proc is None) or (self.proc.poll () is not None):
+                return False
+            try:
+                sock = connect (self.host, self.port, timeout=0.5)
+            except (ConnectionRefusedError, socket.timeout, TimeoutError):
+                time.sleep (0.05)
+            except OSError as e:
+                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
+                    return False
+                time.sleep (0.05)
+            except ssl.SSLError:
+                return False
+            else:
+                sock.close ()
+                return True
+        return False
+
     def try_check (self, check, timeout=8):
         """Wait for the worker to accept connections, then run `check`.
 
@@ -449,7 +613,7 @@ class LocalServer:
         """
         deadline = time.time () + timeout
         while time.time () < deadline:
-            if self.proc is None or self.proc.poll () is not None:
+            if (self.proc is None) or (self.proc.poll () is not None):
                 return False
             try:
                 return check (self.port)
@@ -458,49 +622,10 @@ class LocalServer:
             except ssl.SSLError:
                 return False
             except OSError as e:
-                if e.errno in (errno.ECONNREFUSED, errno.EAGAIN):
-                    time.sleep (0.1)
-                    continue
-                return False
+                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
+                    return False
+                time.sleep (0.1)
         return False
-
-    def wait_tls (self, timeout=8):
-        """Wait until the worker completes a TLS handshake."""
-        deadline = time.time () + timeout
-        while time.time () < deadline:
-            if self.proc is None or self.proc.poll () is not None:
-                return False
-            try:
-                sock = connect ("127.0.0.1", self.port, timeout=0.5)
-                sock.close ()
-                return True
-            except (ConnectionRefusedError, socket.timeout, TimeoutError):
-                time.sleep (0.05)
-            except OSError as e:
-                if e.errno in (errno.ECONNREFUSED, errno.EAGAIN):
-                    time.sleep (0.05)
-                    continue
-                return False
-            except ssl.SSLError:
-                return False
-        return False
-
-    def stop (self):
-        if self.proc is not None:
-            if self.proc.poll () is None:
-                self.proc.terminate ()
-                try:
-                    self.proc.wait (timeout=3)
-                except subprocess.TimeoutExpired:
-                    self.proc.kill ()
-                    self.proc.wait ()
-            self.proc = None
-        if self._log is not None:
-            self._log.close ()
-            self._log = None
-        if self.tempdir is not None:
-            shutil.rmtree (self.tempdir, ignore_errors=True)
-            self.tempdir = None
 
     def __enter__ (self):
         self.start ()
