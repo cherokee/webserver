@@ -1076,6 +1076,7 @@ _socket_write (cherokee_cryptor_socket_libssl_t *cryp,
 			*blocking = socket_writing;
 			TRACE (ENTRIES",write", "write len=%d, EAGAIN\n", buf_len);
 			return ret_eagain;
+		case 0:
 #ifdef ENOTCONN
 		case ENOTCONN:
 #endif
@@ -1164,6 +1165,7 @@ _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
 		case EINTR:
 			*blocking = socket_reading;
 			return ret_eagain;
+		case 0:
 		case EPIPE:
 		case ECONNRESET:
 			return ret_eof;
