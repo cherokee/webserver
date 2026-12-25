@@ -120,6 +120,24 @@ main (int argc, char *argv[])
 			printf ("Request: '%s', phase: '%s', rx: '%s', tx: '%s', size: '%s'\n",
 			        conn->request.buf, conn->phase.buf, conn->rx.buf,
 			        conn->tx.buf, conn->total_size.buf);
+
+			if (! cherokee_buffer_is_empty (&conn->tls_protocol)) {
+				const char *sni = "-";
+				const char *dn  = "-";
+
+				if (! cherokee_buffer_is_empty (&conn->tls_sni)) {
+					sni = conn->tls_sni.buf;
+				}
+				if (! cherokee_buffer_is_empty (&conn->tls_client_dn)) {
+					dn = conn->tls_client_dn.buf;
+				}
+
+				printf ("  TLS: %s, %s, sni: %s, session reused: %s, "
+				        "client: %s (%s)\n",
+				        conn->tls_protocol.buf, conn->tls_cipher.buf, sni,
+				        conn->tls_session_reused.buf,
+				        conn->tls_client_verify.buf, dn);
+			}
 		}
 	}
 

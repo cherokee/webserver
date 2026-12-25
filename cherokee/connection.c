@@ -170,6 +170,13 @@ cherokee_connection_new  (cherokee_connection_t **conn)
 	n->chunked_last_package = false;
 	cherokee_buffer_init (&n->chunked_len);
 
+	n->tls.session_reused = false;
+	cherokee_buffer_init (&n->tls.protocol);
+	cherokee_buffer_init (&n->tls.cipher);
+	cherokee_buffer_init (&n->tls.sni);
+	cherokee_buffer_init (&n->tls.client_verify);
+	cherokee_buffer_init (&n->tls.client_dn);
+
 	cherokee_config_entry_ref_init (&n->config_entry);
 	cherokee_flcache_conn_init (&n->flcache);
 
@@ -220,6 +227,12 @@ cherokee_connection_free (cherokee_connection_t  *conn)
 
 	cherokee_buffer_mrproper (&conn->error_internal_url);
 	cherokee_buffer_mrproper (&conn->error_internal_qs);
+
+	cherokee_buffer_mrproper (&conn->tls.protocol);
+	cherokee_buffer_mrproper (&conn->tls.cipher);
+	cherokee_buffer_mrproper (&conn->tls.sni);
+	cherokee_buffer_mrproper (&conn->tls.client_verify);
+	cherokee_buffer_mrproper (&conn->tls.client_dn);
 
 	if (conn->validator != NULL) {
 		cherokee_validator_free (conn->validator);
@@ -398,6 +411,18 @@ cherokee_connection_clean (cherokee_connection_t *conn)
 }
 
 
+static void
+connection_tls_clean (cherokee_connection_t *conn)
+{
+	conn->tls.session_reused = false;
+	cherokee_buffer_clean (&conn->tls.protocol);
+	cherokee_buffer_clean (&conn->tls.cipher);
+	cherokee_buffer_clean (&conn->tls.sni);
+	cherokee_buffer_clean (&conn->tls.client_verify);
+	cherokee_buffer_clean (&conn->tls.client_dn);
+}
+
+
 ret_t
 cherokee_connection_clean_close (cherokee_connection_t *conn)
 {
@@ -410,6 +435,10 @@ cherokee_connection_clean_close (cherokee_connection_t *conn)
 	 */
 	conn->keepalive = 0;
 	cherokee_buffer_clean (&conn->incoming_header);
+
+	/* The TLS session ends with the socket
+	 */
+	connection_tls_clean (conn);
 
 	/* Clean the connection object
 	 */
@@ -1293,6 +1322,13 @@ cherokee_connection_send_header (cherokee_connection_t *conn)
 	 */
 	cherokee_buffer_move_to_begin (&conn->buffer, sent);
 	return ret_eagain;
+}
+
+
+cherokee_boolean_t
+cherokee_connection_used_tls (cherokee_connection_t *conn)
+{
+	return ! cherokee_buffer_is_empty (&conn->tls.protocol);
 }
 
 

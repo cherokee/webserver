@@ -48,6 +48,12 @@ cherokee_connection_info_new (cherokee_connection_info_t **info)
 	cherokee_buffer_init (&n->percent);
 	cherokee_buffer_init (&n->handler);
 	cherokee_buffer_init (&n->icon);
+	cherokee_buffer_init (&n->tls_protocol);
+	cherokee_buffer_init (&n->tls_cipher);
+	cherokee_buffer_init (&n->tls_sni);
+	cherokee_buffer_init (&n->tls_session_reused);
+	cherokee_buffer_init (&n->tls_client_verify);
+	cherokee_buffer_init (&n->tls_client_dn);
 
 	*info = n;
 	return ret_ok;
@@ -67,6 +73,12 @@ cherokee_connection_info_free (cherokee_connection_info_t *info)
 	cherokee_buffer_mrproper (&info->percent);
 	cherokee_buffer_mrproper (&info->handler);
 	cherokee_buffer_mrproper (&info->icon);
+	cherokee_buffer_mrproper (&info->tls_protocol);
+	cherokee_buffer_mrproper (&info->tls_cipher);
+	cherokee_buffer_mrproper (&info->tls_sni);
+	cherokee_buffer_mrproper (&info->tls_session_reused);
+	cherokee_buffer_mrproper (&info->tls_client_verify);
+	cherokee_buffer_mrproper (&info->tls_client_dn);
 
 	free (info);
 	return ret_ok;
@@ -168,6 +180,21 @@ info_fill_up (cherokee_connection_info_t *info,
 			cherokee_buffer_add_buffer (&info->icon, icon);
 
 		cherokee_buffer_mrproper (&name);
+	}
+
+	/* TLS session details
+	 */
+	if (cherokee_connection_used_tls (conn)) {
+		cherokee_buffer_add_buffer (&info->tls_protocol, &conn->tls.protocol);
+		cherokee_buffer_add_buffer (&info->tls_cipher,   &conn->tls.cipher);
+		cherokee_buffer_add_buffer (&info->tls_sni,      &conn->tls.sni);
+		if (conn->tls.session_reused) {
+			cherokee_buffer_add_str (&info->tls_session_reused, "yes");
+		} else {
+			cherokee_buffer_add_str (&info->tls_session_reused, "no");
+		}
+		cherokee_buffer_add_buffer (&info->tls_client_verify, &conn->tls.client_verify);
+		cherokee_buffer_add_buffer (&info->tls_client_dn,     &conn->tls.client_dn);
 	}
 
 	return ret_ok;

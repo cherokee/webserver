@@ -129,10 +129,118 @@ add_transport (cherokee_template_t       *template,
 	UNUSED (template);
 	UNUSED (token);
 
-	if (conn->socket.is_tls) {
+	if (cherokee_connection_used_tls (conn)) {
 		cherokee_buffer_add_str (output, "https");
 	} else {
 		cherokee_buffer_add_str (output, "http");
+	}
+
+	return ret_ok;
+}
+
+static ret_t
+add_tls_field (cherokee_connection_t *conn,
+               cherokee_buffer_t     *field,
+               cherokee_buffer_t     *output)
+{
+	if ((! cherokee_connection_used_tls (conn)) ||
+	    cherokee_buffer_is_empty (field))
+	{
+		cherokee_buffer_add_str (output, "-");
+	} else {
+		cherokee_buffer_add_buffer (output, field);
+	}
+
+	return ret_ok;
+}
+
+static ret_t
+add_tls_protocol (cherokee_template_t       *template,
+                  cherokee_template_token_t *token,
+                  cherokee_buffer_t         *output,
+                  void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.protocol, output);
+}
+
+static ret_t
+add_tls_cipher (cherokee_template_t       *template,
+                cherokee_template_token_t *token,
+                cherokee_buffer_t         *output,
+                void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.cipher, output);
+}
+
+static ret_t
+add_tls_sni (cherokee_template_t       *template,
+             cherokee_template_token_t *token,
+             cherokee_buffer_t         *output,
+             void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.sni, output);
+}
+
+static ret_t
+add_tls_client_verify (cherokee_template_t       *template,
+                       cherokee_template_token_t *token,
+                       cherokee_buffer_t         *output,
+                       void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.client_verify, output);
+}
+
+static ret_t
+add_tls_client_dn (cherokee_template_t       *template,
+                   cherokee_template_token_t *token,
+                   cherokee_buffer_t         *output,
+                   void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.client_dn, output);
+}
+
+static ret_t
+add_tls_session_reused (cherokee_template_t       *template,
+                        cherokee_template_token_t *token,
+                        cherokee_buffer_t         *output,
+                        void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	if (! cherokee_connection_used_tls (conn)) {
+		cherokee_buffer_add_str (output, "-");
+	} else if (conn->tls.session_reused) {
+		cherokee_buffer_add_str (output, "yes");
+	} else {
+		cherokee_buffer_add_str (output, "no");
 	}
 
 	return ret_ok;
@@ -496,6 +604,12 @@ _set_template (cherokee_logger_custom_t *logger,
 		{"ip_local",           add_ip_local},
 		{"protocol",           add_protocol},
 		{"transport",          add_transport},
+		{"tls_protocol",       add_tls_protocol},
+		{"tls_cipher",         add_tls_cipher},
+		{"tls_sni",            add_tls_sni},
+		{"tls_session_reused", add_tls_session_reused},
+		{"tls_client_verify",  add_tls_client_verify},
+		{"tls_client_dn",      add_tls_client_dn},
 		{"port_server",        add_port_server},
 		{"query_string",       add_query_string},
 		{"request_first_line", add_request_first_line},

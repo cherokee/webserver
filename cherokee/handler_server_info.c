@@ -774,6 +774,25 @@ add_detailed_connections (cherokee_dwriter_t *writer, cherokee_list_t *infos)
 			cherokee_dwriter_bstring (writer, &info->icon);
 		}
 
+		if (! cherokee_buffer_is_empty (&info->tls_protocol)) {
+			cherokee_dwriter_cstring (writer, "tls_protocol");
+			cherokee_dwriter_bstring (writer, &info->tls_protocol);
+			cherokee_dwriter_cstring (writer, "tls_cipher");
+			cherokee_dwriter_bstring (writer, &info->tls_cipher);
+			cherokee_dwriter_cstring (writer, "tls_session_reused");
+			cherokee_dwriter_bstring (writer, &info->tls_session_reused);
+			cherokee_dwriter_cstring (writer, "tls_client_verify");
+			cherokee_dwriter_bstring (writer, &info->tls_client_verify);
+			if (! cherokee_buffer_is_empty (&info->tls_sni)) {
+				cherokee_dwriter_cstring (writer, "tls_sni");
+				cherokee_dwriter_bstring (writer, &info->tls_sni);
+			}
+			if (! cherokee_buffer_is_empty (&info->tls_client_dn)) {
+				cherokee_dwriter_cstring (writer, "tls_client_dn");
+				cherokee_dwriter_bstring (writer, &info->tls_client_dn);
+			}
+		}
+
 		cherokee_dwriter_dict_close (writer);
 		cherokee_connection_info_free (info);
 	}

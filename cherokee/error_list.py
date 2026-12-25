@@ -1351,8 +1351,28 @@ e('SSL_FD',
   desc  = SYSTEM_ISSUE)
 
 e('SSL_HANDSHAKE',
-  title = "TLS handshake failed: %s",
+  title = "TLS handshake failed (%s): %s",
   desc  = SYSTEM_ISSUE)
+
+e('SSL_HANDSHAKE_PROTOCOL',
+  title = "TLS handshake failed, protocol mismatch (%s): %s",
+  desc  = "The client and the server could not agree on a TLS version, or the client did not speak TLS on a TLS port. Protocol versions are a server-wide setting.")
+
+e('SSL_HANDSHAKE_CIPHER',
+  title = "TLS handshake failed, no shared cipher (%s): %s",
+  desc  = "No cipher suite in common between the client and the server. Check the server-wide TLS 1.3 cipher suites and the per-virtual-server ssl_ciphers lists.")
+
+e('SSL_HANDSHAKE_CERTIFICATE',
+  title = "TLS handshake failed, client certificate rejected (%s): %s",
+  desc  = "The client certificate was missing or failed verification against the configured CA list.")
+
+e('SSL_HANDSHAKE_EOF',
+  title = "TLS handshake failed, connection closed (%s): %s",
+  desc  = "The client closed the connection before the TLS handshake completed.")
+
+e('SSL_HANDSHAKE_SUPPRESSED',
+  title = "TLS handshake failures (%s) not logged: %d in the previous interval",
+  desc  = "The same TLS handshake failure repeated more often than the log rate limit allows. Further occurrences are counted and reported once the interval rolls over.")
 
 e('SSL_SW_DEFAULT',
   title = "SSL_write: unknown errno: ${errno}",

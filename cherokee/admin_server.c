@@ -156,6 +156,24 @@ render_connection_info (cherokee_connection_info_t *conn_info,
 		cherokee_dwriter_cstring (dwriter, "icon");
 		cherokee_dwriter_bstring (dwriter, &conn_info->icon);
 	}
+	if (! cherokee_buffer_is_empty(&conn_info->tls_protocol)) {
+		cherokee_dwriter_cstring (dwriter, "tls_protocol");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_protocol);
+		cherokee_dwriter_cstring (dwriter, "tls_cipher");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_cipher);
+		cherokee_dwriter_cstring (dwriter, "tls_session_reused");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_session_reused);
+		cherokee_dwriter_cstring (dwriter, "tls_client_verify");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_client_verify);
+	}
+	if (! cherokee_buffer_is_empty(&conn_info->tls_sni)) {
+		cherokee_dwriter_cstring (dwriter, "tls_sni");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_sni);
+	}
+	if (! cherokee_buffer_is_empty(&conn_info->tls_client_dn)) {
+		cherokee_dwriter_cstring (dwriter, "tls_client_dn");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_client_dn);
+	}
 
 	cherokee_dwriter_dict_close (dwriter);
 }

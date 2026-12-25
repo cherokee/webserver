@@ -871,6 +871,281 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 }
 
 
+/* Handshake failure logging: one category per common failure mode, and
+ * a per-category rate limit so a client that keeps failing (or a scan)
+ * cannot flood the error log.
+ */
+#define HANDSHAKE_LOG_BURST    10
+#define HANDSHAKE_LOG_INTERVAL 60
+
+typedef enum {
+	handshake_fail_protocol = 0,
+	handshake_fail_cipher,
+	handshake_fail_certificate,
+	handshake_fail_eof,
+	handshake_fail_other,
+	handshake_fail_NUM
+} handshake_fail_t;
+
+static const char *handshake_fail_names[handshake_fail_NUM] = {
+	"protocol",
+	"cipher",
+	"certificate",
+	"eof",
+	"other"
+};
+
+typedef struct {
+	time_t  window;
+	cuint_t logged;
+	cuint_t suppressed;
+} handshake_log_state_t;
+
+static handshake_log_state_t handshake_log[handshake_fail_NUM];
+
+#ifdef HAVE_PTHREAD
+static pthread_mutex_t handshake_log_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
+static void
+handshake_log_lock (void)
+{
+#ifdef HAVE_PTHREAD
+	pthread_mutex_lock (&handshake_log_mutex);
+#endif
+}
+
+static void
+handshake_log_unlock (void)
+{
+#ifdef HAVE_PTHREAD
+	pthread_mutex_unlock (&handshake_log_mutex);
+#endif
+}
+
+static handshake_fail_t
+classify_handshake_reason (int reason)
+{
+	switch (reason) {
+#ifdef SSL_R_UNSUPPORTED_PROTOCOL
+	case SSL_R_UNSUPPORTED_PROTOCOL:
+#endif
+#ifdef SSL_R_VERSION_TOO_LOW
+	case SSL_R_VERSION_TOO_LOW:
+#endif
+#ifdef SSL_R_VERSION_TOO_HIGH
+	case SSL_R_VERSION_TOO_HIGH:
+#endif
+#ifdef SSL_R_UNKNOWN_PROTOCOL
+	case SSL_R_UNKNOWN_PROTOCOL:
+#endif
+#ifdef SSL_R_NO_PROTOCOLS_AVAILABLE
+	case SSL_R_NO_PROTOCOLS_AVAILABLE:
+#endif
+#ifdef SSL_R_WRONG_VERSION_NUMBER
+	case SSL_R_WRONG_VERSION_NUMBER:
+#endif
+#ifdef SSL_R_WRONG_SSL_VERSION
+	case SSL_R_WRONG_SSL_VERSION:
+#endif
+#ifdef SSL_R_TLSV1_ALERT_PROTOCOL_VERSION
+	case SSL_R_TLSV1_ALERT_PROTOCOL_VERSION:
+#endif
+#ifdef SSL_R_HTTP_REQUEST
+	case SSL_R_HTTP_REQUEST:
+#endif
+#ifdef SSL_R_HTTPS_PROXY_REQUEST
+	case SSL_R_HTTPS_PROXY_REQUEST:
+#endif
+		return handshake_fail_protocol;
+
+#ifdef SSL_R_NO_SHARED_CIPHER
+	case SSL_R_NO_SHARED_CIPHER:
+#endif
+#ifdef SSL_R_NO_CIPHERS_AVAILABLE
+	case SSL_R_NO_CIPHERS_AVAILABLE:
+#endif
+#ifdef SSL_R_WRONG_CIPHER_RETURNED
+	case SSL_R_WRONG_CIPHER_RETURNED:
+#endif
+#ifdef SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE
+	case SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE:
+#endif
+#ifdef SSL_R_TLSV1_ALERT_INSUFFICIENT_SECURITY
+	case SSL_R_TLSV1_ALERT_INSUFFICIENT_SECURITY:
+#endif
+		return handshake_fail_cipher;
+
+#ifdef SSL_R_CERTIFICATE_VERIFY_FAILED
+	case SSL_R_CERTIFICATE_VERIFY_FAILED:
+#endif
+#ifdef SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE
+	case SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE:
+#endif
+#ifdef SSL_R_BAD_CERTIFICATE
+	case SSL_R_BAD_CERTIFICATE:
+#endif
+#ifdef SSL_R_TLSV1_ALERT_UNKNOWN_CA
+	case SSL_R_TLSV1_ALERT_UNKNOWN_CA:
+#endif
+#ifdef SSL_R_TLSV1_ALERT_ACCESS_DENIED
+	case SSL_R_TLSV1_ALERT_ACCESS_DENIED:
+#endif
+#ifdef SSL_R_TLSV13_ALERT_CERTIFICATE_REQUIRED
+	case SSL_R_TLSV13_ALERT_CERTIFICATE_REQUIRED:
+#endif
+		return handshake_fail_certificate;
+
+#ifdef SSL_R_UNEXPECTED_EOF_WHILE_READING
+	case SSL_R_UNEXPECTED_EOF_WHILE_READING:
+#endif
+		return handshake_fail_eof;
+
+	default:
+		return handshake_fail_other;
+	}
+}
+
+static void
+handshake_log_failure (cherokee_connection_t *conn,
+                       handshake_fail_t       category,
+                       const char            *detail)
+{
+	char       peer[CHE_INET_ADDRSTRLEN + 1];
+	const char *peer_str = "-";
+	cuint_t            summary = 0;
+	time_t             now;
+	cherokee_boolean_t log_it  = false;
+
+	if ((conn != NULL) &&
+	    (cherokee_socket_ntop (&conn->socket, peer, sizeof (peer) - 1) == ret_ok))
+	{
+		peer[sizeof (peer) - 1] = '\0';
+		peer_str = peer;
+	}
+
+	now = time (NULL);
+
+	handshake_log_lock ();
+	{
+		handshake_log_state_t *st = &handshake_log[category];
+
+		if ((st->window == 0) || (now - st->window >= HANDSHAKE_LOG_INTERVAL)) {
+			summary    = st->suppressed;
+			st->window = now;
+			st->logged = 0;
+			st->suppressed = 0;
+		}
+
+		if (st->logged < HANDSHAKE_LOG_BURST) {
+			st->logged += 1;
+			log_it = true;
+		} else {
+			st->suppressed += 1;
+		}
+	}
+	handshake_log_unlock ();
+
+	if (summary > 0) {
+		LOG_WARNING (CHEROKEE_ERROR_SSL_HANDSHAKE_SUPPRESSED,
+		             handshake_fail_names[category], (int) summary);
+	}
+
+	if (! log_it) {
+		return;
+	}
+
+	switch (category) {
+	case handshake_fail_protocol:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_PROTOCOL, peer_str, detail);
+		break;
+	case handshake_fail_cipher:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_CIPHER, peer_str, detail);
+		break;
+	case handshake_fail_certificate:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_CERTIFICATE, peer_str, detail);
+		break;
+	case handshake_fail_eof:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_EOF, peer_str, detail);
+		break;
+	default:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, peer_str, detail);
+		break;
+	}
+}
+
+static void
+fill_tls_info (cherokee_cryptor_socket_libssl_t *cryp,
+               cherokee_connection_t            *conn)
+{
+	SSL        *ssl = cryp->session;
+	X509       *peer;
+	const char *str;
+	long        verify;
+
+	if (conn == NULL) {
+		return;
+	}
+
+	/* Protocol and cipher suite
+	 */
+	cherokee_buffer_clean (&conn->tls.protocol);
+	str = SSL_get_version (ssl);
+	if (str != NULL) {
+		cherokee_buffer_add_va (&conn->tls.protocol, "%s", str);
+	}
+
+	cherokee_buffer_clean (&conn->tls.cipher);
+	str = SSL_get_cipher_name (ssl);
+	if (str != NULL) {
+		cherokee_buffer_add_va (&conn->tls.cipher, "%s", str);
+	}
+
+	/* Server name requested through SNI, if any
+	 */
+	cherokee_buffer_clean (&conn->tls.sni);
+#ifndef OPENSSL_NO_TLSEXT
+	str = SSL_get_servername (ssl, TLSEXT_NAMETYPE_host_name);
+	if (str != NULL) {
+		cherokee_buffer_add (&conn->tls.sni, str, strlen (str));
+	}
+#endif
+
+	conn->tls.session_reused = (SSL_session_reused (ssl) != 0);
+
+	/* Client certificate and its verification result
+	 */
+	cherokee_buffer_clean (&conn->tls.client_verify);
+	cherokee_buffer_clean (&conn->tls.client_dn);
+
+	peer = SSL_get_peer_certificate (ssl);
+	if (peer == NULL) {
+		cherokee_buffer_add_str (&conn->tls.client_verify, "NONE");
+		return;
+	}
+
+	verify = SSL_get_verify_result (ssl);
+	if (verify == X509_V_OK) {
+		cherokee_buffer_add_str (&conn->tls.client_verify, "OK");
+	} else {
+		cherokee_buffer_add_va (&conn->tls.client_verify, "%s",
+		                        X509_verify_cert_error_string (verify));
+	}
+
+	{
+		char subject[512];
+
+		subject[0] = '\0';
+		X509_NAME_oneline (X509_get_subject_name (peer), subject, sizeof (subject));
+		if (subject[0] != '\0') {
+			cherokee_buffer_add (&conn->tls.client_dn, subject, strlen (subject));
+		}
+	}
+
+	X509_free (peer);
+}
+
+
 static ret_t
 _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
                   cherokee_socket_t                *sock,
@@ -936,8 +1211,8 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 				snprintf (errbuf, sizeof(errbuf), "%s: %s",
 				          "system error", strerror(err_sys));
 			}
-			LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, errbuf);
 			CLEAR_LIBSSL_ERRORS;
+			handshake_log_failure (conn, handshake_fail_eof, errbuf);
 			return ret_error;
 		}
 
@@ -945,12 +1220,24 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 			return ret_eof;
 
 		case SSL_ERROR_SSL:
-		default:
-			OPENSSL_LAST_ERROR(error, sizeof(error));
-			LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, error);
+		default: {
+			unsigned long    err_code = ERR_peek_last_error ();
+			handshake_fail_t category = handshake_fail_other;
+
+			if (err_code != 0) {
+				category = classify_handshake_reason (ERR_GET_REASON (err_code));
+			}
+
+			OPENSSL_LAST_ERROR (error, sizeof (error));
+			handshake_log_failure (conn, category, error);
 			return ret_error;
 		}
+		}
 	}
+
+	/* Record the TLS session details for logs and connection info
+	 */
+	fill_tls_info (cryp, conn);
 
 	/* Report the connection details
 	 */
