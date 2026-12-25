@@ -190,13 +190,21 @@ raw ClientHello/TLS record construction and parsing, and the
 
 Client side:
 
+- `client_context(min_version=, max_version=, ciphers=, cert=, verify=,
+  ca_file=, check_hostname=)` builds the TLS client context used by the
+  helpers below. Verification is off by default; `check_hostname=True`
+  without `verify=True` raises ValueError instead of silently skipping
+  the hostname check.
 - `connect(host, port, sni=, verify=, ca_file=, cert=, min_version=,
-  max_version=, ciphers=, timeout=)` opens a TLS client with explicit
-  policy instead of hand-rolled `SSLContext` code.
+  max_version=, ciphers=, timeout=)` opens a TLS client with that
+  context instead of hand-rolled `SSLContext` code.
 - `verify_failure(host, port, sni=, ca_file=, ...)` returns `None` on a
-  successful verified handshake or the OpenSSL/pyOpenSSL error text, so
-  boundary tests can assert on the reason (expired, hostname mismatch,
-  unknown issuer). `peer_cert_der(sock)` returns the presented DER.
+  successful verified handshake or the OpenSSL verification message
+  (`certificate has expired`, `Hostname mismatch`, unknown issuer), so
+  boundary tests can assert on the reason. Connection problems (refused,
+  reset, timeout) are raised rather than returned, so they can never be
+  mistaken for a rejection. `peer_cert_der(sock)` returns the presented
+  DER.
 - `http_get(sock, host, path)` sends HTTP/1.1 with `Connection: close`
   and reads until the server closes; `read_all(sock)` reads raw bytes.
 - `s_client(host, port, args=(), input=, timeout=)` scripts

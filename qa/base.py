@@ -20,6 +20,7 @@ from hashlib import md5
 
 from conf import *
 from util import *
+from tls_helpers import client_context
 
 DEFAULT_READ = 8192
 
@@ -97,10 +98,7 @@ class TestBase:
 
     @staticmethod
     def _ssl_context ():
-        context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        return context
+        return client_context ()
 
     def OpenSocket (self, host, port, timeout=5):
         s = socket.create_connection((host, port), timeout)

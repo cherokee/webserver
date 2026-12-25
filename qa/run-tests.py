@@ -319,6 +319,9 @@ needs_shared_server = any (obj.NeedsSharedServer () for obj in objs)
 pid = -1
 if port is None and not needs_shared_server:
     print("Skipping the shared server: every selected test runs its own worker")
+    if valgrind or strace or memproc:
+        print("Note: the valgrind/strace/memproc options apply to the "
+              "shared server only and are ignored here")
 elif port is None:
     pid = os.fork()
     if pid == 0:

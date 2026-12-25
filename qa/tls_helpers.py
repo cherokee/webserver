@@ -15,6 +15,7 @@ import ssl
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
@@ -39,14 +40,25 @@ def pem_to_der (path):
         return ssl.PEM_cert_to_DER_cert (f.read ())
 
 
-def connect (host, port, *, sni=None, ciphers=None, min_version=None,
-             max_version=None, cert=None, ca_file=None, verify=False,
-             check_hostname=False, suppress_ragged_eofs=True, timeout=5):
-    """Open a TLS client connection with configurable security settings."""
-    ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = bool (check_hostname and verify)
-    ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
+def client_context (min_version=None, max_version=None, ciphers=None,
+                    cert=None, verify=False, ca_file=None,
+                    check_hostname=False):
+    """Build an SSL client context for QA tests.
 
+    Verification is off by default, since most tests probe protocol
+    behaviour rather than trust; pass `verify=True` to require a valid
+    chain, with `ca_file` to select the trust anchor.  Options that only
+    make sense with verification (`ca_file`, `check_hostname`) are a
+    ValueError without `verify=True` instead of being silently dropped.
+    """
+    if check_hostname and not verify:
+        raise ValueError ("check_hostname requires verify=True")
+    if ca_file is not None and not verify:
+        raise ValueError ("ca_file requires verify=True")
+
+    ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = bool (check_hostname)
+    ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
     if verify:
         if ca_file is not None:
             ctx.load_verify_locations (ca_file)
@@ -60,6 +72,20 @@ def connect (host, port, *, sni=None, ciphers=None, min_version=None,
         ctx.maximum_version = max_version
     if cert is not None:
         ctx.load_cert_chain (cert[0], cert[1])
+    return ctx
+
+
+def connect (host, port, *, sni=None, ciphers=None, min_version=None,
+             max_version=None, cert=None, ca_file=None, verify=False,
+             check_hostname=False, suppress_ragged_eofs=True, timeout=5):
+    """Open a TLS client connection with configurable security settings.
+
+    Thin wrapper around `client_context()` plus a TCP connect; see there
+    for the meaning of the security options.
+    """
+    ctx = client_context (min_version=min_version, max_version=max_version,
+                          ciphers=ciphers, cert=cert, verify=verify,
+                          ca_file=ca_file, check_hostname=check_hostname)
 
     raw = socket.create_connection ((host, port), timeout)
     raw.settimeout (timeout)
@@ -96,20 +122,26 @@ def peer_cert_der (sock):
 
 
 def verify_failure (host, port, **kwargs):
-    """Attempt a verified connection and report why it failed.
+    """Attempt a verified connection and report why it was rejected.
 
-    Returns ``None`` when the handshake succeeds, otherwise the error
-    text (for example ``certificate has expired`` or ``Hostname
-    mismatch``).  Verification and hostname checking are on by default;
-    pass ``sni=`` for hostname checks and override ``verify`` or
-    ``check_hostname`` only when a test is about something else.
+    Returns ``None`` when the handshake succeeds, otherwise the OpenSSL
+    verification message (for example ``certificate has expired`` or
+    ``Hostname mismatch``), falling back to the full error text when the
+    exception carries no verify message.  Verification and hostname
+    checking are on by default; pass ``sni=`` for hostname checks and
+    override ``verify`` or ``check_hostname`` only when a test is about
+    something else.
+
+    Connection problems (refused, reset, timeout) are raised, not
+    returned: they say nothing about verification and must not be read
+    as a rejection.
     """
     kwargs.setdefault ("verify", True)
     kwargs.setdefault ("check_hostname", True)
     try:
         sock = connect (host, port, **kwargs)
-    except (ssl.SSLError, OSError) as exc:
-        return str (exc)
+    except ssl.SSLError as exc:
+        return getattr (exc, "verify_message", None) or str (exc)
     sock.close ()
     return None
 
@@ -180,14 +212,9 @@ class PacedClient:
                       "rcvbuf": None, "sndbuf": None,
                       "clean_close": False, "ragged_eof": False}
 
-    @staticmethod
-    def _client_context ():
-        ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
-
     def connect (self):
+        if self.sock is not None:
+            raise RuntimeError ("PacedClient is already connected")
         raw = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
         try:
             if self.rcvbuf is not None:
@@ -201,7 +228,7 @@ class PacedClient:
             raw.settimeout (self.timeout)
             raw.connect ((self.host, self.port))
             if self.tls:
-                ctx = self.context or self._client_context ()
+                ctx = self.context or client_context ()
                 self.sock = ctx.wrap_socket (
                     raw, server_hostname=self.sni,
                     suppress_ragged_eofs=self.suppress_ragged_eofs)
@@ -218,6 +245,8 @@ class PacedClient:
 
     def send_paced (self, data, chunk_size=1024, delay=0.01):
         """Send `data` in chunks, sleeping `delay` seconds between them."""
+        if chunk_size < 1:
+            raise ValueError ("chunk_size must be >= 1")
         view = memoryview (data)
         for offset in range (0, len (view), chunk_size):
             self.sendall (view[offset:offset + chunk_size])
@@ -398,9 +427,7 @@ def memory_bio_client (context=None):
     policy.  Pass a configured SSLContext to change that.
     """
     if context is None:
-        context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
+        context = client_context ()
     incoming = ssl.MemoryBIO ()
     outgoing = ssl.MemoryBIO ()
     sslobj = context.wrap_bio (incoming, outgoing, server_side=False)
@@ -457,6 +484,7 @@ def memory_bio_handshake (host, port, context=None, timeout=3,
 # Private worker helper for tests with their own server configuration
 
 _reserved_ports = set ()
+_reserved_lock  = threading.Lock ()
 
 
 def free_port ():
@@ -474,9 +502,12 @@ def free_port ():
             port = sock.getsockname ()[1]
         finally:
             sock.close ()
-        if (port in _reserved_ports) or (port in (PORT, PORT_TLS)):
+        if port in (PORT, PORT_TLS):
             continue
-        _reserved_ports.add (port)
+        with _reserved_lock:
+            if port in _reserved_ports:
+                continue
+            _reserved_ports.add (port)
         return port
     raise RuntimeError ("Could not allocate a free TCP port")
 
@@ -582,7 +613,12 @@ class LocalServer:
         return self.config_path
 
     def write_config (self):
-        """(Re)write the configuration file from the current settings."""
+        """(Re)write the configuration file from the current settings.
+
+        Only valid once start() has prepared the temporary directory.
+        """
+        if self.config_path is None:
+            raise RuntimeError ("LocalServer.write_config() requires a started server")
         with open (self.config_path, "w") as f:
             f.write (self._config (self.port))
         return self.config_path
@@ -624,6 +660,7 @@ class LocalServer:
         if self.log_path is not None and self._output is None:
             self._output = self.output ()
         self._terminate ()
+        self.log_path = None
         if self.tempdir is not None:
             shutil.rmtree (self.tempdir, ignore_errors=True)
             self.tempdir = None
@@ -694,51 +731,53 @@ class LocalServer:
                     [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     timeout=timeout)
-            except subprocess.TimeoutExpired:
-                return None, ""
+            except subprocess.TimeoutExpired as exc:
+                # The worker kept running: report its output so far.
+                out = exc.stdout or b""
+                return None, out.decode ("utf-8", "replace")
             return proc.returncode, proc.stdout.decode ("utf-8", "replace")
         finally:
             self.stop ()
 
-    def wait_ready (self, timeout=8):
-        """Wait until the worker accepts TCP connections."""
+    def _poll (self, attempt, timeout, interval):
+        """Run `attempt()` until it returns without a transient connect error.
+
+        Returns the attempt's result, or ``None`` when the worker exits,
+        the timeout expires or the attempt fails with a non-transient
+        error.  Transient means connection refused or again, which is
+        what a worker that has not bound its sockets yet reports.
+        """
         deadline = time.time () + timeout
         while time.time () < deadline:
             if (self.proc is None) or (self.proc.poll () is not None):
-                return False
+                return None
             try:
-                sock = socket.create_connection ((self.host, self.port), 0.5)
+                return attempt ()
             except (ConnectionRefusedError, socket.timeout, TimeoutError):
-                time.sleep (0.05)
+                time.sleep (interval)
             except OSError as e:
                 if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
-                    return False
-                time.sleep (0.05)
-            else:
-                sock.close ()
-                return True
-        return False
+                    return None
+                time.sleep (interval)
+            except ssl.SSLError:
+                return None
+        return None
+
+    def wait_ready (self, timeout=8):
+        """Wait until the worker accepts TCP connections."""
+        def attempt ():
+            sock = socket.create_connection ((self.host, self.port), 0.5)
+            sock.close ()
+            return True
+        return bool (self._poll (attempt, timeout, 0.05))
 
     def wait_tls (self, timeout=8):
         """Wait until the worker completes a TLS handshake."""
-        deadline = time.time () + timeout
-        while time.time () < deadline:
-            if (self.proc is None) or (self.proc.poll () is not None):
-                return False
-            try:
-                sock = connect (self.host, self.port, timeout=0.5)
-            except (ConnectionRefusedError, socket.timeout, TimeoutError):
-                time.sleep (0.05)
-            except OSError as e:
-                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
-                    return False
-                time.sleep (0.05)
-            except ssl.SSLError:
-                return False
-            else:
-                sock.close ()
-                return True
-        return False
+        def attempt ():
+            sock = connect (self.host, self.port, timeout=0.5)
+            sock.close ()
+            return True
+        return bool (self._poll (attempt, timeout, 0.05))
 
     def try_check (self, check, timeout=8):
         """Wait for the worker to accept connections, then run `check`.
@@ -747,21 +786,7 @@ class LocalServer:
         as it stops raising connection errors.  Returns ``False`` when the
         worker exits, the timeout expires or `check` reports a TLS error.
         """
-        deadline = time.time () + timeout
-        while time.time () < deadline:
-            if (self.proc is None) or (self.proc.poll () is not None):
-                return False
-            try:
-                return check (self.port)
-            except (ConnectionRefusedError, socket.timeout, TimeoutError):
-                time.sleep (0.1)
-            except ssl.SSLError:
-                return False
-            except OSError as e:
-                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN):
-                    return False
-                time.sleep (0.1)
-        return False
+        return bool (self._poll (lambda: check (self.port), timeout, 0.1))
 
     def __enter__ (self):
         self.start ()
