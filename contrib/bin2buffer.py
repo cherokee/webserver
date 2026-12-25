@@ -1,22 +1,23 @@
-import os, sys, string
+#!/usr/bin/env python3
 
-def print_block(info, len):
-    print 'ret = cherokee_buffer_add (buffer, \\\n' + info + ', ' + str(len) + ');'
-    print 'if (ret < ret_ok) return ret;\n'
+import os, sys
+
+def print_block(info, length):
+    print('ret = cherokee_buffer_add (buffer, \\\n' + info + ', ' + str(length) + ');')
+    print('if (ret < ret_ok) return ret;\n')
 
 
-print 'ret = cherokee_buffer_ensure_size (buffer, %d);' % (os.path.getsize(sys.argv[1]))
-print 'if (ret < ret_ok) return ret;\n'
+print('ret = cherokee_buffer_ensure_size (buffer, %d);' % (os.path.getsize(sys.argv[1])))
+print('if (ret < ret_ok) return ret;\n')
 
-file = open (sys.argv[1], "r")
-cont = file.read()
-file.close()
+with open (sys.argv[1], "rb") as fp:
+    cont = fp.read()
 
 s   = ""
 siz = 0
 lin = ""
 for c in cont:
-    tmp = hex(ord(c)).replace("0x", "")
+    tmp = hex(c).replace("0x", "")
     if (len(tmp) < 2): tmp = "0"+tmp
     lin += "\\x"+ tmp
 
