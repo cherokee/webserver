@@ -70,4 +70,3 @@ vserver!1!rule!20!encoder!deflate = forbid
 
 The accepted values are `allow`, `forbid`, `1` and `0`; leaving the key
 out keeps whatever a previous rule set.
-

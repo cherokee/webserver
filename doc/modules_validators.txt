@@ -80,4 +80,3 @@ vserver!1!rule!20!auth!realm = private area
 vserver!1!rule!20!auth!passwdfile = /var/www/passwd.htpasswd
 vserver!1!rule!20!auth!users = alice,bob
 ----
-

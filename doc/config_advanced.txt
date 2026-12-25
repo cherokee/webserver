@@ -161,4 +161,3 @@ A few server keys have no cherokee-admin panel and can only be set in
 |`server!readable_errors` |Render server error messages for humans. On by default, except in cherokee-admin child processes, which need machine-readable output.
 |`server!themes_dir`      |Directory holding the directory-listing themes. Default `<prefix>/share/cherokee/themes`.
 |==================================================================
-

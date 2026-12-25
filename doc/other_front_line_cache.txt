@@ -3,17 +3,17 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:other.html[Other information]
 
-Cherokee has very sophisticated content caching mechanisms, 
-allowing it to cache anything (static files, dynamic content, etc.).  
-Cherokee's NEW version 1.2.3 Front-line Cache 
-replaces well known independent front-line caches (i.e., Varnish, Squid, etc.).  
-Independent front-line caches add additional latency to requests due to 
-TCPIP network based round-trips to check whether or not the content has 
-already been cached. With Cherokee, the front-line cache built in so 
+Cherokee has very sophisticated content caching mechanisms,
+allowing it to cache anything (static files, dynamic content, etc.).
+Cherokee's NEW version 1.2.3 Front-line Cache
+replaces well known independent front-line caches (i.e., Varnish, Squid, etc.).
+Independent front-line caches add additional latency to requests due to
+TCPIP network based round-trips to check whether or not the content has
+already been cached. With Cherokee, the front-line cache built in so
 there are is no unnecessary network overhead due to caching.
 
 Front-line cache accelerates HTTP delivery even on content-heavy
-dynamic websites (see example and notes on caching where cookies exist 
+dynamic websites (see example and notes on caching where cookies exist
 and how to selectively ignore cookies).
 
 Caching policies can be specified on a per-rule basis. Caching of
@@ -24,9 +24,9 @@ content is decided by two things:
 . Whatever is specified in the matching rule.
 
 Caching can be customized for each and every rule of your virtual
-server's configuration, by specifying any of the three settings 
+server's configuration, by specifying any of the three settings
 available on a per-rule basis in the <tt>Content Caching</tt> section:
-<em>Leave unset</em>, <em>Allow</em> and <em>Forbid</em>. 
+<em>Leave unset</em>, <em>Allow</em> and <em>Forbid</em>.
 
 . <em>Leave unset</em> option means that whenever a rule is applied it will not
 change the status of the caching setting that has been inherited from
@@ -46,7 +46,7 @@ Any HTTP content can be cached by Cherokee, except the following:
 
 . Responses to user petitions requesting specific ranges.
 
-. Responses where the back-end sets a cookie (although you can tell Cherokee 
+. Responses where the back-end sets a cookie (although you can tell Cherokee
 to ignore such cookies).
 
 By default, content that includes cookies are not cached, but the
@@ -54,9 +54,9 @@ setting to allow caching on a rule gives you the ability to
 disregard cookies using regular expressions (so even that content
 can be cached).
 
-Cherokee's rules provide for great flexibility and control over caching. 
-For instance, take the following example where we never cache content from a 
-restricted "members" section of a website, while allowing Cherokee to always 
+Cherokee's rules provide for great flexibility and control over caching.
+For instance, take the following example where we never cache content from a
+restricted "members" section of a website, while allowing Cherokee to always
 cache the contents of another section of the website regardless of presence of cookies,
 by prepending two rules to the behavior rule list:
 
