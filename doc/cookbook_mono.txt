@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Mono 1.9 and ASP.NET with Cherokee 0.99 in
+2009. Kept for reference; it has not been verified against later Mono
+releases.
+
 To run ASP.NET applications with Cherokee, you will need to install
 link:http://www.mono-project.com/[Mono]. The Mono Project is a UNIX
 version of the Microsoft .NET development platform aimed at enabling

@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Concrete5 3.3.1 with Cherokee 0.99 in 2009.
+Kept for reference; it has not been verified against later releases of
+either one.
+
 Setting up link:http://www.concrete5.org/[Concrete5] with Cherokee is really
 easy. A configuration wizard is provided that can either be used to
 install Concrete5 as a new dedicated Virtual Server, or to set it up

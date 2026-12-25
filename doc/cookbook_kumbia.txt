@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for the Kumbia PHP Framework in 2009. Kept for
+reference; it has not been verified against later releases.
+
 link:http://www.kumbiaphp.com/[Kumbia] is a free web framework written
 in PHP5. Configuring Cherokee to run with Kumbia is almost trivial.
 

@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Trac 0.12 with Cherokee 1.2 in 2011. Kept
+for reference; it has not been verified against later Trac releases.
+
 This recipe will install link:http://trac.edgewall.org[Trac]: an
 integrated SCM and Project Management solution that gets along very
 well with Cherokee.

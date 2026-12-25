@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for SugarCRM 5.5 with Cherokee 0.99 in 2009.
+Kept for reference; it has not been verified against later releases.
+
 For this recipe we will be using
 link:http://www.sugarcrm.com/crm/download/sugar-suite.html[Sugar
 Community Edition 5.5], which is the latest freely distributable

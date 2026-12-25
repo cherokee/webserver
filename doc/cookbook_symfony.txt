@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Symfony 1.2 with Cherokee 0.99 in 2009.
+Kept for reference; it has not been verified against later Symfony
+releases.
+
 If you need to deploy a Symfony application with Cherokee, the
 configuration is trivial. You will find a `Wizard` that can be used
 both to deploy the application under a dedicated `Virtual Server` and

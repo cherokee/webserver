@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Joomla 1.5 with Cherokee 1.2 in 2011. Kept
+for reference; it has not been verified against later Joomla releases.
+
 Setting up link:http://www.joomla.org/[Joomla] with Cherokee is really
 easy. This recipe documents installing Joomla 1.5.x into a dedicated
 virtual server and configuring Cherokee by hand.

@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for GNU Mailman in 2009. Kept for reference; it
+has not been verified against later releases of either one.
+
 link:http://www.gnu.org/software/mailman/[GNU Mailman] is the
 most spread software for managing mailing-lists.
 

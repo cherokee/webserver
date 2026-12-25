@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: this describes cross-compiling the Windows build with
+MinGW. The Windows support code has been removed from Cherokee, so the
+recipe no longer applies.
+
 [[linux2win32]]
 == Cherokee-Win32 from Linux
 

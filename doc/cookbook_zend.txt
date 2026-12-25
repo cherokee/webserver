@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Zend Framework 1.9 with Cherokee 0.99 in
+2009. Kept for reference; it has not been verified against later
+releases.
+
 The link:http://framework.zend.com/[Zend Framework] is a PHP framework
 focused on building more secure, reliable, and modern Web 2.0
 applications & web services.

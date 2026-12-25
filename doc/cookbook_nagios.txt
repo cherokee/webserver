@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Nagios 3 in 2009. Kept for reference; it
+has not been verified against later Nagios releases.
+
 Nagios is a host, service and network monitoring program. It is very
 extended and can be up and running in 15 minutes just by following the
 link:http://nagios.sourceforge.net/docs/3_0/quickstart.html[Quickstart

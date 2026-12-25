@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for WordPress 3.0.5 with Cherokee 1.2 in 2011.
+Kept for reference; it has not been verified against later WordPress
+releases.
+
 Setting up link:http://wordpress.org/[WordPress] with Cherokee is
 really easy. This recipe describes the WordPress 3.0.5 installation,
 which is the latest release at the time of writing.

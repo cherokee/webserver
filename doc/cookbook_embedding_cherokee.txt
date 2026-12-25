@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: kept from the 2010-era manual. It has not been re-
+verified and mostly points at the Elphel camera wiki below.
+
 [[elphel]]
 == Elphel Cameras:
 These are network cameras that can provide high-resolution at high

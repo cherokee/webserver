@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for phpMyAdmin 3.1.2 with Cherokee 0.99 in
+2009. Kept for reference; it has not been verified against later
+phpMyAdmin releases.
+
 Setting up link:http://www.phpmyadmin.net[phpMyAdmin] to work with
 Cherokee is trivial, as Cherokee already provides everything that is
 needed to work.

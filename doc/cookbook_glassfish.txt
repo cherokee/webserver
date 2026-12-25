@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for GlassFish v2 in 2009. Kept for reference;
+it has not been verified against later releases of either one.
+
 Supporting Java with Cherokee is almost trivial using
 link:https://glassfish.dev.java.net[GlassFish], an enterprise class
 Java EE 5 application server.

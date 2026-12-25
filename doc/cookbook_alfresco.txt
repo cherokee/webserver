@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Alfresco Labs 3c with Cherokee 0.99 in
+2009. Kept for reference; it has not been verified against later
+releases of either one.
+
 For this recipe we will be using
 link:http://wiki.alfresco.com/wiki/Download_Alfresco_Community_Network[Alfresco
 Labs 3c], the community supported release.

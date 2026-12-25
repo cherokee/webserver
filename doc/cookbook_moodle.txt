@@ -3,6 +3,10 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Moodle 2.0 with Cherokee 1.2 in 2011. Kept
+for reference; it has not been verified against later Moodle releases.
+
 Running link:http://moodle.org/[Moodle] on Cherokee is easy to
 do. Since Moodle has relatively high requirements (1GB RAM is
 recommended), it is actually a very good idea to run a high

@@ -3,6 +3,11 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
+[NOTE]
+Archived recipe: written for Liferay Portal 5.1 with Cherokee 1.2 in
+2011. Kept for reference; it has not been verified against later Liferay
+releases.
+
 This recipe goes through a manual installation.
 
 For this recipe we will be using
