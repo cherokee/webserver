@@ -567,7 +567,6 @@ img.icon_chooser_selected {
 
 #announcements-box ul li { border-bottom: 1px dotted #def; padding:4px 0; margin: 4px 0;}
 .tweet-date { display: block; text-align: right; color: #aaa; font-size: 80%; margin-top: 4px;}
-#twitter-link { background: #fff url(/static/images/other/twitter.png) no-repeat; padding: 4px 0 0 24px; margin-top: 16px; height: 24px;}
 
 #launch-button {
     float: right;

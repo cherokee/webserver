@@ -16,5 +16,5 @@ image::media/images/admin_index.png[Home]
 
 This section also enables you to change cherokee-admin's current user
 language. It also offers a support box with links to the documentation,
-the community and the issue tracker, and a small Community bar with the
-project's website, code repository and social channels.
+the mailing list archive and the issue tracker, and a small Community
+bar with the project's website, Facebook page and GitHub repository.

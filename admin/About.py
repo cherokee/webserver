@@ -30,17 +30,16 @@ URL_ABOUT_CONTENT = "/about-cherokee"
 COPYRIGHT_NOTICE = """Copyright © 2001-2014 Alvaro Lopez Ortega. All Rights Reserved."""
 BROUGHT_TO_YOU   = """
 <p>The Cherokee Web Server is proudly brought to you by Alvaro Lopez Ortega
-(contact info: <a href="mail:alvaro@alobbs.com">E-Mail</a>,
+(contact info: <a href="mailto:alvaro@alobbs.com">E-Mail</a>,
 <a href="http://www.alobbs.com/" target="_blank">Website</a>,
 <a href="http://linkedin.com/in/alobbs" target="_blank">LinkedIn</a>,
-<a href="http://plus.google.com/103812555513034042317" target="_blank">Google+</a>,
 <a href="http://twitter.com/alobbs" target="_blank">Twitter</a>,
 <a href="http://www.facebook.com/alobbs" target="_blank">Facebook</a>),
 with the invaluable help of the Cherokee community.</p>
 """
 
 CONTRIBUTORS = """
-<p>Many people have contributed with the <a href="http://www.cherokee-project.com/" target="_blank">Cherokee Project</a> during the last years. Please, refer to the <a href="https://groups.google.com/forum/#!forum/cherokee-http">Mailing List archive</a> for the acknowledges.</p>
+<p>Many people have contributed with the <a href="http://www.cherokee-project.com/" target="_blank">Cherokee Project</a> during the last years. Please, refer to the <a href="https://groups.google.com/g/cherokee-http">Mailing List archive</a> for the acknowledges.</p>
 <p>Special recognition to the following people for their significant, long-term contributions:</p>
 <ul>
   <li>Antonio Pérez</li>
