@@ -61,6 +61,12 @@ NOTE_FORBID_2      = N_('First edit the offending rule(s)')
 NOTE_ADD_VARIABLE  = N_('Name of the environment variable')
 NOTE_ADD_VALUE     = N_('Value of the environment variable')
 NOTE_CLONE_DIALOG  = N_('The selected Information Source is about to be cloned.')
+NOTE_TLS           = N_('Connect to the source over TLS. Requires a TLS back-end configured in the General section.')
+NOTE_TLS_VERIFY    = N_('Verify the source certificate chain and its host name. Leave it enabled unless you know exactly what you are doing.')
+NOTE_TLS_CA        = N_('PEM file or directory with the CA certificates trusted for this source. Empty uses the system default paths.')
+NOTE_TLS_CLIENT_CERT = N_('PEM file with the client certificate and its chain, for back ends that require a client certificate.')
+NOTE_TLS_CLIENT_KEY  = N_('Private key matching the client certificate. Encrypted keys are refused at startup.')
+NOTE_TLS_SNI       = N_('Name to verify and to send as SNI. Defaults to the source host name; IP addresses never send SNI.')
 
 HELPS = [('config_info_sources', N_("Information Sources"))]
 
@@ -284,6 +290,14 @@ class Render_Source:
         table.Add (_('Type'),       CTK.ComboCfg ('source!%s!type'%(num), trans_options(SOURCE_TYPES)), _(NOTE_TYPE))
         table.Add (_('Nick'),       CTK.TextCfg ('source!%s!nick'%(num), False), _(NOTE_NICK))
         table.Add (_('Connection'), CTK.TextCfg ('source!%s!host'%(num), False), _(NOTE_HOST))
+        table.Add (_('TLS'),        CTK.CheckCfgText ('source!%s!tls'%(num), False, _('Enabled')), _(NOTE_TLS))
+
+        if int(CTK.cfg.get_val ('source!%s!tls'%(num), "0")):
+            table.Add (_('Verify Certificate'), CTK.CheckCfgText ('source!%s!tls_verify'%(num), True, _('Enabled')), _(NOTE_TLS_VERIFY))
+            table.Add (_('CA File'),            CTK.TextCfg ('source!%s!tls_ca_file'%(num), True), _(NOTE_TLS_CA))
+            table.Add (_('Client Certificate'), CTK.TextCfg ('source!%s!tls_client_cert'%(num), True), _(NOTE_TLS_CLIENT_CERT))
+            table.Add (_('Client Key'),         CTK.TextCfg ('source!%s!tls_client_key'%(num), True), _(NOTE_TLS_CLIENT_KEY))
+            table.Add (_('SNI Name'),           CTK.TextCfg ('source!%s!tls_sni'%(num), True), _(NOTE_TLS_SNI))
 
         if tipe == 'interpreter':
             NOTE_INTERPRETER = _(NOTE_INTERPRETER1) + '<br/>' + '<b>%s</b>'%(_(NOTE_INTERPRETER2))
