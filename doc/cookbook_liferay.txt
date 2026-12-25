@@ -9,12 +9,7 @@ Last checked:
 Cookbook: Setting up Liferay
 ----------------------------
 
-You could just use the automatic installer present in the Cherokee
-Market. It would download and install everything, and make the
-necessary adjustments for you, both to Cherokee and your system.
-
-But for those wanting to do everything manually, here is what you
-should do.
+This recipe goes through a manual installation.
 
 For this recipe we will be using
 link:http://www.liferay.com/web/guest/downloads/portal[Liferay Portal

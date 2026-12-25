@@ -10,31 +10,12 @@ Cookbook: Setting up Joomla
 ---------------------------
 
 Setting up link:http://www.joomla.org/[Joomla] with Cherokee is really
-easy. Joomla is offered through the Cherokee Market and can be
-automatically installed as a new dedicated Virtual Server, or to set
-it up inside a Directory.
-
-This recipe contains sections detailing how to:
-. Configure Cherokee for either installation mode using the Market.
-. Install Joomla v1.5.14 which is the last one available at the time
-of writing.
-. Configure Cherokee manually.
-
-[[market_configuration]]
-Configure Cherokee using the Market
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The easiest way is to look for the application in the Market and
-follow the point and click interface.
-
-However, these are the steps for those wanting to install it manually.
+easy. This recipe documents installing Joomla 1.5.x into a dedicated
+virtual server and configuring Cherokee by hand.
 
 [[manual_configuration]]
 Configuring Cherokee manually
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The Market can handle both series of Joomla, 1.5.x and 1.6.x. This manual
-process was documented for 1.5.x and might not work for 1.6.x.
 
 You will need PHP support correctly configured in Cherokee, and PHP
 with the MySQL module installed. For this you will require php-cgi

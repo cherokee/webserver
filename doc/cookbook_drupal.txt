@@ -13,11 +13,8 @@ Setting up link:http://drupal.org/[Drupal] with Cherokee is really
 easy. This recipe describes the Drupal 6.x installation, which is the
 latest release at the time of writing.
 
-Of course you can always access Drupal and have it automatically
-downloaded and deployed through the `Market` section, but should you
-decide to install it manually here are the steps to follow.
-
-You will need PHP support correctly configured in Cherokee, and PHP
+This recipe takes you through a manual installation. You will need PHP
+support correctly configured in Cherokee, and PHP
 with the MySQL module installed. The default configuration already
 provides a valid PHP configuration for Cherokee if you have php-cgi
 installed, but you can follow the appropriate recipe about

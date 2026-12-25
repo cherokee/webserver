@@ -54,21 +54,8 @@ installation instructions] on the official site.
 
 Cherokee
 ~~~~~~~~
-The configuration on Cherokee's side is quite simple. In fact, the
-configuration of Cherokee is so simple that you can find the
-application in the Market and have it deployed within seconds. You
-will be asked for the minimal information required, and everything
-else will be handled for you.
-
-By now, your Trac installation should be up and running. Try it out!
-
-.Complete Trac installation
-image::media/images/cookbook_trac.png[Trac]
-
-If you used the Market, you can skip the rest of the document. It only
-details what manual steps must be taken.
-
-You will only need to know that you can spawn Trac as an SCGI process.
+The configuration on Cherokee's side is quite simple. You only need to
+know that you can spawn Trac as an SCGI process.
 
 .Command to launch Trac
 -------
@@ -123,3 +110,8 @@ files: `/usr/share/trac/htdocs/`
 
 .Static files
 image::media/images/cookbook_trac_static.png[Static files]
+
+By now, your Trac installation should be up and running. Try it out!
+
+.Complete Trac installation
+image::media/images/cookbook_trac.png[Trac]

@@ -20,7 +20,6 @@ link:config.html[Configuration]: Set up process explained
 
   . link:config_walkthrough.html[Walkthrough]: Overview and walkthrough.
   . link:config_index.html[Home]: Main section.
-  . link:config_market.html[Market]: Entry point to the Cherokee Market
   . link:config_status.html[Status]: Server status information.
   . link:config_general.html[General]: General settings.
   . link:config_virtual_servers.html[Virtual servers]: Server definition.
@@ -149,11 +148,7 @@ link:dev.html[Development info]: Things of interest to developers
   . link:dev_qa.html[Quality Assurance]: Some info about QA in Cherokee.
   . link:dev_ctk.html[CTK]: Dive into the Cherokee Toolkit
 
-*********************************
-link:distro.html[Cherokee's Distribution]: Web Apps distribution on Cherokee
-*********************************
 
-  . link:distro_dev_intro.html[Introduction to Development]: How to build a package.
 
 
 ////////////////////////////////////////////////////

@@ -21,19 +21,13 @@ requirements] at Moodle's site. Don't worry about this point. The
 installer will detail exactly what are the missing modules, soy you
 can install whatever you need during that part of the process.
 
-Cherokee can be configured in a breeze thanks to the Cherokee
-Market. After deploying it automatically you can feel free to manually
-tune whatever parameters you see fit, but no more intervention is
-really needed.
-
 [[manual_configuration]]
-Setting up Moodle manually
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Setting up Moodle
+~~~~~~~~~~~~~~~~~
 
-Using the Market is the recommended option to set up Moodle on
-Cherokee. However, should you wish to do it manually you will just
-need PHP support correctly configured in Cherokee. Please refer to the
-PHP Wizard or to the pertaining documentation section about
+Setting up Moodle on Cherokee requires nothing more than PHP support
+correctly configured in Cherokee. Please refer to the PHP Wizard or to
+the documentation section about
 link:cookbook_php.html[setting up PHP] in case you don't have it
 available for some reason.
 
