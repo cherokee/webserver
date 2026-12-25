@@ -164,10 +164,19 @@ malformed/truncated handshake, close_notify and abrupt-close robustness
 rejection (`329`) and slow-reader backpressure/clean shutdown (`330`).
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
-`LocalServer` temporary-worker context manager used by tests such as
-`328-TLS-Handshake-Timeout.py`. `325-TLS-Config.py` still carries its own
-temporary-worker plumbing; consolidating it on a framework-provided
-server lifecycle helper is planned in the offline TLS plan. For
+`LocalServer` temporary-worker context manager. Use `LocalServer` for
+any test that needs a private server-wide configuration instead of
+duplicating config templates and process plumbing:
+
+- `LocalServer(extra_server=..., extra_vserver=...)` gives an isolated
+  document root, log, port and pid file, and cleans up on exit.
+- `start()` plus `wait_tls()` (or `try_check(callable)`) runs a worker
+  that is expected to come up; `try_check` retries the callable while
+  the connection is refused and returns its result.
+- `expect_failure()` runs the worker to completion and returns
+  `(returncode, output)` for startup-validation tests (`325`).
+
+Tests `325` and `328` use this helper. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

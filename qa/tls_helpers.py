@@ -262,7 +262,8 @@ class LocalServer:
             "extra_vserver": self.extra_vserver,
         }
 
-    def start (self):
+    def _prepare (self):
+        """Create the temp tree, pick a port and write the config file."""
         self.tempdir = tempfile.mkdtemp (prefix="cherokee_tls_")
         try:
             www = os.path.join (self.tempdir, "www")
@@ -274,7 +275,14 @@ class LocalServer:
             cfg = os.path.join (self.tempdir, "cherokee.conf")
             with open (cfg, "w") as f:
                 f.write (self._config (self.port))
+        except Exception:
+            self.stop ()
+            raise
+        return cfg
 
+    def start (self):
+        cfg = self._prepare ()
+        try:
             self.log_path = os.path.join (self.tempdir, "worker.log")
             self._log = open (self.log_path, "wb")
             self.proc = subprocess.Popen (
@@ -285,7 +293,51 @@ class LocalServer:
             raise
         return self.port
 
+    def expect_failure (self, timeout=10):
+        """Run the worker and wait for startup to fail.
+
+        Returns ``(returncode, output)``.  ``returncode`` is ``None`` when
+        the worker neither failed nor exited within `timeout` seconds.
+        """
+        try:
+            cfg = self._prepare ()
+            try:
+                proc = subprocess.run (
+                    [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    timeout=timeout)
+            except subprocess.TimeoutExpired:
+                return None, ""
+            return proc.returncode, proc.stdout.decode ("utf-8", "replace")
+        finally:
+            self.stop ()
+
+    def try_check (self, check, timeout=8):
+        """Wait for the worker to accept connections, then run `check`.
+
+        `check` is called with the port and its result is returned as soon
+        as it stops raising connection errors.  Returns ``False`` when the
+        worker exits, the timeout expires or `check` reports a TLS error.
+        """
+        deadline = time.time () + timeout
+        while time.time () < deadline:
+            if self.proc is None or self.proc.poll () is not None:
+                return False
+            try:
+                return check (self.port)
+            except (ConnectionRefusedError, socket.timeout, TimeoutError):
+                time.sleep (0.1)
+            except ssl.SSLError:
+                return False
+            except OSError as e:
+                if e.errno in (errno.ECONNREFUSED, errno.EAGAIN):
+                    time.sleep (0.1)
+                    continue
+                return False
+        return False
+
     def wait_tls (self, timeout=8):
+        """Wait until the worker completes a TLS handshake."""
         deadline = time.time () + timeout
         while time.time () < deadline:
             if self.proc is None or self.proc.poll () is not None:

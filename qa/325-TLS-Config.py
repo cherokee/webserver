@@ -1,36 +1,8 @@
 from base import *
 
-from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
-                  CHEROKEE_THEMES, SSL_CERT_FILE, SSL_CERT_KEY_FILE)
-import errno
-import os
-import shutil
-import socket
 import ssl
-import subprocess
-import tempfile
-import time
 
-CONF = """
-server!tls = libssl
-server!bind!1!port = %(port)d
-server!bind!1!interface = 127.0.0.1
-server!bind!1!tls = 1
-server!pid_file = %(pid_file)s
-server!module_dir = %(mods)s
-server!module_deps = %(deps)s
-server!themes_dir = %(themes)s
-%(extra_server)s
-
-vserver!1!nick = default
-vserver!1!document_root = %(www)s
-vserver!1!ssl_certificate_file = %(cert)s
-vserver!1!ssl_certificate_key_file = %(key)s
-%(extra_vserver)s
-vserver!1!rule!1!match = default
-vserver!1!rule!1!handler = common
-vserver!1!error_writer!type = stderr
-"""
+from tls_helpers import LocalServer, connect
 
 
 class Test (TestBase):
@@ -42,109 +14,20 @@ class Test (TestBase):
     def Precondition (self):
         return self.is_ssl
 
-    def _free_port (self):
-        s = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
-        s.bind (("127.0.0.1", 0))
-        port = s.getsockname()[1]
-        s.close ()
-        return port
-
-    def _config (self, port, tempdir, extra_server="", extra_vserver=""):
-        lines = {
-            "port":         port,
-            "pid_file":     os.path.join (tempdir, "cherokee.pid"),
-            "mods":         os.path.abspath (CHEROKEE_MODS),
-            "deps":         os.path.abspath (CHEROKEE_DEPS),
-            "themes":       os.path.abspath (CHEROKEE_THEMES),
-            "extra_server": extra_server,
-            "www":          tempdir,
-            "cert":         os.path.abspath (SSL_CERT_FILE),
-            "key":          os.path.abspath (SSL_CERT_KEY_FILE),
-            "extra_vserver": extra_vserver,
-        }
-        return CONF % lines
+    def _handshake (self, port, ciphers=None, max_version=None):
+        sock = connect ("127.0.0.1", port, ciphers=ciphers,
+                        max_version=max_version, timeout=3)
+        try:
+            return sock.version(), sock.cipher ()[0]
+        finally:
+            sock.close ()
 
     def _run_failure (self, extra_server, extra_vserver):
-        tempdir = tempfile.mkdtemp (prefix="cherokee_tls325_")
-        try:
-            cfg = os.path.join (tempdir, "cherokee.conf")
-            with open (cfg, "w") as f:
-                f.write (self._config (self._free_port (), tempdir,
-                                       extra_server, extra_vserver))
-            try:
-                p = subprocess.run ([os.path.abspath (CHEROKEE_PATH), "-C", cfg],
-                                    stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT,
-                                    timeout=10)
-            except subprocess.TimeoutExpired:
-                return None, ""
-            return p.returncode, p.stdout.decode ("utf-8", "replace")
-        finally:
-            shutil.rmtree (tempdir, ignore_errors=True)
-
-    def _handshake (self, port, ciphers=None, max_version=None):
-        ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
-        ctx.verify_mode    = ssl.CERT_NONE
-        if ciphers is not None:
-            ctx.set_ciphers (ciphers)
-        if max_version is not None:
-            ctx.maximum_version = max_version
-
-        raw = socket.create_connection (("127.0.0.1", port), 0.5)
-        raw.settimeout (3)
-        try:
-            s = ctx.wrap_socket (raw)
-        except Exception:
-            raw.close ()
-            raise
-        try:
-            return s.version(), s.cipher()[0]
-        finally:
-            s.close ()
+        return LocalServer (extra_server, extra_vserver).expect_failure ()
 
     def _pipe_with_worker (self, extra_server, extra_vserver, check):
-        tempdir = tempfile.mkdtemp (prefix="cherokee_tls325_")
-        proc    = None
-        logf    = None
-        try:
-            port = self._free_port ()
-            cfg  = os.path.join (tempdir, "cherokee.conf")
-            with open (cfg, "w") as f:
-                f.write (self._config (port, tempdir,
-                                       extra_server, extra_vserver))
-
-            logf = open (os.path.join (tempdir, "worker.log"), "wb")
-            proc = subprocess.Popen ([os.path.abspath (CHEROKEE_PATH), "-C", cfg],
-                                     stdout=logf, stderr=subprocess.STDOUT)
-
-            deadline = time.time () + 8
-            while time.time () < deadline:
-                if proc.poll () is not None:
-                    return False
-                try:
-                    return check (port)
-                except (ConnectionRefusedError, socket.timeout, TimeoutError):
-                    time.sleep (0.1)
-                except ssl.SSLError:
-                    return False
-                except OSError as e:
-                    if e.errno in (errno.ECONNREFUSED, errno.EAGAIN):
-                        time.sleep (0.1)
-                        continue
-                    return False
-            return False
-        finally:
-            if proc is not None and proc.poll () is None:
-                proc.terminate ()
-                try:
-                    proc.wait (timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill ()
-                    proc.wait ()
-            if logf is not None:
-                logf.close ()
-            shutil.rmtree (tempdir, ignore_errors=True)
+        with LocalServer (extra_server, extra_vserver) as srv:
+            return srv.try_check (check)
 
     def _client_supports_cipher (self, name):
         try:

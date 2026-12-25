@@ -67,5 +67,6 @@ constants.h
 contrib/cherokee
 performance.conf.sample
 qa/conf.py
+qa/ssl-keys/
 stamp-h1
 INSTALL
