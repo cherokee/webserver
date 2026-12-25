@@ -364,7 +364,7 @@ ssl-keys/ca.key:
 	mkdir -p ssl-keys
 	@OPENSSL_BIN@ genrsa -out ssl-keys/ca.key 2048
 ssl-keys/client.csr: ssl-keys/client.key
-	@OPENSSL_BIN@ req -batch -new -key ssl-keys/client.key -out ssl-keys/client.csr -subj "/CN=cherokee-qa-client"
+	@OPENSSL_BIN@ req -batch -config openssl.cnf -new -key ssl-keys/client.key -out ssl-keys/client.csr -subj "/CN=cherokee-qa-client"
 ssl-keys/client.key:
 	mkdir -p ssl-keys
 	@OPENSSL_BIN@ genrsa -out ssl-keys/client.key 2048
