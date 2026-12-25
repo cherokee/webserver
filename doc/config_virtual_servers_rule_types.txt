@@ -3,86 +3,378 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:config.html[Configuration] -> link:config_virtual_servers.html[Virtual servers]
 
-There are many types of rules available on Cherokee, and each one
-allows you to define specific ways of matching HTTP requests. Further
-more, the behavior can be combined by defining complex rules that
-apply boolean operations to the basic rule types, so the possibilities
-are endless. Some times a specific behavior can be achieved following
-completely different paths: for instance, you can match the requests
-for a specific file type either by using the `Extensions` rule type or
-the `Regular Expressions` type. Be advised that some rule types are
-inherently more efficient than others, so you should stick to the
-simplest and fastest approach.
+A rule matches a request based on one piece of it: the path, a file
+extension, a header, the client address, and so on. Every rule names
+its type with `match = <type>` and passes the type's parameters under
+`match!`:
 
-This is the list of available rule types:
+----
+vserver!1!rule!10!match = directory
+vserver!1!rule!10!match!directory = /admin
+----
 
-  * **Directory**: The entry Directory encloses a group of directives which will
-    apply only to the named directory and sub-directories of that directory.
+Rules are checked in descending numeric priority (rule 30 before rule
+10). The first match that reaches a handler with `final` set decides
+the response. Some behaviour can be written with more than one type:
+extensions can be matched with `extensions` or with a `request`
+regular expression. Use the simpler type where it works; it is cheaper.
 
-  * **Extensions**: The entry Extensions doesn't care about directories, it will
-    just look for the extension of the object requested.
+Two groups of rules exist besides the basic match types: the logical
+combinators (`and`, `or`, `not`) and the `default` rule that matches
+everything.
 
-  * **Regular Expressions**: The Request entry provides a powerful way to apply
-    custom options to requests. It is a complement for the Directory and Extension
-    entries. Basically, there are two differences between them:
+== Basic rule types
 
-    - It uses regular expressions to define the requests in which the configuration
-      will be applied.
+[[directory]]
+=== Directory
+Matches requests whose path is inside a given directory and its
+subdirectories.
 
-    - These entries are able to use the connection parameters (both pathinfo
-      and query string). In this way it is possible to set rules based on
-      parameter values.
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter   |Type   |Description
+|`directory` |String |Path prefix, for example `/admin`
+|====================================================================
 
-  * **Header**: This type of rule is used to modify the behavior in
-      response to the contents of HTTP headers. A regular expression
-      is needed to match against. This kind of rule can be used to
-      provide alternative contents to a specific type of users. For
-      example, it can check if the HTTP referer header references
-      specific domains to allow or deny the delivery of the requested
-      information.
+----
+vserver!1!rule!10!match = directory
+vserver!1!rule!10!match!directory = /admin
+vserver!1!rule!10!handler = file
+----
 
-  * **File Exists**: This type of rule will only be applied if a
-      certain file (or a file among a list of provided file names) is
-      present. An I/O cache specific setting for the rule can be
-      configured in the `Rule` tab. If enabled, it will speed up the
-      file detection during the rule evaluation. This improves
-      performance but is not recommended when the directory contents
-      change dynamically. This type of rule can also be used to match
-      any file. For example, it can be configured to serve static
-      files and fall through to another rule if the HTTP request is
-      for a resource of dynamic nature.
+[[extensions]]
+=== Extensions
+Matches when the request path ends in one of the given extensions. The
+comparison is case-sensitive, so list each case you want to match
+(`iso,ISO`) or use a Regular Expression rule with `(?i)`.
 
-  * **HTTP method**: These rules are applied whenever the selected HTTP
-      method is used. You can configure these to respond to a request
-      of type GET, POST, HEAD, PUT, OPTIONS, DELETE, TRACE, CONNECT,
-      COPY, LOCK, MKCOL, MOVE, NOTIFY, POLL, PROPFIND, PROPPATCH,
-      SEARCH, SUBSCRIBE, UNLOCK or UNSUBSCRIBE.
+[cols="24%,14%,62%",options="header"]
+|====================================================================
+|Parameter          |Type |Description
+|`extensions`       |List |Comma-separated extensions, for example `jpg,jpeg`
+|`check_local_file` |Bool |Also require the target file to exist on disk (default off)
+|`iocache`          |Bool |Use the I/O cache for that check (default on)
+|====================================================================
 
-  * **Incoming IP/Port**: If the server is running on several ports,
-      this rule type will let you specify to which port's petitions
-      will it apply.
+----
+vserver!1!rule!20!match = extensions
+vserver!1!rule!20!match!extensions = jpg,jpeg,png
+vserver!1!rule!20!handler = file
+----
 
-  * **SSL / TLS**: This rule type is applied to incoming HTTPS
-      connections.
+[[request]]
+=== Regular expression
+Matches the request path against a PCRE regular expression.
 
-  * **Full Path**: Full path request to which content the
-      configuration will be applied. This means you can pinpoint a
-      list of files that will be specifically targeted by this rule
-      type.
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter |Type   |Description
+|`request` |String |Regular expression matched against the request path
+|====================================================================
 
-  * **Connected from**: will let you discriminate connections based on
-      the IP or SubNet from which these are originated.
+----
+vserver!1!rule!30!match = request
+vserver!1!rule!30!match!request = ^/api/v[0-9]+/
+vserver!1!rule!30!handler = proxy
+----
 
-  * **URL Argument**: will allow you to match a Regular Expressions to
-      the URL arguments, be it a specific one or any of the possible
-      arguments.
+[[header]]
+=== Header
+Matches a request header. By default the value of one header is matched
+against a regular expression; with `complete` set, the whole header
+block of the request is matched instead.
 
-  * **GeoIP**: If GeoIP support is present, this type of rules can be
-      added. The GeoIP library has to be present at build time for
-      this to happen. If enabled, specific behavior can be offered
-      depending on the country of origin of the requests to the web
-      server. Note that the country is determined by matching the IPs
-      to the actual list of countries handled by the library, so the
-      usage of proxies on the user side will render this resolution
-      mechanism inaccurate. An initial country must be added to the
-      rule, and more selections can be added in further steps.
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter  |Type   |Description
+|`header`   |String |Header to inspect, for example `Referer` (see below for supported names)
+|`type`     |String |`regex` (default) matches the value; `provided` only checks that the header is present
+|`match`    |String |Regular expression for `regex` and `complete` modes
+|`complete` |Bool   |Match `match` against the complete header block instead of one header
+|====================================================================
+
+The `header` parameter accepts the common request headers: `Accept`,
+`Accept-Charset`, `Accept-Encoding`, `Accept-Language`, `Authorization`,
+`Cache-Control`, `Connection`, `Content-Encoding`, `Content-Length`,
+`Content-Type`, `Cookie`, `DNT`, `Expect`, `Host`, `If-Modified-Since`,
+`If-None-Match`, `If-Range`, `Keep-Alive`, `Location`, `Range`,
+`Referer`, `Set-Cookie`, `Transfer-Encoding`, `Upgrade` and
+`User-Agent`.
+
+----
+vserver!1!rule!40!match = header
+vserver!1!rule!40!match!header = Referer
+vserver!1!rule!40!match!match = ^https://example\.com/
+vserver!1!rule!40!handler = file
+----
+
+----
+vserver!1!rule!41!match = header
+vserver!1!rule!41!match!header = User-Agent
+vserver!1!rule!41!match!type = provided
+vserver!1!rule!41!handler = custom_error
+vserver!1!rule!41!handler!error = 400
+----
+
+[[exists]]
+=== File exists
+Matches when one of the listed files exists in the request's
+directory. With `match_any` set, the rule matches when any file exists.
+
+[cols="24%,14%,62%",options="header"]
+|====================================================================
+|Parameter           |Type |Description
+|`exists`            |List |Comma-separated file names to look for
+|`match_any`         |Bool |Match when any file exists, without naming one
+|`match_only_files`  |Bool |Only match regular files (default on)
+|`match_index_files` |Bool |Take the directory index files into account (default on)
+|`iocache`           |Bool |Use the I/O cache for the check (default off)
+|====================================================================
+
+----
+vserver!1!rule!50!match = exists
+vserver!1!rule!50!match!exists = index.php
+vserver!1!rule!50!match!final = 0
+vserver!1!rule!50!handler = fcgi
+----
+
+----
+vserver!1!rule!51!match = exists
+vserver!1!rule!51!match!match_any = 1
+vserver!1!rule!51!handler = custom_error
+vserver!1!rule!51!handler!error = 404
+----
+
+[[method]]
+=== HTTP method
+Matches one HTTP method.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter |Type   |Description
+|`method`  |String |Method name, for example `GET` or `POST`
+|====================================================================
+
+----
+vserver!1!rule!60!match = method
+vserver!1!rule!60!match!method = POST
+vserver!1!rule!60!handler = fcgi
+----
+
+Any method Cherokee knows is accepted: `GET`, `POST`, `HEAD`, `PUT`,
+`OPTIONS`, `DELETE`, `TRACE`, `CONNECT`, `COPY`, `LOCK`, `MKCOL`,
+`MOVE`, `NOTIFY`, `POLL`, `PROPFIND`, `PROPPATCH`, `SEARCH`,
+`SUBSCRIBE`, `UNLOCK` and `UNSUBSCRIBE`.
+
+[[bind]]
+=== Incoming IP/Port
+Matches a connection that arrived on one of the listed listeners. The
+values are the numbers of the `server!bind!N` entries.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter  |Type   |Description
+|`bind!#`   |Number |Listener number from `server!bind!N`, one entry per value
+|====================================================================
+
+----
+vserver!1!rule!70!match = bind
+vserver!1!rule!70!match!bind!1 = 1
+vserver!1!rule!70!handler = file
+----
+
+[[tls]]
+=== SSL / TLS
+Matches when the connection is encrypted. It takes no parameters.
+
+----
+vserver!1!rule!80!match = tls
+vserver!1!rule!80!handler = file
+----
+
+[[fullpath]]
+=== Full path
+Matches when the resolved file path is one of the listed full paths.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter     |Type |Description
+|`fullpath!#`  |List |Full path to match, one entry per value
+|====================================================================
+
+----
+vserver!1!rule!90!match = fullpath
+vserver!1!rule!90!match!fullpath!1 = /var/www/private/secret.txt
+vserver!1!rule!90!handler = file
+----
+
+[[from]]
+=== Connected from
+Matches the remote address against a list of IP addresses, subnets or
+host names.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter |Type |Description
+|`from!#`  |List |IP address, subnet (`10.0.0.0/8`, `10.0.0.0/255.0.0.0`) or host name
+|====================================================================
+
+----
+vserver!1!rule!100!match = from
+vserver!1!rule!100!match!from!1 = 192.168.0.0/16
+vserver!1!rule!100!match!from!2 = 127.0.0.1
+vserver!1!rule!100!handler = file
+----
+
+[[url_arg]]
+=== URL argument
+Matches a regular expression against the request's query string, or
+against the value of one named argument.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter |Type   |Description
+|`arg`     |String |Optional argument name to match against; if omitted, the whole query string is matched
+|`match`   |String |Regular expression
+|====================================================================
+
+----
+vserver!1!rule!110!match = url_arg
+vserver!1!rule!110!match!arg = debug
+vserver!1!rule!110!match!match = ^1$
+vserver!1!rule!110!handler = custom_error
+vserver!1!rule!110!handler!error = 403
+----
+
+[[geoip]]
+=== GeoIP
+Matches the country of the client address. The GeoIP library must be
+present at build time (`--with-geoip`).
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter    |Type |Description
+|`countries`  |List |Comma-separated ISO country codes, for example `ES,US`
+|====================================================================
+
+----
+vserver!1!rule!120!match = geoip
+vserver!1!rule!120!match!countries = US,CA
+vserver!1!rule!120!handler = file
+----
+
+== Logical rules
+
+The `and`, `or` and `not` rule types take other rules as operands.
+Each operand is written under `match!left` or `match!right`, and the
+operand's own parameters go below it. `not` only uses `right`.
+
+* `and`: matches when both operands match.
+* `or`: matches when either operand matches.
+* `not`: matches when the operand does not.
+
+A rule that combines a directory with an extension:
+
+----
+vserver!1!rule!130!match = and
+vserver!1!rule!130!match!left = directory
+vserver!1!rule!130!match!left!directory = /blog
+vserver!1!rule!130!match!right = extensions
+vserver!1!rule!130!match!right!extensions = php
+vserver!1!rule!130!handler = fcgi
+----
+
+A rule that excludes a directory:
+
+----
+vserver!1!rule!140!match = not
+vserver!1!rule!140!match!right = directory
+vserver!1!rule!140!match!right!directory = /static
+vserver!1!rule!140!handler = custom_error
+vserver!1!rule!140!handler!error = 403
+----
+
+The operands can be logical rules themselves, so conditions can nest as
+deep as needed.
+
+== Default rule
+
+The `default` rule matches every request. There must be one at the end
+of the rule list (the lowest priority) to catch requests no other rule
+matched:
+
+----
+vserver!1!rule!1!match = default
+vserver!1!rule!1!handler = common
+----
+
+== Virtual server matching
+
+Separately from the rules, a virtual server decides which requests it
+answers by the `Host` header. Without a `match` key a virtual server is
+matched by its nickname (`vserver!N!nick`). A `vserver!N!match` key
+selects one of these matching types instead:
+
+[[wildcard]]
+=== Wildcards (`wildcard`)
+Matches host names against a list of wildcard strings.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter      |Type |Description
+|`domain!#`     |List |Host name or wildcard such as `*.example.com`
+|====================================================================
+
+----
+vserver!2!nick = example
+vserver!2!match = wildcard
+vserver!2!match!domain!1 = *.example.com
+vserver!2!match!domain!2 = example.com
+----
+
+[[rehost]]
+=== Regular expressions (`rehost`)
+Matches host names against a list of PCRE regular expressions.
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter   |Type |Description
+|`regex!#`   |List |Regular expression to match the host name against
+|====================================================================
+
+----
+vserver!3!nick = regex
+vserver!3!match = rehost
+vserver!3!match!regex!1 = (?i)^example\.(com|net)$
+----
+
+[[target_ip]]
+=== Server IP (`target_ip`)
+Matches the local address the connection was accepted on. Useful for
+the SNI workaround described in the link:cookbook_ssl.html[SSL
+cookbook].
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter |Type |Description
+|`to!#`    |List |IP address or subnet the connection was received on
+|====================================================================
+
+----
+vserver!4!nick = byip
+vserver!4!match = target_ip
+vserver!4!match!to!1 = 192.0.2.10
+----
+
+=== Combined matching (`or`)
+The `or` matching type combines two matching types, written under
+`match!left` and `match!right`:
+
+----
+vserver!5!nick = combined
+vserver!5!match = or
+vserver!5!match!left = wildcard
+vserver!5!match!left!domain!1 = *.example.org
+vserver!5!match!right = target_ip
+vserver!5!match!right!to!1 = 192.0.2.20
+----
