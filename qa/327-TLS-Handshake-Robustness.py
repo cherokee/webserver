@@ -1,9 +1,10 @@
 from base import *
 
-from tls_helpers import (client_hello, connect, has_server_hello,
-                         http_get, raw_exchange, tls_record,
-                         TLS12)
+from tls_helpers import (client_hello, connect, fragment_records,
+                         has_server_hello, http_get, memory_bio_handshake,
+                         raw_exchange, tls_record, TLS12)
 import os
+import ssl
 
 MODERN_CIPHERS = [0x009e, 0xc02f]
 
@@ -38,6 +39,48 @@ class Test (TestBase):
         fd = sock.detach ()
         os.close (fd)
 
+    def _fragmented_handshake (self, host, port):
+        """Complete a handshake whose ClientHello is split into tiny records.
+
+        Runs the client through MemoryBIO so the outgoing ClientHello can
+        be re-emitted as many one-byte records.  Only the first outgoing
+        chunk (the plaintext ClientHello) is fragmented: the encrypted
+        records that follow are authenticated as whole units.
+        """
+        state = {"first": True}
+        def fragment_first (data):
+            if state["first"]:
+                state["first"] = False
+                return fragment_records (data)
+            return None
+
+        try:
+            sslobj, sock, incoming, outgoing = memory_bio_handshake (
+                host, port, on_outgoing=fragment_first)
+            try:
+                sslobj.write (b"GET /tls327.txt HTTP/1.0\r\n"
+                              b"Host: localhost\r\n\r\n")
+                sock.sendall (outgoing.read ())
+                data = b""
+                while True:
+                    chunk = sock.recv (4096)
+                    if not chunk:
+                        break
+                    incoming.write (chunk)
+                    while True:
+                        try:
+                            part = sslobj.read (4096)
+                        except ssl.SSLWantReadError:
+                            break
+                        if not part:
+                            break
+                        data += part
+            finally:
+                sock.close ()
+        except Exception:
+            return False
+        return b"TLS327-OK" in data
+
     def Run (self, host, port):
         hello = client_hello (TLS12, MODERN_CIPHERS)
 
@@ -55,6 +98,11 @@ class Test (TestBase):
                 return -1
             if not self._alive (host, port):
                 return -1
+
+        # A ClientHello split across many small records must still be
+        # accepted and serve a request.
+        if not self._fragmented_handshake (host, port):
+            return -1
 
         # A normal HTTP/1.0 response must end with a TLS close_notify.
         # suppress_ragged_eofs=False turns an omitted close_notify into

@@ -187,8 +187,11 @@ client certificate modes (`324`), server-wide TLS configuration and
 startup validation (`325`), raw ClientHello policy enforcement (`326`),
 malformed/truncated handshake, close_notify and abrupt-close robustness
 (`327`), handshake timeout (`328`), client-initiated renegotiation
-rejection (`329`) and slow-reader backpressure/clean shutdown (`330`). The
-certificate and client-certificate boundaries (`331`) cover the server
+rejection (`329`), slow-reader backpressure/clean shutdown (`330`), the
+certificate and client-certificate boundaries (`331`) and worker
+restart with configuration reload (`332`), which also covers the
+`LocalServer` lifecycle helpers. The certificate and
+client-certificate boundaries (`331`) cover the server
 chain, hostname and validity checks, `ssl_verify_depth` limits,
 `tolerate` without a trust store, startup validation failures and SNI
 switching between vservers with different client-certificate policies.
@@ -272,8 +275,9 @@ that. The two modes are exclusive: a private-server test must not set
   extra binds (`server!bind!2!...`) or extra vservers (`vserver!2!...`).
   `tls=False` starts a plain HTTP listener without a certificate.
 - `start()` plus `wait_ready()` or `wait_tls()` runs a worker that is
-  expected to come up; `try_check(callable)` retries the callable while
-  the connection is refused and returns its result.
+  expected to come up (the wait helpers raise if `start()` was never
+  called); `try_check(callable)` retries the callable while the
+  connection is refused and returns its result.
 - `expect_failure()` runs the worker to completion and returns
   `(returncode, output)` for startup-validation tests (`325`).
 - `output()` returns the captured worker log, before or after stop.
@@ -287,7 +291,7 @@ that. The two modes are exclusive: a private-server test must not set
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.
 
-Tests `325` and `328` through `331` use these helpers. For
+Tests `325` and `328` through `332` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

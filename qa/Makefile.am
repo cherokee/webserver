@@ -352,6 +352,7 @@ run-tests.py \
 329-TLS-Renegotiation.py \
 330-TLS-Backpressure.py \
 331-TLS-CertBoundaries.py \
+332-TLS-Server-Restart.py \
 tls_helpers.py \
 openssl.cnf \
 ca-sign.cnf \
