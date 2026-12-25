@@ -27,14 +27,9 @@ should be as easy as:
 
 You should probably read all the link:dev.html[development info]
 section of the documentation, and go through the
-link:http://bugs.cherokee-project.com/[Cherokee Project Bugtracker] to
+link:https://github.com/cherokee/webserver/issues[issue tracker] to
 make sure you are not wasting your effort working on something already
-solved.
-
-Joining the
-link:https://groups.google.com/forum/#!forum/cherokee-http-dev[development list]
-and hanging out at the link:irc://irc.freenode.net/cherokee[#cherokee
-IRC channel] are also good ideas.
+solved or already discussed.
 
 Quick Tips
 ~~~~~~~~~~

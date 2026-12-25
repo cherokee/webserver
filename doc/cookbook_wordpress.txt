@@ -142,7 +142,7 @@ screen, please increase your server's `timeout` value, under the
 
 If you are going to attempt to make an installation as is, with no
 reconfiguration of Cherokee whatsoever, you can skip right to the
-section link:cookbook_wordpress.html#setting_up_wordpress[Setting up
+section link:cookbook_wordpress.html#wordpress[Setting up
 WordPress].
 
 WARNING

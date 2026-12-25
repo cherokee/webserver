@@ -17,15 +17,6 @@ aimed for professional python webapps deployment and development.
 Cherokee offers native support for it. The configuration is quite
 easy, and uses the link:modules_handlers_uwsgi.html[uWSGI] handler.
 
-There is a
-link:http://www.cherokee-project.com/screencasts.html#django_uwsgi[screencast]
-available at the
-link:http://www.cherokee-project.com/[Cherokee-Project website] to
-demonstrate how easy it is to use the uWSGI wizard.
-
-image:media/images/screencast.png["uWSGI wizard",
-link="http://www.cherokee-project.com/screencasts.html#django_uwsgi"]
-
 To run Cherokee with uWSGI four simple steps will suffice:
 
 . You will need to complete a regular
@@ -42,8 +33,8 @@ NOTE: uWSGI has evolved quite a lot since both the recipe and the
 uWSGI-wizard were written.  Currently the uWSGI-wizard has been
 reported as not working out of the box, and the task of fixing the
 wizard has been assigned. If you have trouble using the wizard, don't
-hesitate to look for assistance on our
-link:other_community.html#mailing_lists[mailing lists].
+hesitate to look for assistance on the
+link:https://github.com/cherokee/webserver/issues[issue tracker].
 
 The last step, configuring Cherokee, is trivial. The wizard will read
 the specified configuration file and will configure the web server

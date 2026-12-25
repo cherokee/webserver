@@ -285,7 +285,6 @@ media/images/cookbook_wp_example3.png \
 media/images/market_index.png \
 media/images/proxy_phase1.png \
 media/images/proxy_phase2.png \
-media/images/screencast.png \
 media/images/tracelor.png \
 media/images/other_graphs_timeouts.png \
 media/images/other_graphs_conns.png \

@@ -86,41 +86,17 @@ Cherokee is released under GPL v2. Read the ``COPYING`` file for more
 information.
 
 
-Mailing lists
--------------
+Community
+---------
 
-There are several mailing lists available for Cherokee and they are listed
-at: 
+Questions, bug reports and feature requests belong on the GitHub issue
+tracker:
 
-    http://lists.cherokee-project.com/
+    https://github.com/cherokee/webserver/issues
 
-The main mailing list, where questions should be sent and general
-discussion takes place, is:
+The project website hosts the documentation and the downloads:
 
-    http://lists.cherokee-project.com/listinfo/cherokee
-
-There are also a few technical mailing lists. Developers and package
-maintainers should subscribe to these mailing lists as well as the main mailing
-list:
-
-    http://lists.cherokee-project.com/listinfo/cherokee-dev
-
-    http://lists.cherokee-project.com/listinfo/cherokee-commits
-
-The mailing lists' archives are available at:
-
-    http://lists.cherokee-project.com/pipermail/cherokee/
-
-Don't hesitate to subscribe and contribute to any of the mailing lists!
-
-
-IRC channel
------------
-
-Communicate with the Cherokee community via `IRC
-<irc://irc.freenode.net/#cherokee>`_:
-
-    irc.freenode.net, channel #cherokee
+    http://www.cherokee-project.com/
 
 
 Frequently Asked Questions (FAQ)

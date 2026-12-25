@@ -18,17 +18,9 @@ link:other_bundle_cherokee-admin-launcher.html[cherokee-admin-launcher].
 image::media/images/admin_index.png[Home]
 
 This section also enables you to change Cherokee-Admin's current user
-language, and allows you to send feedback directly to Cherokee
-developers, as well as enlisting in our
-link:http://www.cherokee-project.com/cherokee-domain-list.html[Proud
-Cherokee Users] ranking.
-
-From here you will have access to support links, and communication
-channels such as mailing lists, IRC and social media.
-
-You will also be able to access an essential element of any Open
-Source project, the bugtracker. Do not hesitate to make use of it to
-log bugs and requests for enhancements.
+language. It also offers a support box with links to the documentation,
+the community and the issue tracker, and a small Community bar with the
+project's website, code repository and social channels.
 
 Remote Services
 ~~~~~~~~~~~~~~~

@@ -3,12 +3,10 @@
 Why Cherokee?
 -------------
 
-Welcome to the Cherokee 1.0 documentation. Cherokee is a
-high-performance web server. It is very fast, flexible and easy to
-configure. In fact, it is the fastest web server there is. Check out
-the link:http://www.cherokee-project.com/benchmarks.html[benchmarks]
-and see for yourself. It offers support for the widespread
-technologies nowadays:
+Welcome to the Cherokee documentation. Cherokee is a lightweight web
+server, fast enough to serve static files and dynamic applications from
+the same small footprint. It supports the technologies you would
+expect nowadays:
 FastCGI, SCGI, PHP, CGI, SSI, TLS and SSL encrypted connections,
 Virtual hosts, Authentication, on the fly encoding, Load Balancing,
 Apache compatible log files, Data Base Balancer, downtime-free updates
