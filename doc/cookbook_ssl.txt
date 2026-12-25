@@ -93,13 +93,20 @@ presented with.
 [[hsts]]
 .Can clients be forced to use HTTPS?
 
-After enabling HTTP Strict Transport Security per Virtual Server, a client
-gets automatically redirected to HTTPS upon connection to HTTP. In principle
-this equals to the match rule "Is TLS/SSL" with an external redirection.
-Additionally HSTS adds the HTTP Header "Strict-Transport-Security" to a
-secure connection which informs the browser that all other content on
-the page must be accessed over HTTPS. The max-age options defines when the
-browser can check HTTP again.
+After enabling HTTP Strict Transport Security per Virtual Server, a plain
+HTTP request is answered with `308 Permanent Redirect` to the HTTPS URL on
+the TLS listener that serves the same interface. Unlike `301`, a `308`
+preserves the method and the request body, so a redirected `POST` is not
+silently turned into a `GET`. The `Only HTTPS` rule flag does the same
+redirect for the rules it marks.
+
+Secure connections then carry a `Strict-Transport-Security` header so the
+browser remembers to use HTTPS for the configured `max-age` (in seconds,
+a non-negative integer, one year by default). Two optional directives are
+supported: `includeSubDomains` (`hsts!subdomains`, on by default) covers
+every subdomain of the virtual server, and `preload` (`hsts!preload`, off
+by default) is required by the browser HSTS preload lists, which also
+expect `includeSubDomains` and a long `max-age`.
 
 [[ssl-support]]
 .How to enable the SSL support?

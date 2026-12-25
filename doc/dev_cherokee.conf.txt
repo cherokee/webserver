@@ -156,6 +156,10 @@ repeated priorities, since the behavior in these cases is undefined.
 |vserver!1!ssl_compression          |Bool     |Enable TLS compression
 |vserver!1!ssl_dh_length            |Number   |DH parameter bits: 0/empty automatic, 2048 or 4096 explicit (512/1024 ignored)
 |vserver!1!ssl_verify_depth         |Number   |Depth of client certificate chain verification (non-negative, default 1)
+|vserver!1!hsts                     |Bool     |Redirect plain HTTP to HTTPS with 308 and send the Strict-Transport-Security header
+|vserver!1!hsts!max_age             |Number   |HSTS max-age in seconds (non-negative integer, default 31536000)
+|vserver!1!hsts!subdomains          |Bool     |Add the includeSubDomains HSTS directive (default on)
+|vserver!1!hsts!preload             |Bool     |Add the preload HSTS directive (default off)
 |===================================================================
 
 SSLv2 and SSLv3 are always disabled and their old
@@ -268,7 +272,7 @@ A rule entry accepts the following keys in addition to ``match``:
 |handler        |String   |Handler (module) that handles the request
 |auth           |String   |Validator (module) that protects the resource
 |allow_from     |List     |List of IPs or subnets allowed to access the resource
-|only_secure    |Bool     |Allow only secure (https) connections
+|only_secure    |Bool     |Redirect plain HTTP requests to HTTPS with 308
 |no_log         |Bool     |Do not log requests matched by this rule
 |rate           |Number   |Rate limit for the matched requests
 |timeout        |Number   |Connection timeout for the matched requests

@@ -76,9 +76,10 @@ NOTE_COLLECTOR        = N_('Whether or not it should collected statistics about 
 NOTE_UTC_TIME         = N_('Time standard to use in the log file entries.')
 NOTE_INDEX_USAGE      = N_('Remember that only "File Exists" rules and "List & Send" handlers use the Directory Indexes setting.')
 NOTE_MATCH_NICK       = N_('Use this nickname as an additional host name for this virtual server (Default: yes)')
-NOTE_HSTS             = N_('Enforce HTTPS by using the HTTP Strict Transport Security.')
-NOTE_HSTS_MAXAGE      = N_("How long the client's browser should remember the forced HTTPS (in seconds).")
-NOTE_HSTS_SUBDOMAINS  = N_("Should HSTS be used in all the subdomains of this virtual server (Default: yes).")
+NOTE_HSTS             = N_('Enforce HTTPS: plain HTTP requests get a 308 redirect to the HTTPS listener and secure responses carry the Strict-Transport-Security header.')
+NOTE_HSTS_MAXAGE      = N_("How long the client's browser should remember the forced HTTPS (in seconds). A non-negative number; leave empty for one year.")
+NOTE_HSTS_SUBDOMAINS  = N_("Adds the includeSubDomains directive, applying HSTS to every subdomain of this virtual server (Default: yes).")
+NOTE_HSTS_PRELOAD     = N_("Adds the preload directive for sites submitted to the browser HSTS preload lists. Those lists also expect the subdomains directive and a long max-age.")
 
 DEFAULT_HOST_NOTE     = N_("<p>The 'default' virtual server matches all the domain names.</p>")
 
@@ -130,6 +131,7 @@ VALIDATIONS = [
     ("vserver![\d]+!ssl_certificate_key_file",   validations.is_valid_certkey),
     ("vserver![\d]+!ssl_ca_list_file",           validation_ca_list),
     ("vserver![\d]+!ssl_verify_depth",           validations.is_positive_int),
+    ("vserver![\d]+!hsts!max_age",               validations.is_positive_int),
     ("vserver![\d]+!error_writer!filename",      validations.can_create_file),
     ("vserver![\d]+!error_writer!command",       validations.is_local_file_exists),
     ("vserver![\d]+!logger!.+?!filename",        validations.can_create_file),
@@ -689,6 +691,7 @@ class SecutiryWidgetContent (CTK.Container):
         if int(CTK.cfg.get_val('%s!hsts' %(pre), "0")):
             table.Add (_('HSTS Max-Age'),       CTK.TextCfg ('%s!hsts!max_age'%(pre), True, {'optional_string':_("One year")}), _(NOTE_HSTS_MAXAGE))
             table.Add (_('Include Subdomains'), CTK.CheckCfgText ('%s!hsts!subdomains'%(pre), True, _('Include all')), _(NOTE_HSTS_SUBDOMAINS))
+            table.Add (_('Preload'),            CTK.CheckCfgText ('%s!hsts!preload'%(pre), False, _('Enable')), _(NOTE_HSTS_PRELOAD))
 
         submit = CTK.Submitter (url_apply)
         submit.bind ('submit_success', refreshable.JS_to_refresh())
