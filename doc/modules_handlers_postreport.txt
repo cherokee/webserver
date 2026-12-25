@@ -23,3 +23,16 @@ other options available.
 ////
 Example required: Add code snippet.
 ////
+
+[[parameters]]
+== Parameters
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter      |Type   |Description
+|`handler!lang` |String |Output encoding for the progress data: `json` (default), `python`, `php` or `ruby`
+|====================================================================
+
+The handler needs the upload tracking mechanism enabled
+(`server!post_track = post_track` in the `General` panel) to report
+anything.

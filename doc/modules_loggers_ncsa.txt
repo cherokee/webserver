@@ -81,3 +81,19 @@ found in the HTTP specification
 2633 ::
 The last entry is the size returned to the client excluding the
 response headers. This will be "-" if no content is returned. To log "0" for no content, use %B instead.
+
+[[parameters]]
+== Parameters
+
+Like every logger, the NCSA format is configured through the virtual
+server's `logger` key:
+
+[cols="26%,12%,62%",options="header"]
+|====================================================================
+|Parameter             |Type   |Description
+|`logger`              |String |`ncsa`
+|`logger!utc_time`     |Bool   |Log times in UTC instead of local time (default off)
+|`logger!access!type`  |String |Destination: `file`, `exec`, `syslog` or `stderr`
+|`logger!access!filename` |Path |File to write when `type` is `file`
+|`logger!access!command` |String|Program to run when `type` is `exec`
+|====================================================================

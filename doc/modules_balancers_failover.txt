@@ -21,3 +21,14 @@ the original main backend application server for processing.
 The only thing needed to configure this balancer is a list of
 link:config_info_sources.html[information sources]. At least one must
 be selected in order for this to work.
+
+[[parameters]]
+== Parameters
+
+A balancer lives under the handler that uses it:
+
+----
+vserver!1!rule!10!handler!balancer = failover
+vserver!1!rule!10!handler!balancer!source!1 = 1
+vserver!1!rule!10!handler!balancer!source!2 = 2
+----

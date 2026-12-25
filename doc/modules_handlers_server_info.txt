@@ -55,3 +55,15 @@ information about the existing connections:
 * Info sent
 * Info received
 * Icon
+
+[[parameters]]
+== Parameters
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter      |Type   |Description
+|`handler!type` |String |`normal` (default), `just_about` or `connection_details`
+|====================================================================
+
+`normal` prints the general server information, `just_about` only the
+version banner, and `connection_details` adds the per-connection state.

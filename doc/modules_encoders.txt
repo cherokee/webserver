@@ -60,3 +60,14 @@ Under these conditions, the following requests would be evaluated as shown:
   second rule, but since Gzip support got already forbidden nothing is
   changed. When it hits the last rule, the same thing happens: Gzip is
   already forbidden, so the value is not overwritten.
+
+Each encoder is enabled per rule with its plugin name:
+
+----
+vserver!1!rule!20!encoder!gzip = allow
+vserver!1!rule!20!encoder!deflate = forbid
+----
+
+The accepted values are `allow`, `forbid`, `1` and `0`; leaving the key
+out keeps whatever a previous rule set.
+

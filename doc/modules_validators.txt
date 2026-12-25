@@ -56,3 +56,28 @@ with no configured handler, mark it as `Final` and set it on top of
 the priority list. This might prompt for authentication, but being a
 `Final` rule will always deliver a failure because no handler copes
 with the request.
+
+[[parameters]]
+== Common parameters
+
+Every validator accepts these keys; the validator-specific keys are
+listed on each module's page:
+
+[cols="22%,14%,64%",options="header"]
+|====================================================================
+|Parameter       |Type   |Description
+|`auth!methods`  |String |Authentication schemes accepted: `basic`, `digest` or `basic,digest`
+|`auth!realm`    |String |Realm name shown in the browser prompt
+|`auth!users`    |List   |Optional comma-separated list of allowed users
+|====================================================================
+
+For example:
+
+----
+vserver!1!rule!20!auth = htpasswd
+vserver!1!rule!20!auth!methods = basic
+vserver!1!rule!20!auth!realm = private area
+vserver!1!rule!20!auth!passwdfile = /var/www/passwd.htpasswd
+vserver!1!rule!20!auth!users = alice,bob
+----
+

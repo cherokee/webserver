@@ -23,3 +23,12 @@ which it is supported by clients that do not support `gzip`. No modern
 web browser will lack this. However more than one encoder can be
 offered simultaneously by Cherokee, so you have the choice to add or
 not the support for `deflate`.
+
+[[parameters]]
+== Parameters
+
+[cols="26%,14%,60%",options="header"]
+|====================================================================
+|Parameter                 |Type   |Description
+|`encoder!compression_level` |Number |zlib compression level from 0 (store) to 9 (best), default 4
+|====================================================================

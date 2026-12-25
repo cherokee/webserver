@@ -106,3 +106,35 @@ These setting apply respectively to the HTTP request or response.
 
 .Reverse Proxy
 image::media/images/admin_handler_proxy.png[Reverse Proxy]
+
+[[parameters]]
+== Parameters
+
+[cols="30%,12%,58%",options="header"]
+|====================================================================
+|Parameter                     |Type   |Description
+|`handler!balancer`            |String |Balancing strategy and source list (required)
+|`handler!vserver_errors`      |Bool   |Handle upstream errors with the virtual server's error handler (default off)
+|`handler!reuse_max`           |Number |Number of connections to the backend kept for reuse (default 16)
+|`handler!in_allow_keepalive`  |Bool   |Use keep-alive connections to the backend (default on)
+|`handler!in_preserve_host`    |Bool   |Send the client's `Host` header instead of the backend's (default off)
+|`handler!out_preserve_server` |Bool   |Keep the backend's `Server` header in the reply (default off)
+|`handler!out_flexible_EOH`    |Bool   |Tolerate a non-standard end of headers from the backend (default on)
+|`handler!in_header_hide!#`    |List   |Headers to strip from the request before forwarding
+|`handler!out_header_hide!#`   |List   |Headers to strip from the response sent back
+|`handler!in_header_add!NAME`  |String |Value of a header to add to the request
+|`handler!out_header_add!NAME` |String |Value of a header to add to the response
+|`handler!in_rewrite_request!#`  |Node |Rewrite the request URL: `regex` and `substring`
+|`handler!out_rewrite_request!#` |Node |Rewrite the reply's `Location` header: `regex` and `substring`
+|====================================================================
+
+A configuration with a hidden header and a URL rewrite:
+
+----
+vserver!1!rule!1!handler = proxy
+vserver!1!rule!1!handler!balancer = round_robin
+vserver!1!rule!1!handler!balancer!source!1 = 1
+vserver!1!rule!1!handler!in_header_hide!1 = server
+vserver!1!rule!1!handler!in_rewrite_request!1!regex = ^/old/(.*)$
+vserver!1!rule!1!handler!in_rewrite_request!1!substring = /new/$1
+----

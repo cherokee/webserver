@@ -23,3 +23,8 @@ headers use floating point scores that could be exploited on certain
 implementations. To prevent this problem, a solution could be to create a
 Header-type rule that matches the '2250738585072011' string and
 discards the requests.
+
+[[parameters]]
+== Parameters
+
+This handler takes no configuration parameters.

@@ -35,7 +35,7 @@ evaluated right before writing each log entry:
 |`${http_host}`          |example.com                |"Host:" header of the request
 |`${http_referrer}`      |example.com/page           |"Referrer:" header of the request
 |`${http_user_agent}`    |Mozilla/1.0.0              |"User-Agent:" header of the request
-|`${http_cokkie}`        |key=val                    |"Cookie:" header of the request
+|`${http_cookie}`        |key=val                    |"Cookie:" header of the request
 |===================================================================================
 
 The templating subsystem provides slicing support in pretty much the
@@ -80,3 +80,17 @@ ${ip_remote} ${http_host} ${user_remote} [${now}] "${request_first_line}" ${stat
 ----
 ${ip_remote} ${vserver_name_req} ${user_remote} [${now}] "${request_first_line}" ${status} ${response_size} "${http_referrer}" "${http_user_agent}"
 ----
+
+[[parameters]]
+== Parameters
+
+[cols="30%,12%,58%",options="header"]
+|====================================================================
+|Parameter                |Type   |Description
+|`logger`                 |String |`custom`
+|`logger!access_template` |String |Format string with the `${...}` placeholders listed above (required)
+|`logger!utc_time`        |Bool   |Log times in UTC instead of local time (default off)
+|`logger!access!type`     |String |Destination: `file`, `exec`, `syslog` or `stderr`
+|`logger!access!filename` |Path   |File to write when `type` is `file`
+|`logger!access!command`  |String |Program to run when `type` is `exec`
+|====================================================================

@@ -41,3 +41,9 @@ echo 'close server.connection 100'      | curl -v http://localhost/admin/ -u myu
 echo 'get server.sources'               | curl -v http://localhost/admin/ -u myuser:mypassword --data-binary @-
 echo 'kill server.source 3'             | curl -v http://localhost/admin/ -u myuser:mypassword --data-binary @-
 ------------------------------------------------------------------------
+
+[[parameters]]
+== Parameters
+
+This handler takes no configuration parameters. Access to the configured
+path is governed by the rule's authentication and access restrictions.

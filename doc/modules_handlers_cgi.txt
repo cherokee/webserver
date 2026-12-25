@@ -8,29 +8,25 @@ The cgi handler executes CGI programs.
 [[parameters]]
 == Parameters
 
-This module accepts three parameters:
+This module and the FastCGI, SCGI and uWSGI handlers share the same
+CGI options:
 
-[cols="30%,15%,55%",options="header"]
+[cols="26%,12%,62%",options="header"]
 |====================================================================
-|Parameters           |Type    |Description
-|Script Alias         |String  |It defines a kind of execution
-                                interpreter. The CGI will be run as a
-                                parameter of this script.
-|Change to UID        |String  |Executes each CGI under its owner's
-                                user ID.
-|Error handler        |Boolean |Use CGI output as error message.
-|Check file           |Boolean |Check file existence to build
-                                PATH_INFO and SCRIPT_NAME.
-|Pass request         |Boolean |Pass request headers.
-|Allow X-Sendfile     |Boolean |Use the non-standard X-Sendfile
-                                header.
-|Pass Request Headers |Boolean |Forward all the headers to the CGI as
-                                HTTP_*
+|Parameter             |Type   |Description
+|`handler!script_alias`|Path   |Run every matched script as an argument to this interpreter
+|`handler!change_user` |Bool   |Execute each CGI under its owner's user ID
+|`handler!error_handler`|Bool  |Use the CGI output as the error response
+|`handler!check_file`  |Bool   |Check file existence to build `PATH_INFO` and `SCRIPT_NAME` (default on)
+|`handler!pass_req_headers`|Bool|Forward all request headers to the CGI as `HTTP_*` (default on)
+|`handler!xsendfile`   |Bool   |Honour the `X-Sendfile` and `X-Accel-Redirect` headers (default off)
+|`handler!env!NAME`    |String |Set an environment variable for the backend, one `env!NAME` entry per variable
+|`handler!iocache`     |Bool   |Use the I/O cache for the file checks (default on)
 |====================================================================
 
 Note that the link:other_goodies.html#x-sendfile[X-Sendfile] feature
 also supports `X-Accel-Redirect` headers transparently. This is to
-allow the migration of applications supporting it whithout having to
+allow the migration of applications supporting it without having to
 make major code rewrites.
 
 [[check_file_warning]]

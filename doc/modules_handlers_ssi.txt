@@ -60,3 +60,9 @@ on the `virtual` or `file` attributes, which have the behavior
 specified above. In any case, despite specifying absolute or relative
 paths containing `..`, the SSI handler will not include any files
 outside the webserver document root.
+
+[[parameters]]
+== Parameters
+
+This handler takes no configuration parameters. The SSI directives are
+read from the files it serves.

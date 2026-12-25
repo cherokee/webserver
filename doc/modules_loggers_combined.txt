@@ -38,3 +38,19 @@ hit).
 *user_agent* ("Mozilla/5.0 (X11; U; Linux i686; es-ES; rv:1.9.0.1) Gecko/2008072820 Firefox/3.0.1") ::
 The User-Agent HTTP request header. This is the information reported
 by the client about itself.
+
+[[parameters]]
+== Parameters
+
+Like every logger, the combined format is configured through the
+virtual server's `logger` key:
+
+[cols="26%,12%,62%",options="header"]
+|====================================================================
+|Parameter             |Type   |Description
+|`logger`              |String |`combined`
+|`logger!utc_time`     |Bool   |Log times in UTC instead of local time (default off)
+|`logger!access!type`  |String |Destination: `file`, `exec`, `syslog` or `stderr`
+|`logger!access!filename` |Path |File to write when `type` is `file`
+|`logger!access!command` |String|Program to run when `type` is `exec`
+|====================================================================
