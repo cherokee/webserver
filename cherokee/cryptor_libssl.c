@@ -48,6 +48,21 @@
 
 #define ENTRIES "crypto,ssl"
 
+/* OpenSSL 1.1.0 and later perform automatic initialization and use
+ * internal locking. LibreSSL still follows the OpenSSL 1.0 API model. */
+#if defined(LIBRESSL_VERSION_NUMBER)
+# define CRYPTOR_OPENSSL_MODERN 0
+#elif OPENSSL_VERSION_NUMBER >= 0x10100000L
+# define CRYPTOR_OPENSSL_MODERN 1
+#else
+# define CRYPTOR_OPENSSL_MODERN 0
+#endif
+
+#if !CRYPTOR_OPENSSL_MODERN
+static pthread_mutex_t *locks;
+static size_t           locks_num;
+#endif
+
 static DH *dh_param_512  = NULL;
 static DH *dh_param_1024 = NULL;
 static DH *dh_param_2048 = NULL;
@@ -95,13 +110,27 @@ _free (cherokee_cryptor_libssl_t *cryp)
 		dh_param_4096 = NULL;
 	}
 
-	/* Free loaded error strings
+#if !CRYPTOR_OPENSSL_MODERN
+	/* Release the legacy OpenSSL threading callback state.
+	 */
+	if (locks != NULL) {
+		cuint_t n;
+
+		for (n = 0; n < locks_num; n++) {
+			CHEROKEE_MUTEX_DESTROY (&locks[n]);
+		}
+
+		free (locks);
+		locks     = NULL;
+		locks_num = 0;
+	}
+
+	/* Free loaded error strings and algorithms. These calls are
+	 * deprecated no-ops on OpenSSL 1.1.0 and newer.
 	 */
 	ERR_free_strings();
-
-	/* Free all ciphers and digests
-	 */
 	EVP_cleanup();
+#endif
 
 	cherokee_cryptor_free_base (CRYPTOR(cryp));
 	return ret_ok;
@@ -1291,9 +1320,7 @@ cherokee_cryptor_libssl_new (cherokee_cryptor_libssl_t **cryp)
 
 /* Private low-level functions for OpenSSL
  */
-static pthread_mutex_t *locks;
-static size_t           locks_num;
-
+#if !CRYPTOR_OPENSSL_MODERN
 static unsigned long
 __get_thread_id (void)
 {
@@ -1313,6 +1340,7 @@ __lock_thread (int mode, int n, const char *file, int line)
 		CHEROKEE_MUTEX_UNLOCK (&locks[n]);
 	}
 }
+#endif
 
 
 /* Plug-in initialization
@@ -1323,9 +1351,6 @@ cherokee_boolean_t PLUGIN_IS_INIT(libssl) = false;
 void
 PLUGIN_INIT_NAME(libssl) (cherokee_plugin_loader_t *loader)
 {
-#if HAVE_OPENSSL_ENGINE_H
-	ENGINE *e;
-#endif
 	UNUSED(loader);
 
 	/* Do not initialize the library twice
@@ -1334,14 +1359,13 @@ PLUGIN_INIT_NAME(libssl) (cherokee_plugin_loader_t *loader)
 
 	/* Init OpenSSL
 	 */
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
+#if CRYPTOR_OPENSSL_MODERN
+	OPENSSL_init_ssl (OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
+#else
 	OPENSSL_config(NULL);
 	SSL_library_init();
 	SSL_load_error_strings();
 	OpenSSL_add_all_algorithms();
-#else
-	OPENSSL_init_crypto(OPENSSL_INIT_LOAD_CRYPTO_STRINGS | OPENSSL_INIT_ADD_ALL_CIPHERS | OPENSSL_INIT_ADD_ALL_DIGESTS, NULL);
-	OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS, NULL);
 #endif
 
 	/* Ensure PRNG has been seeded with enough data
@@ -1350,6 +1374,7 @@ PLUGIN_INIT_NAME(libssl) (cherokee_plugin_loader_t *loader)
 		LOG_WARNING_S (CHEROKEE_ERROR_SSL_NO_ENTROPY);
 	}
 
+#if !CRYPTOR_OPENSSL_MODERN
 	/* Init concurrency related stuff
 	 */
 	if ((CRYPTO_get_id_callback()      == NULL) &&
@@ -1357,40 +1382,19 @@ PLUGIN_INIT_NAME(libssl) (cherokee_plugin_loader_t *loader)
 	{
 		cuint_t n;
 
-		CRYPTO_set_id_callback (__get_thread_id);
-		CRYPTO_set_locking_callback (__lock_thread);
-
 		locks_num = CRYPTO_num_locks();
-		locks     = malloc (locks_num * sizeof(*locks));
+		locks     = calloc (locks_num, sizeof(*locks));
+		if (locks == NULL) {
+			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_LOCKS);
+			return;
+		}
 
 		for (n = 0; n < locks_num; n++) {
 			CHEROKEE_MUTEX_INIT (&locks[n], NULL);
 		}
-	}
 
-
-# if HAVE_OPENSSL_ENGINE_H
-#  if OPENSSL_VERSION_NUMBER >= 0x00907000L
-	ENGINE_load_builtin_engines();
-	OpenSSL_add_all_algorithms();
-#  endif
-	e = ENGINE_by_id("pkcs11");
-	while (e != NULL) {
-		if(! ENGINE_init(e)) {
-			ENGINE_free (e);
-			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_PKCS11);
-			break;
-		}
-
-		if(! ENGINE_set_default(e, ENGINE_METHOD_ALL)) {
-			ENGINE_free (e);
-			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_DEFAULTS);
-			break;
-		}
-
-		ENGINE_finish(e);
-		ENGINE_free(e);
-		break;
+		CRYPTO_set_id_callback (__get_thread_id);
+		CRYPTO_set_locking_callback (__lock_thread);
 	}
 #endif
 }

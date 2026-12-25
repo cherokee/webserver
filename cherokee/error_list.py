@@ -1274,6 +1274,10 @@ e('SSL_NO_ENTROPY',
   title = "Not enough entropy in the pool",
   desc  = SYSTEM_ISSUE)
 
+e('SSL_LOCKS',
+  title = "Could not allocate the OpenSSL lock array",
+  desc  = SYSTEM_ISSUE)
+
 e('SSL_SOCKET',
   title = "Could not get the socket struct: %p",
   desc  = SYSTEM_ISSUE)
@@ -1368,12 +1372,4 @@ e('SSL_SNI_SRV',
 
 e('SSL_CONNECT',
   title = "OpenSSL: cannot connect: %s",
-  desc  = SYSTEM_ISSUE)
-
-e('SSL_PKCS11',
-  title = "Could not init pkcs11 engine",
-  desc  = SYSTEM_ISSUE)
-
-e('SSL_DEFAULTS',
-  title = "Could not set all defaults",
   desc  = SYSTEM_ISSUE)

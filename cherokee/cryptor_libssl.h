@@ -54,10 +54,6 @@
 #include <openssl/rand.h>
 #include <openssl/conf.h>
 
-#if HAVE_OPENSSL_ENGINE_H
-# include <openssl/engine.h>
-#endif
-
 #ifndef OPENSSL_NO_TLSEXT
 # ifndef SSL_CTRL_SET_TLSEXT_HOSTNAME
 #  define OPENSSL_NO_TLSEXT

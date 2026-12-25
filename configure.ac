@@ -1058,23 +1058,70 @@ dnl
 dnl OpenSSL
 dnl
 AC_ARG_WITH(libssl,
-    AS_HELP_STRING([--with-libssl@<:@=DIR@:>@],[Include libssl/OpenSSL support (default yes)]),
-    [WITH_OPENSSL=$withval],[WITH_OPENSSL=yes])
+    AS_HELP_STRING([--with-libssl@<:@=DIR@:>@],[Include libssl/OpenSSL support (default auto)]),
+    [WITH_OPENSSL=$withval],[WITH_OPENSSL=auto])
 
 have_openssl=no
+have_openssl_headers=no
+have_openssl_crypto=no
+have_openssl_ssl=no
 
 if test "$WITH_OPENSSL" != "no"; then
-    if test "$WITH_OPENSSL" != "yes"; then
-        LIBSSL_CFLAGS="-I$WITH_OPENSSL/include"
-        LIBSSL_LIBS="-L$WITH_OPENSSL/lib"
+    case "$WITH_OPENSSL" in
+        auto|yes)
+            ;;
+        *)
+            LIBSSL_CFLAGS="-I$WITH_OPENSSL/include"
+            LIBSSL_LIBS="-L$WITH_OPENSSL/lib"
+            ;;
+    esac
+
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LDFLAGS="$LDFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $LIBSSL_CFLAGS"
+    LDFLAGS="$LDFLAGS $LIBSSL_LIBS"
+    LIBS="$LIBS $LIBSSL_LIBS"
+
+    AC_CHECK_HEADERS([openssl/ssl.h openssl/opensslv.h openssl/err.h],
+                     [have_openssl_headers=yes],
+                     [have_openssl_headers=no])
+
+    if test "$have_openssl_headers" = "yes"; then
+        AC_CHECK_LIB([crypto], [CRYPTO_malloc],
+                     [have_openssl_crypto=yes],
+                     [have_openssl_crypto=no],
+                     [$LIBSSL_LIBS])
     fi
 
-    AC_CHECK_LIB(crypto, BN_init)
-    AC_CHECK_HEADERS([openssl/engine.h])
-    AC_CHECK_LIB(ssl, SSL_accept, [have_openssl=yes], [have_openssl=no], $LIBSSL_LIBS)
+    if test "$have_openssl_crypto" = "yes"; then
+        AC_CHECK_LIB([ssl], [SSL_accept],
+                     [have_openssl_ssl=yes],
+                     [have_openssl_ssl=no],
+                     [$LIBSSL_LIBS -lcrypto])
+    fi
+
+    if test "$have_openssl_headers" = "yes" && \
+       test "$have_openssl_crypto" = "yes" && \
+       test "$have_openssl_ssl" = "yes"; then
+        AC_MSG_CHECKING([whether OpenSSL is 1.0.1 or newer])
+        AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <openssl/opensslv.h>]], [[
+#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER < 0x10001000L
+#error OpenSSL 1.0.1 or newer is required
+#endif
+        ]])], [openssl_version_ok=yes], [openssl_version_ok=no])
+        AC_MSG_RESULT([$openssl_version_ok])
+        if test "$openssl_version_ok" = "yes"; then
+            have_openssl=yes
+        fi
+    fi
+
+    CPPFLAGS="$saved_CPPFLAGS"
+    LDFLAGS="$saved_LDFLAGS"
+    LIBS="$saved_LIBS"
 
     if test "$have_openssl" = "yes"; then
-        LIBSSL_LIBS="$LIBSSL_LIBS -lssl"
+        LIBSSL_LIBS="$LIBSSL_LIBS -lssl -lcrypto"
 
 	   AC_SUBST(LIBSSL_LIBS)
 	   AC_SUBST(LIBSSL_CFLAGS)
@@ -1086,6 +1133,14 @@ if test "$WITH_OPENSSL" != "no"; then
 fi
 AC_MSG_CHECKING(for libssl)
 AC_MSG_RESULT([$have_openssl])
+
+if test "$have_openssl" = "no" && test "$WITH_OPENSSL" != "no"; then
+    if test "$WITH_OPENSSL" = "auto"; then
+        AC_MSG_WARN([OpenSSL not found; building without TLS support])
+    else
+        AC_MSG_ERROR([OpenSSL was requested but the required headers or libraries were not found])
+    fi
+fi
 
 AM_CONDITIONAL(USE_OPENSSL, test "x$have_openssl" = "xyes")
 
