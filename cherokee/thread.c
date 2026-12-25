@@ -289,6 +289,7 @@ conn_set_mode_from_socket (cherokee_thread_t        *thd,
 		status = fallback;
 
 	conn_set_mode (thd, conn, status);
+	conn->socket.blocking = socket_closed;
 }
 
 

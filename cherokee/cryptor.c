@@ -53,6 +53,11 @@ cherokee_cryptor_init_base (cherokee_cryptor_t      *cryp,
 	cryp->allow_TLSv1_2     = true;
 	cryp->allow_TLSv1_3     = true;
 
+	/* TLS 1.3 cipher suites are selected before SNI is processed, so
+	 * their policy is server-wide. */
+	cherokee_buffer_init    (&cryp->ciphersuites);
+	cherokee_buffer_add_str (&cryp->ciphersuites, CHEROKEE_CIPHERSUITES_DEFAULT);
+
 	return ret_ok;
 }
 
@@ -60,6 +65,7 @@ cherokee_cryptor_init_base (cherokee_cryptor_t      *cryp,
 ret_t
 cherokee_cryptor_free_base (cherokee_cryptor_t *cryp)
 {
+	cherokee_buffer_mrproper (&cryp->ciphersuites);
 	free (cryp);
 	return ret_ok;
 }
@@ -89,6 +95,15 @@ cherokee_cryptor_configure (cherokee_cryptor_t     *cryp,
 	cherokee_config_node_read_bool (conf, "protocol!TLSv1_1",  &cryp->allow_TLSv1_1);
 	cherokee_config_node_read_bool (conf, "protocol!TLSv1_2",  &cryp->allow_TLSv1_2);
 	cherokee_config_node_read_bool (conf, "protocol!TLSv1_3",  &cryp->allow_TLSv1_3);
+
+	{
+		cherokee_buffer_t *ciphersuites = NULL;
+
+		if (cherokee_config_node_read (conf, "ciphersuites", &ciphersuites) == ret_ok) {
+			cherokee_buffer_clean      (&cryp->ciphersuites);
+			cherokee_buffer_add_buffer (&cryp->ciphersuites, ciphersuites);
+		}
+	}
 
 	/* Call the its virtual method
 	 */

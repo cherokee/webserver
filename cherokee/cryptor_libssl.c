@@ -280,6 +280,7 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 	cherokee_virtual_server_t *vsrv = NULL;
 	SSL_CTX                   *ctx;
 	SSL_CTX                   *new_ctx;
+	char                       errbuf[256];
 
 	/* Try to match the connection to a server
 	 */
@@ -319,6 +320,15 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 	SSL_set_options (ssl, SSL_CTX_get_options (ctx));
 	SSL_set_verify (ssl, SSL_CTX_get_verify_mode (ctx),
 	                SSL_CTX_get_verify_callback (ctx));
+	SSL_set_verify_depth (ssl, SSL_CTX_get_verify_depth (ctx));
+
+	if ((! cherokee_buffer_is_empty (&vsrv->ciphers)) &&
+	    (SSL_set_cipher_list (ssl, vsrv->ciphers.buf) != 1))
+	{
+		OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_CIPHER, vsrv->ciphers.buf, errbuf);
+		return ret_error;
+	}
 
 	return ret_ok;
 }
@@ -439,20 +449,11 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	char               error[256];
 	long               options;
 	int                verify_mode = SSL_VERIFY_NONE;
-	cherokee_boolean_t allow_tlsv1;
-	cherokee_boolean_t allow_tlsv1_1;
-	cherokee_boolean_t allow_tlsv1_2;
-	cherokee_boolean_t allow_tlsv1_3;
 #if !defined(OPENSSL_NO_EC) && OPENSSL_VERSION_NUMBER >= 0x0090800L && OPENSSL_VERSION_NUMBER < 0x10002000L
 	EC_KEY *ecdh;
 #endif
 
 	CHEROKEE_NEW_STRUCT (n, cryptor_vserver_libssl);
-
-	allow_tlsv1   = (vsrv->allow_TLSv1   >= 0) ? (vsrv->allow_TLSv1   != 0) : (cryp->allow_TLSv1   != false);
-	allow_tlsv1_1 = (vsrv->allow_TLSv1_1 >= 0) ? (vsrv->allow_TLSv1_1 != 0) : (cryp->allow_TLSv1_1 != false);
-	allow_tlsv1_2 = (vsrv->allow_TLSv1_2 >= 0) ? (vsrv->allow_TLSv1_2 != 0) : (cryp->allow_TLSv1_2 != false);
-	allow_tlsv1_3 = (vsrv->allow_TLSv1_3 >= 0) ? (vsrv->allow_TLSv1_3 != 0) : (cryp->allow_TLSv1_3 != false);
 
 	/* Init
 	 */
@@ -477,12 +478,14 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	 * only meaningful for OpenSSL versions without automatic DH.
 	 */
 	if (vsrv->ssl_dh_length == 2048) {
-		if (SSL_CTX_set_tmp_dh (n->context, dh_param_2048) != 1) {
+		if ((dh_param_2048 == NULL) ||
+		    (SSL_CTX_set_tmp_dh (n->context, dh_param_2048) != 1)) {
 			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
 			goto error;
 		}
 	} else if (vsrv->ssl_dh_length == 4096) {
-		if (SSL_CTX_set_tmp_dh (n->context, dh_param_4096) != 1) {
+		if ((dh_param_4096 == NULL) ||
+		    (SSL_CTX_set_tmp_dh (n->context, dh_param_4096) != 1)) {
 			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
 			goto error;
 		}
@@ -535,24 +538,24 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 # endif
 #endif
 
-	if (! allow_tlsv1) {
+	if (! cryp->allow_TLSv1) {
 		options |= SSL_OP_NO_TLSv1;
 	}
 
 #ifdef SSL_OP_NO_TLSv1_1
-	if (! allow_tlsv1_1) {
+	if (! cryp->allow_TLSv1_1) {
 		options |= SSL_OP_NO_TLSv1_1;
 	}
 #endif
 
 #ifdef SSL_OP_NO_TLSv1_2
-	if (! allow_tlsv1_2) {
+	if (! cryp->allow_TLSv1_2) {
 		options |= SSL_OP_NO_TLSv1_2;
 	}
 #endif
 
 #ifdef SSL_OP_NO_TLSv1_3
-	if (! allow_tlsv1_3) {
+	if (! cryp->allow_TLSv1_3) {
 		options |= SSL_OP_NO_TLSv1_3;
 	}
 #endif
@@ -592,12 +595,12 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	}
 
 #if CRYPTOR_HAS_TLS13
-	if (! cherokee_buffer_is_empty (&vsrv->ciphersuites)) {
-		rc = SSL_CTX_set_ciphersuites (n->context, vsrv->ciphersuites.buf);
+	if (! cherokee_buffer_is_empty (&cryp->ciphersuites)) {
+		rc = SSL_CTX_set_ciphersuites (n->context, cryp->ciphersuites.buf);
 		if (rc != 1) {
 			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHERSUITES,
-			          vsrv->ciphersuites.buf, error);
+			          cryp->ciphersuites.buf, error);
 			goto error;
 		}
 	}

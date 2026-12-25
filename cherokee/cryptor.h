@@ -72,6 +72,7 @@ typedef struct {
 	cherokee_boolean_t         allow_TLSv1_1;
 	cherokee_boolean_t         allow_TLSv1_2;
 	cherokee_boolean_t         allow_TLSv1_3;
+	cherokee_buffer_t          ciphersuites;
 
 	/* Methods */
 	cryptor_func_configure_t   configure;
