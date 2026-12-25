@@ -482,15 +482,19 @@ def mainloop_iterator (objs, main_thread=True):
             except Exception as e:
                 if not its_clean:
                     print(e)
-                    print_sec(obj)
-                    clean_up()
+                    try:
+                        print_sec(obj)
+                    finally:
+                        clean_up()
                 sys.exit(1)
 
             if ret != 0:
                 if not its_clean:
                     print(MESSAGE_FAILED)
-                    print_sec (obj)
-                    clean_up()
+                    try:
+                        print_sec (obj)
+                    finally:
+                        clean_up()
                 sys.exit(1)
             elif not quiet:
                 print(MESSAGE_SUCCESS)

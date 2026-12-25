@@ -252,9 +252,21 @@ def cherokee_has_plugin (module):
     return cherokee_build_info_has ("Built-in", module)
 
 def print_sec (content):
-    fcntl.flock (sys.stdout, fcntl.LOCK_EX)
-    print(content)
-    fcntl.flock (sys.stdout, fcntl.LOCK_UN)
+    # Best-effort lock around the output of parallel runners.  stdout may
+    # be a pipe or another non-lockable file (macOS raises EOPNOTSUPP),
+    # and a failing lock must never abort the report or the cleanup that
+    # follows it.
+    locked = False
+    try:
+        fcntl.flock (sys.stdout, fcntl.LOCK_EX)
+        locked = True
+    except OSError:
+        pass
+    try:
+        print (content)
+    finally:
+        if locked:
+            fcntl.flock (sys.stdout, fcntl.LOCK_UN)
 
 def ip_is_private(ip):
     return (ip.startswith("10.") or \
