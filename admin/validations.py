@@ -452,3 +452,16 @@ def is_valid_certkey(value):
     if "ENCRYPTED" in cert_data:
         raise UserWarning, (_('The private key contains a passphrase which has to be entered manually after launching the webserver.'), value)
     return value
+
+CIPHERSUITES_RE = re.compile (r'^TLS_[A-Z0-9_]+$')
+
+def is_ciphersuites (value):
+    """Colon-separated list of TLS 1.3 cipher suite names.
+
+    Only the shape is checked: the names follow OpenSSL's TLS_* pattern,
+    and new suites added by OpenSSL are accepted without an admin update.
+    """
+    for name in value.split(':'):
+        if not CIPHERSUITES_RE.match (name):
+            raise ValueError, _('Malformed TLS 1.3 cipher suite: %s') % name
+    return value
