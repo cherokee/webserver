@@ -731,7 +731,11 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	SSL_CTX_set_verify_depth (n->context, (int) vsrv->verify_depth);
 
-	SSL_CTX_set_read_ahead (n->context, 1);
+	/* Read ahead is left off: measured over TLS it made no difference
+	 * to upload, download or small-request throughput, and it makes
+	 * OpenSSL pull more bytes from the socket into per-connection
+	 * buffers than the application asked for.
+	 */
 	{
 		long mode = SSL_CTX_get_mode (n->context) |
 			SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER;
@@ -753,6 +757,16 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	}
 
 	SSL_CTX_set_session_cache_mode (n->context, SSL_SESS_CACHE_SERVER);
+
+	/* Bound the stateful session cache: OpenSSL allows 20480 sessions
+	 * per context by default, which at roughly a kilobyte each adds up
+	 * in a worker with many virtual servers.  TLS 1.3 and ticket-based
+	 * TLS 1.2 resumption do not use this cache at all; 2048 entries
+	 * cover the session-ID resumption of legacy clients with about two
+	 * megabytes at most per virtual server.
+	 */
+	SSL_CTX_sess_set_cache_size (n->context, 2048);
+	SSL_CTX_set_timeout (n->context, 300);
 
 
 #ifndef OPENSSL_NO_TLSEXT

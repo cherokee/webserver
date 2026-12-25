@@ -355,6 +355,7 @@ run-tests.py \
 332-TLS-Server-Restart.py \
 333-HSTS-Redirect.py \
 334-OnlySecure.py \
+335-TLS-Session-Reuse.py \
 tls_helpers.py \
 openssl.cnf \
 ca-sign.cnf \

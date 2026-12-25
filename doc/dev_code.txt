@@ -108,6 +108,20 @@ Policy notes that are easy to get wrong:
   create embedded (or configured) parameters at startup. 512/1024-bit
   parameters were removed. `ssl_client_certs=accept|require` requires a
   CA list; `tolerate` accepts any certificate and does not.
+* TLS memory and throughput were measured with the QA bench (macOS,
+  LibreSSL, loopback): an idle keep-alive TLS connection costs about
+  100 KB of worker memory next to ~65 KB for a plain one, and
+  `SSL_MODE_RELEASE_BUFFERS` accounts for about 33 KB of that difference
+  (132 KB per connection without it). `SSL_CTX_set_read_ahead()` is
+  deliberately left off: it made no measurable difference for uploads,
+  downloads or small requests and only widens per-connection buffering.
+  The stateful session cache is capped at 2048 entries per virtual
+  server with a 300 s timeout (OpenSSL's default of 20480 entries can
+  add tens of megabytes per vserver when legacy clients resume by
+  session ID); TLS 1.3 and ticket-based resumption use no server-side
+  cache. The iocache and sendfile paths stay disabled for TLS
+  connections: serving from the mmap cache measured no faster than the
+  read()-into-buffer loop over TLS. kTLS is not enabled.
 * The outbound/client TLS path (`cryptor_client*`, `downloader.c`) is
   not used by upstream handlers and still sets `SSL_VERIFY_NONE`; do not
   expose it for proxy/backend use until verification and hostname checks
