@@ -103,7 +103,7 @@ the same domains.
   since the contents are static by definition. You should probably
   configure the `Directory indexes` in the `Basics` tab of the virtual
   host for the `List & Send` handler to work properly. The second one
-  will be the the `Default` rule that will be redirecting every
+  will be the `Default` rule that will be redirecting every
   request to the first rule as an internal redirection.
 +
 .Rule list

@@ -33,7 +33,7 @@ solved or already discussed.
 Quick Tips
 ~~~~~~~~~~
 
-If you are modifiying the core of Cherokee, don't forget to run the
+If you are modifying the core of Cherokee, don't forget to run the
 whole link:dev_qa.html[QA] bench to ensure no regressions are being
 introduced by your changes.
 

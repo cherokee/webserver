@@ -34,7 +34,7 @@ let CTK take care of the rest.  This includes asynchronous transfers,
 submitting and validating forms in the background, event binding to
 refresh the render of specific sections, and many other goodies you
 would expect in a modern web application. Just pick a widget from the
-extensive Widget Hierearchy provided by CTK, and append it to your
+extensive Widget Hierarchy provided by CTK, and append it to your
 container.
 
 Some of the things provided by CTK:
@@ -555,6 +555,6 @@ tutorial.
 
 You can easily achieve relatively complex tasks using CTK with very
 little effort. Review the API, check the provided examples, and dig
-into Cherokee-Admin. As you can see, once you get the hang of it it is
+into Cherokee-Admin. As you can see, once you get the hang of it, it is
 really not complicated, and you can always turn to our development
 mailing list for help.

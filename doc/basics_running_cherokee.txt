@@ -17,7 +17,7 @@ There are several ways you can run Cherokee:
   actually launched when Cherokee is automatically started.
 
 . Stand alone instance: Cherokee supports a series of parameters to
-  launch it from the command line. Refer to the the appropriate
+  launch it from the command line. Refer to the appropriate
   documentation section about
   link:other_bundle_cherokee-worker.html[`cherokee-worker`] to see the
   complete list of optional arguments.

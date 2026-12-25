@@ -32,8 +32,9 @@ Most common production server errors with Cherokee
 
   If you are repeatedly receiving a 400 error while uploading files to
   a PHP backend, it could very well be related to PHP being the one
-  restricting uploads bigger than a certain size. Check the [PHP
-  recipe] for more details on how to fix this.
+  restricting uploads bigger than a certain size. Check the
+  link:cookbook_php.html#upload_limits[PHP recipe] for more details on
+  how to fix this.
 
 - *CLI*: Can't bind() socket (port=80, UID=1000, GID=1000)
 

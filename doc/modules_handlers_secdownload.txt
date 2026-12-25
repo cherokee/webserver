@@ -99,7 +99,7 @@ To summarize, its a four step process:
  - Set the Secret string
 
 Next step is to write the logic that will decide what is the user
-given access to. For instance, check out this Pyton example:
+given access to. For instance, check out this Python example:
 
 ---------------------------------
 import time

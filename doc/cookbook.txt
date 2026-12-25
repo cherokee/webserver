@@ -25,7 +25,7 @@
   . link:cookbook_liferay.html[Liferay]: How to run Liferay on Cherokee.
   . link:cookbook_mailman.html[Mailman]: How to run Mailman on Cherokee.
   . link:cookbook_moodle.html[Moodle]: How to run Moodle on Cherokee.
-  . link:cookbook_nagios.html[Nagios]: How to run Nagios with Cheroke.
+  . link:cookbook_nagios.html[Nagios]: How to run Nagios with Cherokee.
   . link:cookbook_phpbb.html[phpBB]: How to run phpBB on Cherokee.
   . link:cookbook_phpmyadmin.html[phpMyAdmin]: How to run phpMyAdmin on Cherokee.
   . link:cookbook_sugarcrm.html[SugarCRM]: How to run SugarCRM on Cherokee.

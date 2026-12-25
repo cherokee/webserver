@@ -40,7 +40,7 @@ This is the list of available rule types:
       response to the contents of HTTP headers. A regular expression
       is needed to match against. This kind of rule can be used to
       provide alternative contents to a specific type of users. For
-      example, it can check if the HTTP referer header refferences
+      example, it can check if the HTTP referer header references
       specific domains to allow or deny the delivery of the requested
       information.
 
@@ -62,10 +62,10 @@ This is the list of available rule types:
       SEARCH, SUBSCRIBE, UNLOCK or UNSUBSCRIBE.
 
   * **Incoming IP/Port**: If the server is running on several ports,
-      this rule type will let you specify to which port's pettitions
+      this rule type will let you specify to which port's petitions
       will it apply.
 
-  * **SSL / TLS**: This rule type is applied to incomming HTTPS
+  * **SSL / TLS**: This rule type is applied to incoming HTTPS
       connections.
 
   * **Full Path**: Full path request to which content the

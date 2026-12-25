@@ -79,7 +79,7 @@ functions.
 Installing Joomla
 ~~~~~~~~~~~~~~~~~
 
-Both Cheroee and the system have to be prepared for Joomla to be
+Both Cherokee and the system have to be prepared for Joomla to be
 installed. The database issue can be taken care of with the following
 steps. Log in to MySQL:
 

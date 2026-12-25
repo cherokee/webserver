@@ -163,7 +163,7 @@ cat public.pem inter_ca_public.pem > chained.pem
 In order to make SSL more secure, Cherokee offers the following advanced
 options:
 
-  . The `Ciphers` field can be set up to to allow specific cipher suites,
+  . The `Ciphers` field can be set up to allow specific cipher suites,
     making communication with the client bound to stronger ciphers.
     We made the following the default:
     `ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-SHA384:

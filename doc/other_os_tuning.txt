@@ -22,16 +22,6 @@ regarding memory sizes and resources. However, there are some tweaks
 that we recommend you to configure by hand, including:
 
 
-Time
-^^^^
-
-+/proc/sys/net/ipv4/tcp_timestamps+: Timestamps as defined in RFC1323.
-
-----
-echo 0 > /proc/sys/net/ipv4/tcp_timestamps
-----
-
-
 Ephemeral port range
 ^^^^^^^^^^^^^^^^^^^^
 
@@ -82,14 +72,6 @@ TIME_WAIT
 echo 1800000 > /proc/sys/net/ipv4/tcp_max_tw_buckets
 ----
 
-+/proc/sys/net/ipv4/tcp_tw_recycle+: Enable fast recycling TIME-WAIT
-   sockets. Default value is 1. It should not be changed without
-   advice/request of technical experts.
-
-----
-echo 1 > /proc/sys/net/ipv4/tcp_tw_recycle
-----
-
 +/proc/sys/net/ipv4/tcp_fin_timeout+: Time to hold socket in state
    FIN-WAIT-2, if it was closed by our side.  Peer can be broken and
    never close its side, or even died unexpectedly.  Default value is
@@ -104,6 +86,10 @@ echo 1 > /proc/sys/net/ipv4/tcp_tw_recycle
 echo 30 > /proc/sys/net/ipv4/tcp_fin_timeout
 echo 5  > /proc/sys/net/ipv4/tcp_fin_timeout  # Benchmarking / Stressing
 ----
+
+Do not try the old `tcp_tw_recycle` tuning. The sysctl was removed in
+Linux 4.12, and on older kernels enabling it drops connections from
+clients behind NAT.
 
 
 Network buffer size
@@ -130,7 +116,7 @@ File descriptors
 +/proc/sys/fs/file-max+: This is basically the number of file
    descriptors available in the kernel. Which also affects the number
    of fd's a process can have open. For large sites you will
-   definitely need to upgrade this, and for some OS'es you will need
+   definitely need to upgrade this, and for some OSes you will need
    to use ulimit to increase the number of fds available for the
    server process.
 
@@ -164,17 +150,7 @@ Listen queue
    system to accept a greater number of new connections.
 
 ----
-/sbin/sysctl –w kern.ipc.somaxconn=2048
-----
-
-+net.core.netdev_max_backlog+: This queue will build up in size when
-   an interface receives packets faster than the kernel can process
-   them. If this queue is too small (default is 300), we will begin to
-   loose packets at the receiver, rather than on the network. One can
-   set this value by:
-
-----
-/sbin/sysctl –w sys.net.core.netdev_max_backlog=2500
+/sbin/sysctl -w kern.ipc.somaxconn=2048
 ----
 
 

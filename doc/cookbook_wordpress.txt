@@ -117,7 +117,7 @@ for the sitemap.
 |Regular Expression | /sitemap.xml.*
 |=====================================================
 
-Remeber to manage them with a handler that can serve files: `Static
+Remember to manage them with a handler that can serve files: `Static
 content` and `List & Send`.
 
 Almost any evaluation order of your rules will suffice, as long as the

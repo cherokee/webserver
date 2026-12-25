@@ -7,7 +7,7 @@ This handler immediately drops the TCP connection without replying
 anything whatsoever.
 
 This handler can be used as security measure against some types of
-attack. For instance, an an error in the PHP and Java floating point
+attack. For instance, an error in the PHP and Java floating point
 library could be exploited to cause a denial of service against a web
 service. Under certain circumstances, attempting to convert the string
 '2.2250738585072011e-308' into a floating point value can hang the PHP

@@ -7,7 +7,7 @@ Some times you will have a production website that has to be used via
 HTTPS.  However, many users are not aware that they need to type
 'https:' and not 'http:' into their browser. The request will simply
 timeout if only port 443 is used, or the users will get '426 Upgrade
-Required' if port 80 is also turned on on your Cherokee configuration.
+Required' if port 80 is also turned on in your Cherokee configuration.
 
 No need to worry. link:modules_handlers_redir.html[Rewrite rules] can
 easily handle this situation.

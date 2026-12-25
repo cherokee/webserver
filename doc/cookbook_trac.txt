@@ -24,7 +24,7 @@ Trac
 ~~~~
 The software requirements are Python-2.5, easy_install and
 SQLite-3.3.4 or above. Flup is also required unless you want to use
-the HTTP-proxy method, and SQLite can be replaced by PostreSQL or
+the HTTP-proxy method, and SQLite can be replaced by PostgreSQL or
 MySQL if you wish to do so.
 
 On Debian based Linux distributions, just a couple of commands issued

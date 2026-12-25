@@ -68,7 +68,7 @@ for `http://www.example.com/index.html` refers to
 +
 In the simplest case, the server might return the contents of the file
 to the client. But Cherokee provides a richer mechanism of behaviors,
-based on the the URL. Behaviors are described
+based on the URL. Behaviors are described
 link:#behavior[below]. For now, just know that the combination of a
 URL and the Document Root specifies the match (for instance, a file on
 the server), but does not specify how that file will be served. Note

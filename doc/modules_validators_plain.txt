@@ -31,7 +31,7 @@ prevent remote users from accessing the list.
 .Security tab
 image::media/images/admin_validators_plain.png[Validator Plain]
 
-This could be the contents of the the file `/var/www/passwd` specified
+This could be the contents of the file `/var/www/passwd` specified
 in this example:
 
 ****

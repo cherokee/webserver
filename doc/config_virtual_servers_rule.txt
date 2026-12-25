@@ -15,7 +15,7 @@ This menu offers the following tabs:
  . link:#handler[Handler]: Specifies which handler should manage the
    requests that match the rule.
 
- . link:#transforms[Transforms]: Transofmration of output stream on the
+ . link:#transforms[Transforms]: Transformation of output stream on the
    fly (encoding, and HTTP header alteration).
 
  . link:#caching[Caching]: Specifies content expiration and caching policies.
@@ -210,7 +210,7 @@ on the values you have configured. The available options are:
  . 2038: Maximum date value representable in POSIX time.
  . Custom Value: set a value by hand.
 
-Additionaly, if a content expiration option is set, it is possible to
+Additionally, if a content expiration option is set, it is possible to
 specify the way in which an intermediate cache should treat the
 content, for situations such as when the content is requested to
 Cherokee through an HTTP proxy. This is done through the `Management

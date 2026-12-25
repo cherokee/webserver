@@ -80,7 +80,7 @@ http://example.net/$1
 image::media/images/cookbook_redir_handler.png[Handler configuration]
 
 Keep in mind the redirection has to be external in order for Cherokee
-to rewrite the the URL. If it wasn't, the redirection would be applied
+to rewrite the URL. If it wasn't, the redirection would be applied
 but no change would be displayed to the users while browsing the site.
 
 [[https-redir]]

@@ -8,7 +8,7 @@ to fulfill requests only during failure of the machine(s) in the
 backend pool.
 
 This balancer is very useful when the tendency is to use single
-backends to accomodate an existing code base using tracking sessions,
+backends to accommodate an existing code base using tracking sessions,
 log-ins, etc. In such scenarios, just-in-case balancing might be
 required for situations where the main application server fails.
 

@@ -21,7 +21,7 @@ button located at the top of the panel.
 
 image::media/images/admin_vserver_wizard.png[Virtual Server Wizards]
 
-Once in there, the only thing left to do is finding the the Streaming
+Once in there, the only thing left to do is finding the Streaming
 wizard under the `Tasks` category, and following the
 instructions. Right after which the virtual server will be ready to
 stream your media files, including MP3, OGG, OGV, MP4, etc.
