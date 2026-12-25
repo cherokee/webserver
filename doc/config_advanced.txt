@@ -142,8 +142,12 @@ image::media/images/admin_advanced4.png[Cherokee Admin interface]
 [[tls]]
 == TLS
 * DH parameters:
-  Here you can specify the paths to your Diffie Hellman parameters PEM
-  files for 512, 1024, 2048 and 4096 bits.
+  Here you can specify the paths to your Diffie-Hellman parameters PEM
+  files for 2048 and 4096 bits. The old 512/1024-bit parameters are
+  unsupported: when configured they are ignored with a warning and
+  automatic selection is used. Protocol versions and TLS 1.3 cipher
+  suites are server-wide settings; see
+  link:config_general.html#tls_policy[TLS policy].
 
 .TLS
 image::media/images/admin_advanced5.png[Cherokee Admin interface]
@@ -160,4 +164,6 @@ A few server keys have no cherokee-admin panel and can only be set in
 |`server!flcache_lapse`   |Seconds between clean-ups of expired front-line cache entries. Default 60.
 |`server!readable_errors` |Render server error messages for humans. On by default, except in cherokee-admin child processes, which need machine-readable output.
 |`server!themes_dir`      |Directory holding the directory-listing themes. Default `<prefix>/share/cherokee/themes`.
+|`server!tls!protocol!TLSv1_3` |Allow TLS 1.3 (default on). SSLv2/SSLv3 are always disabled; TLSv1 and TLSv1_1 are off by default.
+|`server!tls!ciphersuites` |TLS 1.3 cipher suites. Default `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`.
 |==================================================================

@@ -20,7 +20,9 @@ of the following:
   . Private Key file used to generate CSR for the above
   . CA List file (optional; trusted CA certificates for client certificate verification)
 
-All files should be generated using PEM-encoding.
+All files should be generated using PEM-encoding. Use RSA keys of at
+least 2048 bits and SHA-256 signatures; the older `CA.pl` example output
+below shows 1024-bit keys, which modern TLS clients reject.
 
 .Configuration
 
