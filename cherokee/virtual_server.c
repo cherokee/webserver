@@ -36,6 +36,7 @@
 #include "flcache.h"
 
 #include <errno.h>
+#include <limits.h>
 
 #define ENTRIES "vserver"
 #define MAX_HOST_LEN 255
@@ -67,6 +68,7 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 
 	n->hsts.enabled    = false;
 	n->hsts.subdomains = true;
+	n->hsts.preload    = false;
 	n->hsts.max_age    = 365 * 24 * 60 * 60;
 
 	n->cipher_server_preference = true;
@@ -953,16 +955,59 @@ add_error_writer (cherokee_config_node_t    *config,
 
 
 static ret_t
+hsts_read_max_age (cherokee_config_node_t *config,
+                   cuint_t                *max_age)
+{
+	cherokee_config_node_t *node;
+	unsigned long           value;
+	char                   *end = NULL;
+
+	if (cherokee_config_node_get (config, "max_age", &node) != ret_ok) {
+		return ret_ok;
+	}
+
+	if (cherokee_buffer_is_empty (&node->val)) {
+		return ret_ok;
+	}
+
+	/* cherokee_atou() accepts trailing characters and wraps negative
+	 * values, so the digits are parsed strictly here.
+	 */
+	if ((node->val.buf[0] < '0') || (node->val.buf[0] > '9')) {
+		return ret_error;
+	}
+
+	errno = 0;
+	value = strtoul (node->val.buf, &end, 10);
+	if ((errno != 0) || (end == node->val.buf) || (*end != '\0') ||
+	    (value > UINT_MAX))
+	{
+		return ret_error;
+	}
+
+	*max_age = (cuint_t) value;
+	return ret_ok;
+}
+
+
+static ret_t
 add_hsts (cherokee_config_node_t    *config,
           cherokee_virtual_server_t *vserver)
 {
 	ret_t ret;
 
 	ret = cherokee_atob (config->val.buf, &vserver->hsts.enabled);
-	if (ret != ret_ok) return ret_error;
+	if (ret != ret_ok) {
+		return ret_error;
+	}
 
-	cherokee_config_node_read_uint (config, "max_age",    &vserver->hsts.max_age);
+	ret = hsts_read_max_age (config, &vserver->hsts.max_age);
+	if (ret != ret_ok) {
+		return ret_error;
+	}
+
 	cherokee_config_node_read_bool (config, "subdomains", &vserver->hsts.subdomains);
+	cherokee_config_node_read_bool (config, "preload",    &vserver->hsts.preload);
 
 	return ret_ok;
 }

@@ -120,6 +120,7 @@ typedef enum {                               /* Protocol   RFC  Section */
 	http_not_modified             = 304, /* HTTP/1.1  2616  10.3.5  */
 	http_use_proxy                = 305, /* HTTP/1.1  2616  10.3.6  */
 	http_temporary_redirect       = 307, /* HTTP/1.1  2616  10.3.8  */
+	http_permanent_redirect       = 308, /* RFC 7538  3           */
 	http_bad_request              = 400, /* HTTP/1.1  2616  10.4.1  */
 	http_unauthorized             = 401, /* HTTP/1.1  2616  10.4.2  */
 	http_payment_required         = 402, /* HTTP/1.1  2616  10.4.3  */
@@ -175,6 +176,7 @@ typedef enum {                               /* Protocol   RFC  Section */
 #define http_not_modified_string             "304 Not Modified"
 #define http_use_proxy_string                "305 Use Proxy"
 #define http_temporary_redirect_string       "307 Temporary Redirect"
+#define http_permanent_redirect_string       "308 Permanent Redirect"
 #define http_bad_request_string              "400 Bad Request"
 #define http_unauthorized_string             "401 Authorization Required"
 #define http_payment_required_string         "402 Payment Required"
@@ -212,7 +214,7 @@ typedef enum {                               /* Protocol   RFC  Section */
 
 #define http_type_100_max 102
 #define http_type_200_max 207
-#define http_type_300_max 307
+#define http_type_300_max 308
 #define http_type_400_max 449
 #define http_type_500_max 510
 

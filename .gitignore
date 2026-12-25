@@ -17,6 +17,7 @@ doc/*.html
 Makefile
 Makefile.in
 \.deps
+\.dirstamp
 \.libs
 \.idea/*
 ChangeLog

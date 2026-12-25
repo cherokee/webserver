@@ -73,4 +73,7 @@ ret_t cherokee_bind_init_port   (cherokee_bind_t         *listener,
 				 cherokee_boolean_t       ipv6,
 				 cherokee_server_token_t  token);
 
+cuint_t cherokee_bind_get_tls_port (cherokee_bind_t *current,
+				    cherokee_list_t *listeners);
+
 #endif /* CHEROKEE_BIND_H */

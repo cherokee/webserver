@@ -90,6 +90,7 @@ typedef struct {
 	struct {
 		cherokee_boolean_t   enabled;
 		cherokee_boolean_t   subdomains;
+		cherokee_boolean_t   preload;
 		cuint_t              max_age;
 	} hsts;
 

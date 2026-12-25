@@ -553,16 +553,27 @@ clean:
 }
 
 
-ret_t
-cherokee_connection_setup_hsts_handler (cherokee_connection_t *conn)
+static void
+build_https_redirect (cherokee_connection_t *conn)
 {
-	ret_t ret;
-	cherokee_list_t   *i;
-	int                port = -1;
 	cherokee_server_t *srv  = CONN_SRV(conn);
+	cherokee_buffer_t *path = &conn->request;
+	cherokee_buffer_t *qs   = &conn->query_string;
+	cuint_t            port;
+
+	/* Before rules are evaluated the request is still the original one;
+	 * afterwards a custom document root may have trimmed it, so the
+	 * original copy is preferred when it exists.
+	 */
+	if (! cherokee_buffer_is_empty (&conn->request_original)) {
+		path = &conn->request_original;
+		if (! cherokee_buffer_is_empty (&conn->query_string_original)) {
+			qs = &conn->query_string_original;
+		}
+	}
 
 	/* Redirect to:
-	 * "https://" + host + request + query_string
+	 * "https://" + host + [:port] + request + [?query_string]
 	 */
 	cherokee_buffer_clean   (&conn->redirect);
 
@@ -572,32 +583,34 @@ cherokee_connection_setup_hsts_handler (cherokee_connection_t *conn)
 	/* 2.- Host */
 	cherokee_connection_build_host_string (conn, &conn->redirect);
 
-	/* 3.- Port */
-	list_for_each (i, &srv->listeners) {
-		if (BIND_IS_TLS(i)) {
-			port = BIND(i)->port;
-			break;
-		}
-	}
-
-	if ((port != -1) &&
-	    (! http_port_is_standard (port, true)))
-	{
+	/* 3.- Port: the TLS listener that serves the interface this request
+	 * arrived on, not merely the first TLS listener of the server.
+	 */
+	port = cherokee_bind_get_tls_port (conn->bind, &srv->listeners);
+	if ((port != 0) && (! http_port_is_standard (port, true))) {
 		cherokee_buffer_add_char    (&conn->redirect, ':');
 		cherokee_buffer_add_ulong10 (&conn->redirect, port);
 	}
 
 	/* 4.- Request */
-	cherokee_buffer_add_buffer (&conn->redirect, &conn->request);
+	cherokee_buffer_add_buffer (&conn->redirect, path);
 
-	if (conn->query_string.len > 0) {
+	if (qs->len > 0) {
 		cherokee_buffer_add_char   (&conn->redirect, '?');
-		cherokee_buffer_add_buffer (&conn->redirect, &conn->query_string);
+		cherokee_buffer_add_buffer (&conn->redirect, qs);
 	}
+}
 
-	/* 301 response: Move Permanetly
+
+ret_t
+cherokee_connection_setup_hsts_handler (cherokee_connection_t *conn)
+{
+	ret_t ret;
+
+	/* 308 keeps the method and the request body, unlike 301
 	 */
-	conn->error_code = http_moved_permanently;
+	build_https_redirect (conn);
+	conn->error_code = http_permanent_redirect;
 
 	/* Instance the handler object
 	 */
@@ -904,7 +917,11 @@ build_response_header (cherokee_connection_t *conn,
 		cherokee_buffer_add_ulong10 (buffer, (culong_t) CONN_VSRV(conn)->hsts.max_age);
 
 		if (CONN_VSRV(conn)->hsts.subdomains) {
-			cherokee_buffer_add_str (buffer, "; includeSubdomains");
+			cherokee_buffer_add_str (buffer, "; includeSubDomains");
+		}
+
+		if (CONN_VSRV(conn)->hsts.preload) {
+			cherokee_buffer_add_str (buffer, "; preload");
 		}
 
 		cherokee_buffer_add_str (buffer, CRLF);
@@ -2411,8 +2428,11 @@ cherokee_connection_check_only_secure (cherokee_connection_t *conn, cherokee_con
 		return ret_ok;
 	}
 
-	conn->error_code = http_upgrade_required;
-	conn->upgrade    = http_upgrade_tls10;
+	/* A plain request to a rule that requires HTTPS is redirected to
+	 * the TLS listener. 308 keeps the method and the request body.
+	 */
+	build_https_redirect (conn);
+	conn->error_code = http_permanent_redirect;
 	return ret_error;
 }
 
