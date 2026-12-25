@@ -17,6 +17,8 @@ This is a living document. The project is much larger than the areas currently d
 
 Cherokee is a C web server and framework built with autotools. Core code lives in `cherokee/`; the main processes are `cherokee` (launcher/tweak helper) and `cherokee-worker` (actual server), with `cherokee-admin` as a separate legacy Python 2 admin UI in `admin/`.
 
+Two pages in the manual carry the human-facing version of the notes below: `doc/dev_code.txt` (layout, request flow, buffer rules, modules) and `doc/dev_qa.txt` (test bench conventions). Keep them in sync when the conventions or the bench change.
+
 Key areas inside `cherokee/`:
 
 - **Server and request flow**: `server.c`, `thread.c`, `connection.c`, `connection-protected.h`, `virtual_server.c`, `bind.c`, `socket.c`, `header.c`. The thread loop is a phase state machine (`phase_*` in `thread.c`); `connection.c` handles parsing, routing, auth/validation and response building.

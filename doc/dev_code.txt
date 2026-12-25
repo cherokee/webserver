@@ -1,0 +1,105 @@
+== link:index.html[Index] -> link:dev.html[Development info]
+
+Development: Source layout and conventions
+------------------------------------------
+
+This page is the map of the tree and the conventions the code follows.
+It should save you the first hour of reading files at random.
+
+[[layout]]
+Source layout
+~~~~~~~~~~~~~
+
+[cols="26%,74%",options="header"]
+|==================================================================
+|Path                           |What lives there
+|`cherokee/`                    |Core server: request handling, handlers, rules, validators, encoders, loggers, buffers, crypto, bundled PCRE and zlib
+|`admin/`                       |cherokee-admin, the Python 2 configuration interface, and its CTK toolkit
+|`cget/`                        |Small command-line HTTP client
+|`qa/`                          |Regression test bench (Python 3)
+|`doc/`                         |This manual, in AsciiDoc
+|`contrib/`                     |Init scripts and helper tools
+|`po/`                          |Translations and the build-time error table generator
+|`m4/`, `configure.ac`, `Makefile.am` |Autotools build
+|==================================================================
+
+The main programs are `cherokee`, a small launcher that supervises and
+restarts the worker, `cherokee-worker`, the server itself, and
+`cherokee-admin`.
+
+[[request_flow]]
+A request's path through the server
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* `server.c` owns the server, its configuration and its threads;
+  `thread.c` runs the per-connection phase state machine (`phase_*`).
+* `connection.c` parses the request, resolves the virtual server and
+  the rule, applies authentication and validation, and builds the
+  response together with the handlers.
+* Handlers live in `handler_*.c`. Most of them plug into the thread
+  state machine through callbacks: a handler that needs the request
+  body implements `read_post`, which `thread.c` drives in
+  `phase_reading_post`.
+* Rules and match conditions are `rule_*.c` and `vrule_*.c`, evaluated
+  by `rule_list.c`. Rules are configured as `vserver!N!rule!M` and
+  evaluated in descending numeric priority: the larger M is checked
+  first.
+* Per-request state lives in `cherokee_connection_t` and
+  `cherokee_post_t`. `cherokee_connection_clean()` and
+  `cherokee_post_clean()` reset it for keep-alive reuse. A new
+  per-request field belongs in both the init and the clean function;
+  forgetting the clean side leaks state from one request into the
+  next.
+
+[[buffers]]
+Buffers and size arithmetic
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+`cherokee_buffer_t` (`buffer.h`) is the growable buffer used
+throughout the server. Its `size` and `len` fields are 32-bit unsigned
+(`cuint_t`), so treat every size computation as overflow-prone:
+
+* prefer checks based on the bytes remaining over adding an untrusted
+  length to a pointer;
+* cap untrusted lengths before using them;
+* check the return value of every `cherokee_buffer_add*`,
+  `ensure_size`, `ensure_addlen` and allocation call.
+
+The allocation helpers enforce `UINT_MAX` bounds themselves; callers
+still have to keep their own arithmetic safe. Pointer arithmetic,
+`size_t`, `unsigned long` and struct field widths are not
+interchangeable: do not assume 32-bit and 64-bit builds behave the same.
+A test that passes on a 64-bit machine can miss a wraparound that only
+happens on 32-bit.
+
+[[style]]
+Code style
+~~~~~~~~~~
+
+* Tabs for scope indentation (8 columns), spaces for alignment.
+* Declarations near the top of the block.
+* `ret_t` returns: `ret_ok` is 0, errors are negative (`ret_nomem`,
+  `ret_error`).
+* `unlikely()` and `likely()` for branch hints, early returns on
+  errors.
+* `TRACE(ENTRIES, ...)` for optional tracing; see
+  link:dev_debug.html[Debugging].
+* `SHOULDNT_HAPPEN` and `RET_UNKNOWN` for paths that should be
+  unreachable.
+
+[[modules]]
+Modules and registration
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Handlers, validators, encoders, loggers, balancers and rule types are
+plugins registered through `plugin.h` and `plugin_loader.c`. Dynamic
+modules are `libplugin_*.so` files, and their load order comes from the
+`*.deps` files installed under `share/cherokee/deps`, configured through
+`server!module_deps`. A static build (`--enable-static-module`) links
+the same registrations into the worker instead.
+
+If `server!module_dir` or `server!module_deps` points to the wrong
+place, module loading fails with misleading `dlopen ... symbol not
+found` errors, on macOS especially, because a dependency such as
+`dirlist` is not loaded before `common`. Check those two keys before
+suspecting the linker.

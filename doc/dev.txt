@@ -1,7 +1,8 @@
 == link:index.html[Index] -> Development info
 
   . link:dev_quickstart.html[Quickstart]: Where to start?.
+  . link:dev_code.html[Source layout and conventions]: How the tree is organised and the rules the code follows.
   . link:dev_debug.html[Debugging]: Resources available to debug Cherokee.
   . link:dev_cherokee.conf.html[cherokee.conf]: Internal configuration specs.
-  . link:dev_qa.html[Quality Assurance]: Some info about QA in Cherokee.
+  . link:dev_qa.html[Quality Assurance]: How the test bench works and how to add a test.
   . link:dev_ctk.html[CTK]: Dive into the Cherokee ToolKit
