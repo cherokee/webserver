@@ -613,6 +613,8 @@ class LocalServer:
         if binds is None:
             binds = [(tls, "127.0.0.1")]
         self.binds         = [(bool (b_tls), b_iface) for b_tls, b_iface in binds]
+        if not self.binds:
+            raise ValueError ("LocalServer needs at least one listener")
         self.ports         = []
         self.port          = None
         self.tempdir       = None
