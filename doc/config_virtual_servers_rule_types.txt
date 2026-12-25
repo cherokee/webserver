@@ -44,9 +44,11 @@ vserver!1!rule!10!handler = file
 
 [[extensions]]
 === Extensions
-Matches when the request path ends in one of the given extensions. The
-comparison is case-sensitive, so list each case you want to match
-(`iso,ISO`) or use a Regular Expression rule with `(?i)`.
+Matches when the request path contains one of the given extensions: any
+dot-separated segment that ends the path or is followed by a slash, so
+`/index.php/extra` matches `php`. The comparison is case-sensitive, so
+list each case you want to match (`iso,ISO`) or use a Regular
+Expression rule with `(?i)`.
 
 [cols="24%,14%,62%",options="header"]
 |====================================================================
@@ -98,8 +100,8 @@ The `header` parameter accepts the common request headers: `Accept`,
 `Cache-Control`, `Connection`, `Content-Encoding`, `Content-Length`,
 `Content-Type`, `Cookie`, `DNT`, `Expect`, `Host`, `If-Modified-Since`,
 `If-None-Match`, `If-Range`, `Keep-Alive`, `Location`, `Range`,
-`Referer`, `Set-Cookie`, `Transfer-Encoding`, `Upgrade` and
-`User-Agent`.
+`Referer`, `Set-Cookie`, `Transfer-Encoding`, `Upgrade`,
+`User-Agent`, `X-Forwarded-For`, `X-Forwarded-Host` and `X-Real-IP`.
 
 ----
 vserver!1!rule!40!match = header
@@ -118,16 +120,17 @@ vserver!1!rule!41!handler!error = 400
 
 [[exists]]
 === File exists
-Matches when one of the listed files exists in the request's
-directory. With `match_any` set, the rule matches when any file exists.
+Matches when the requested file exists under the current document
+root. With `match_any` off (the default), the request path must also
+end in one of the names listed in `exists`.
 
 [cols="24%,14%,62%",options="header"]
 |====================================================================
 |Parameter           |Type |Description
-|`exists`            |List |Comma-separated file names to look for
-|`match_any`         |Bool |Match when any file exists, without naming one
-|`match_only_files`  |Bool |Only match regular files (default on)
-|`match_index_files` |Bool |Take the directory index files into account (default on)
+|`exists`            |List |Comma-separated file names the request path must end with
+|`match_any`         |Bool |Ignore the list and match when the requested path exists (default off)
+|`match_only_files`  |Bool |A directory without an index does not match (default on)
+|`match_index_files` |Bool |Treat a directory with an existing index file as a match (default on)
 |`iocache`           |Bool |Use the I/O cache for the check (default off)
 |====================================================================
 
@@ -216,7 +219,7 @@ host names.
 [cols="22%,14%,64%",options="header"]
 |====================================================================
 |Parameter |Type |Description
-|`from!#`  |List |IP address, subnet (`10.0.0.0/8`, `10.0.0.0/255.0.0.0`) or host name
+|`from!#`  |List |IP address, subnet (`10.0.0.0/8`, `10.0.0.0/255.0.0.0`) or host name, resolved when the configuration loads
 |====================================================================
 
 ----
@@ -234,8 +237,8 @@ against the value of one named argument.
 [cols="22%,14%,64%",options="header"]
 |====================================================================
 |Parameter |Type   |Description
-|`arg`     |String |Optional argument name to match against; if omitted, the whole query string is matched
-|`match`   |String |Regular expression
+|`arg`     |String |Optional argument name; if omitted, the value of every argument is matched
+|`match`   |String |Regular expression matched against the argument value
 |====================================================================
 
 ----
