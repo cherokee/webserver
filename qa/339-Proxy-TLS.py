@@ -57,10 +57,11 @@ class Test (TestBase):
                     if b"BACKEND-OK" not in reply:
                         return -1
 
-                headers = backend.requests[0] if backend.requests else ""
-                if "X-Forwarded-Proto: https" not in headers:
+                lines = (backend.requests[0].split ("\r\n")
+                         if backend.requests else [])
+                if "X-Forwarded-Proto: https" not in lines:
                     return -1
-                if "X-Forwarded-SSL: on" not in headers:
+                if "X-Forwarded-SSL: on" not in lines:
                     return -1
                 # No SNI for an IP literal, and the session was resumed.
                 if backend.sni != [None, None]:

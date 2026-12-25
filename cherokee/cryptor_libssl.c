@@ -74,6 +74,14 @@
 # define CRYPTOR_DH_AUTO 0
 #endif
 
+/* Client session caching helpers (SSL_SESSION_dup, is_resumable) exist
+ * since OpenSSL 1.1.1. */
+#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L
+# define CRYPTOR_CLIENT_SESSION_CACHE 1
+#else
+# define CRYPTOR_CLIENT_SESSION_CACHE 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -1620,7 +1628,7 @@ client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
 		return;
 	}
 
-#if !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+#if CRYPTOR_CLIENT_SESSION_CACHE
 	{
 		/* SSL_free() marks the session attached to the connection as not
 		 * resumable, so keep an independent copy for the cache. */
@@ -1719,6 +1727,7 @@ _client_ctx_new (cherokee_cryptor_t                    *cryp,
 
 	n->context   = NULL;
 	n->session   = NULL;
+	n->verify    = props->verify;
 	n->base.free = (cryptor_func_client_ctx_free_t) _client_ctx_free;
 	CHEROKEE_MUTEX_INIT (&n->session_mutex, NULL);
 
@@ -1861,14 +1870,17 @@ _client_init (cherokee_cryptor_client_libssl_t       *cryp,
 		 */
 		if ((target != NULL) && (target->name != NULL) && (target->name[0] != '\0')) {
 			if (client_name_is_ip (target->name)) {
+				/* IP literals are verified by address, never sent as SNI */
 #if OPENSSL_VERSION_NUMBER >= 0x10002000L
-				X509_VERIFY_PARAM *param = SSL_get0_param (ssl);
+				if (cryp->ctx->verify) {
+					X509_VERIFY_PARAM *param = SSL_get0_param (ssl);
 
-				X509_VERIFY_PARAM_set_hostflags (param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
-				if (X509_VERIFY_PARAM_set1_ip_asc (param, target->name) != 1) {
-					OPENSSL_LAST_ERROR (error, sizeof (error));
-					LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
-					return ret_error;
+					X509_VERIFY_PARAM_set_hostflags (param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+					if (X509_VERIFY_PARAM_set1_ip_asc (param, target->name) != 1) {
+						OPENSSL_LAST_ERROR (error, sizeof (error));
+						LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
+						return ret_error;
+					}
 				}
 #endif
 			} else {
@@ -1881,7 +1893,7 @@ _client_init (cherokee_cryptor_client_libssl_t       *cryp,
 				}
 #endif
 #if OPENSSL_VERSION_NUMBER >= 0x10002000L
-				{
+				if (cryp->ctx->verify) {
 					X509_VERIFY_PARAM *param = SSL_get0_param (ssl);
 
 					X509_VERIFY_PARAM_set_hostflags (param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);

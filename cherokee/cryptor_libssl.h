@@ -84,6 +84,7 @@ typedef struct {
 	cherokee_cryptor_client_ctx_t  base;
 	SSL_CTX                       *context;
 	SSL_SESSION                   *session;
+	cherokee_boolean_t             verify;
 	CHEROKEE_MUTEX_T              (session_mutex);
 } cherokee_cryptor_client_ctx_libssl_t;
 

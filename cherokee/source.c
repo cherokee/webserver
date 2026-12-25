@@ -91,7 +91,6 @@ cherokee_source_mrproper (cherokee_source_t *src)
 ret_t
 cherokee_source_init_tls (cherokee_source_t *src, cherokee_server_t *srv)
 {
-	ret_t                           ret;
 	cherokee_cryptor_client_props_t props;
 
 	if (! src->tls) {
@@ -109,14 +108,8 @@ cherokee_source_init_tls (cherokee_source_t *src, cherokee_server_t *srv)
 	props.client_cert = cherokee_buffer_is_empty (&src->tls_client_cert) ? NULL : src->tls_client_cert.buf;
 	props.client_key  = cherokee_buffer_is_empty (&src->tls_client_key)  ? NULL : src->tls_client_key.buf;
 
-	ret = cherokee_cryptor_client_ctx_new (srv->cryptor, &props, &src->tls_ctx);
-	if (ret != ret_ok) {
-		LOG_CRITICAL (CHEROKEE_ERROR_SOURCE_TLS_CRYPTOR,
-		              cherokee_buffer_is_empty (&src->original) ? "unknown" : src->original.buf);
-		return ret_error;
-	}
-
-	return ret_ok;
+	/* The cryptor reports the specific configuration error */
+	return cherokee_cryptor_client_ctx_new (srv->cryptor, &props, &src->tls_ctx);
 }
 
 
@@ -151,7 +144,7 @@ cherokee_source_tls_connect_polling (cherokee_source_t     *src,
 	switch (ret) {
 	case ret_ok:
 		socket->is_tls = TLS;
-		TRACE (ENTRIES, "TLS handshake with %s completed%s", target.label, "\n");
+		TRACE (ENTRIES, "TLS handshake with %s completed\n", target.label);
 		return ret_ok;
 
 	case ret_eagain:

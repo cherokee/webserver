@@ -8,7 +8,6 @@ from tls_helpers import LocalServer, connect, http_get
 from tls_backend import TLSBackend
 import os
 import ssl
-import time
 
 
 def proxy_conf (backend_port, host="127.0.0.1", tls_keys=""):
@@ -46,7 +45,6 @@ class Test (TestBase):
             if not srv.wait_tls ():
                 return None, srv.output ()
             reply = self._status (srv.port)
-            time.sleep (0.2)
             return reply, srv.output ()
 
     def Run (self, host, port):

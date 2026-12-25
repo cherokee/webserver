@@ -605,13 +605,22 @@ build_request (cherokee_handler_proxy_t *hdl,
 		cherokee_buffer_add_str    (buf, CRLF);
 	}
 
-	/* X-Forwarded-SSL and X-Forwarded-Proto */
+	/* X-Forwarded-SSL and X-Forwarded-Proto.  cherokee_buffer_add_str()
+	 * takes the size from the literal, so the branches use literals. */
 	cherokee_buffer_add_str (buf, "X-Forwarded-SSL: ");
-	cherokee_buffer_add_str (buf, XFS ? "on" : "off");
+	if (XFS) {
+		cherokee_buffer_add_str (buf, "on");
+	} else {
+		cherokee_buffer_add_str (buf, "off");
+	}
 	cherokee_buffer_add_str (buf, CRLF);
 
 	cherokee_buffer_add_str (buf, "X-Forwarded-Proto: ");
-	cherokee_buffer_add_str (buf, XFS ? "https" : "http");
+	if (XFS) {
+		cherokee_buffer_add_str (buf, "https");
+	} else {
+		cherokee_buffer_add_str (buf, "http");
+	}
 	cherokee_buffer_add_str (buf, CRLF);
 
 	/* Additional headers */
