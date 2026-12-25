@@ -189,12 +189,11 @@ malformed/truncated handshake, close_notify and abrupt-close robustness
 (`327`), handshake timeout (`328`), client-initiated renegotiation
 rejection (`329`), slow-reader backpressure/clean shutdown (`330`), the
 certificate and client-certificate boundaries (`331`) and worker
-restart with configuration reload (`332`), which also covers the
-`LocalServer` lifecycle helpers. The certificate and
-client-certificate boundaries (`331`) cover the server
+restart with configuration reload (`332`). Test `331` covers the server
 chain, hostname and validity checks, `ssl_verify_depth` limits,
 `tolerate` without a trust store, startup validation failures and SNI
-switching between vservers with different client-certificate policies.
+switching between vservers with different client-certificate policies;
+`332` exercises the `LocalServer` restart, log and shutdown helpers.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.
