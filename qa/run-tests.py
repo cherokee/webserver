@@ -302,8 +302,13 @@ for obj in objs:
 # Generate configuration
 mod_conf = ""
 for obj in objs:
-    if obj.conf is not None:
-        mod_conf += obj.conf+"\n"
+    if obj.conf is None:
+        continue
+    if not obj.NeedsSharedServer():
+        # Running its own worker and contributing to the shared
+        # configuration are mutually exclusive by contract.
+        sys.exit("%s: a private-server test must not set conf" % obj.file)
+    mod_conf += obj.conf+"\n"
 
 # Write down the configuration file
 cfg = CONF_BASE + mod_conf
