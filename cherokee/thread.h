@@ -99,9 +99,11 @@ typedef struct {
 
 
 #ifdef HAVE_PTHREAD
-ret_t cherokee_thread_step_MULTI_THREAD  (cherokee_thread_t *thd, cherokee_boolean_t dont_block);
+ret_t cherokee_thread_step_MULTI_THREAD  (cherokee_thread_t *thd,
+                                           cherokee_boolean_t dont_block,
+                                           int                fdwatch_msecs);
 #else
-# define cherokee_thread_step_MULTI_THREAD(t,b) cherokee_thread_step_SINGLE_THREAD(t)
+# define cherokee_thread_step_MULTI_THREAD(t,b,m) cherokee_thread_step_SINGLE_THREAD(t)
 #endif
 ret_t cherokee_thread_step_SINGLE_THREAD (cherokee_thread_t *thd);
 

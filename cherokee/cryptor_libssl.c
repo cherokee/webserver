@@ -91,6 +91,13 @@
 # define CRYPTOR_HAS_ALPN 0
 #endif
 
+/* The OCSP stapling status-request callback exists since OpenSSL 0.9.8. */
+#if !defined(OPENSSL_NO_TLSEXT) && defined(SSL_CTRL_SET_TLSEXT_STATUS_REQ_CB)
+# define CRYPTOR_HAS_OCSP 1
+#else
+# define CRYPTOR_HAS_OCSP 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -274,6 +281,11 @@ _vserver_free (cherokee_cryptor_vserver_libssl_t *cryp_vsrv)
 	if (cryp_vsrv->context != NULL) {
 		SSL_CTX_free (cryp_vsrv->context);
 		cryp_vsrv->context = NULL;
+	}
+
+	if (cryp_vsrv->ocsp != NULL) {
+		cherokee_ocsp_free (cryp_vsrv->ocsp);
+		cryp_vsrv->ocsp = NULL;
 	}
 
 	free (cryp_vsrv);
@@ -568,6 +580,14 @@ alpn_select_cb (SSL *ssl, const unsigned char **out, unsigned char *outlen,
 }
 #endif
 
+#if CRYPTOR_HAS_OCSP
+static int
+ocsp_status_cb (SSL *ssl, void *arg)
+{
+	return cherokee_ocsp_status ((cherokee_ocsp_t *) arg, ssl);
+}
+#endif
+
 static ret_t
 _vserver_new (cherokee_cryptor_t          *cryp,
               cherokee_virtual_server_t   *vsrv,
@@ -593,6 +613,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	}
 
 	CRYPTOR_VSRV(n)->free = (cryptor_vsrv_func_free_t) _vserver_free;
+	n->ocsp = NULL;
 
 	/* Init the OpenSSL context
 	 */
@@ -858,10 +879,35 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	SSL_CTX_set_alpn_select_cb (n->context, alpn_select_cb, NULL);
 #endif
 
+#if CRYPTOR_HAS_OCSP
+	if (vsrv->ssl_ocsp_stapling) {
+		cherokee_server_t *srv = VSERVER_SRV(vsrv);
+		const char        *responder;
+
+		responder = cherokee_buffer_is_empty (&vsrv->ssl_ocsp_responder) ?
+			NULL : vsrv->ssl_ocsp_responder.buf;
+
+		/* Stapling is optional: if its state cannot be built the
+		 * virtual server keeps serving TLS without a staple. */
+		if ((srv->ocsp != NULL) &&
+		    (cherokee_ocsp_new (srv->ocsp, &n->ocsp,
+		                        vsrv->name.buf, vsrv->server_cert.buf,
+		                        responder, vsrv->ssl_ocsp_timeout) == ret_ok))
+		{
+			SSL_CTX_set_tlsext_status_cb (n->context, ocsp_status_cb);
+			SSL_CTX_set_tlsext_status_arg (n->context, n->ocsp);
+		}
+	}
+#endif
+
 	*cryp_vsrv = CRYPTOR_VSRV(n);
 	return ret_ok;
 
 error:
+	if (n->ocsp != NULL) {
+		cherokee_ocsp_free (n->ocsp);
+		n->ocsp = NULL;
+	}
 	if (n->context != NULL) {
 		SSL_CTX_free (n->context);
 		n->context = NULL;

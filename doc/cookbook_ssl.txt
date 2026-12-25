@@ -215,6 +215,18 @@ ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM
     values are unsupported and fall back to automatic selection with a
     warning.
 
+  . OCSP stapling (`ssl_ocsp_stapling = 1`, off by default) makes the
+    server fetch an OCSP response for its certificate and staple it to
+    the TLS handshake, so clients do not have to contact the CA
+    themselves. The responder URI is read from the certificate AIA
+    extension; `ssl_ocsp_responder` overrides it with an `http://` URL
+    (HTTPS responders are not supported) and
+    `ssl_ocsp_stapling_timeout` bounds one request (default 10
+    seconds). Responses are refreshed in the background; if the
+    responder is unreachable or answers with an invalid response, the
+    previous staple stays in use until it expires and handshakes then
+    continue without one.
+
 [[ie-workarownd]]
 .I get certificate errors when having more than one. Workarounds?
 

@@ -213,7 +213,16 @@ verified proxy path over an IP source and a DNS source,
 TLS, `tls_verify = 0` and the startup validation errors; `341` drives
 an SCGI back end over TLS through the shared source connection path;
 `342` covers server-side ALPN negotiation (no ALPN, `http/1.1`,
-`h2,http/1.1` and an `h2`-only offer over TLS 1.3 and TLS 1.2).
+`h2,http/1.1` and an `h2`-only offer over TLS 1.3 and TLS 1.2). `343`
+covers OCSP stapling (staple fetched from the certificate AIA URI,
+from an `ssl_ocsp_responder` override and per virtual server under SNI); `344` covers the failure
+modes (responder down fails open and is logged, late responder
+recovery, a hung responder not delaying other requests and timing out,
+a response signed by an unrelated certificate rejected, an https
+responder URL disabling stapling). `qa/ocsp_helpers.py` builds the
+throwaway CA/leaf PKI and runs `openssl ocsp` as the local responder;
+it probes readiness with a real OCSP request because `openssl ocsp`
+exits on an empty connection.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.

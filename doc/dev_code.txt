@@ -106,6 +106,34 @@ Policy notes that are easy to get wrong:
   no per-vserver setting and the protocol list (`alpn_protos`) is shared
   with the client side, which offers `http/1.1` to upstream TLS sources.
   Do not advertise `h2` before an HTTP/2 handler exists.
+* OCSP stapling lives in `ocsp.c`/`ocsp.h` and is driven from the
+  server main loop, not from a thread: `cherokee_server_step()` calls
+  `cherokee_ocsp_pool_tick()` and
+  `cherokee_server_fdwatch_msecs()` shortens the loop timeout so an
+  in-flight fetch wakes the loop every `OCSP_POLL_MS` (100 ms). The
+  sockets are nonblocking and are not registered in any thread fdpoll,
+  so the connection threads never touch them. The TLS status callback
+  (`cherokee_ocsp_status()`, installed by `SSL_CTX_set_tlsext_status_cb()`
+  and taking the `SSL_CTX` status arg) only copies the cached DER under
+  `CHEROKEE_MUTEX_T` and hands it to
+  `SSL_set_tlsext_status_ocsp_resp()`, which takes ownership of the
+  buffer in every OpenSSL version: always hand it an `OPENSSL_malloc`
+  copy. Never do I/O, DNS or OCSP parsing in the callback; a missing or
+  expired staple returns `SSL_TLSEXT_ERR_NOACK` (handshakes fail open).
+  The responder URI comes from `ssl_ocsp_responder` (http:// only) or
+  the certificate AIA extension, and the request CertID and issuer come
+  from the certificate chain the vserver serves (system trust store as
+  fallback). Responses are verified (`OCSP_basic_verify()` against the
+  system store, then with `OCSP_TRUSTOTHER` against the served chain)
+  and checked with `OCSP_check_validity()` before they replace the
+  cache. Refresh policy: at least hourly, earlier when the response
+  expires sooner, with exponential backoff (10 s up to 300 s) and a 5
+  minute log throttle per vserver. The responder host name is resolved
+  once during startup, before chroot; a failed fetch marks the address
+  stale and the loop may re-resolve it at most every 300 s, which is
+  the only blocking DNS call the running server can make. The same code
+  runs in threaded and `--disable-pthread` builds; `ocsp.c` compiles to
+  no-ops when OpenSSL or the status-request extension is absent.
 * TLS reads, writes and shutdown report the poll direction OpenSSL
   needs after `WANT_READ`/`WANT_WRITE` through
   `cherokee_socket_t.blocking`; the thread loop applies it with

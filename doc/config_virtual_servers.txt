@@ -545,6 +545,9 @@ server-wide; see link:config_general.html#tls_policy[TLS policy].
 |Compression            |`ssl_compression`: enable TLS compression. Off by default; modern OpenSSL builds usually do not support TLS compression at all.
 |DH length              |`ssl_dh_length`: `0` or empty selects automatic Diffie-Hellman parameters (OpenSSL 1.1 and newer use automatic RFC 7919 group selection). `2048` and `4096` select explicit embedded or `server!tls!dh_param2048`/`dh_param4096` parameters. Values `512` and `1024` are unsupported: they are ignored with a warning and automatic selection is used instead.
 |Verify Depth           |`ssl_verify_depth`: non-negative number of links of a client certificate chain to verify. Default 1.
+|OCSP Stapling          |`ssl_ocsp_stapling`: when on, the server fetches an OCSP response for its certificate in the background and staples it to TLS handshakes. Off by default. The responder URI is taken from the certificate AIA extension unless `ssl_ocsp_responder` is set. Handshakes continue without a staple if no valid response is cached.
+|OCSP Responder         |`ssl_ocsp_responder`: optional `http://` URL of the OCSP responder, overriding the certificate AIA URI. HTTPS responder URLs are not supported; they disable stapling with an error in the log.
+|OCSP Timeout           |`ssl_ocsp_stapling_timeout`: seconds allowed for one OCSP request. Default 10, range 1 to 3600.
 |====================================================================
 
 Each key lives directly under the virtual server, prefixed with
@@ -555,6 +558,7 @@ vserver!1!ssl_ciphers = ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA25
 vserver!1!ssl_client_certs = require
 vserver!1!ssl_ca_list_file = /etc/cherokee/ca.pem
 vserver!1!ssl_verify_depth = 2
+vserver!1!ssl_ocsp_stapling = 1
 ----
 
 [[vserver_hsts]]

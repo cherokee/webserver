@@ -55,6 +55,7 @@
 #include "config_node.h"
 #include "version.h"
 #include "cryptor.h"
+#include "ocsp.h"
 #include "logger_writer.h"
 #include "collector.h"
 #include "post_track.h"
@@ -112,6 +113,7 @@ struct cherokee_server {
 	/* Extensions
 	 */
 	cherokee_cryptor_t        *cryptor;
+	cherokee_ocsp_pool_t      *ocsp;
 	cherokee_post_track_t     *post_track;
 	cherokee_collector_t      *collector;
 

@@ -1261,6 +1261,7 @@ libcherokee_server_la_CFLAGS = \
 $(static_validator_htpasswd_flags) \
 $(static_validator_mysql_flags) \
 $(static_cryptor_libssl_flags) \
+$(LIBSSL_CFLAGS) \
 $(static_handler_dbslayer_flags) \
 $(static_handler_streaming_flags)
 
@@ -1276,6 +1277,7 @@ $(static_handler_proxy_lib) \
 $(static_handler_dbslayer_lib) \
 $(static_handler_streaming_lib) \
 $(static_cryptor_libssl_lib) \
+$(LIBSSL_LIBS) \
 libcherokee-base.la
 
 
@@ -1537,6 +1539,9 @@ $(common_cgi) \
 $(common_val_file) \
 $(common_rrd_tools) \
 \
+ocsp.h \
+ocsp.c \
+\
 connection.h \
 connection-protected.h \
 connection.c \
@@ -1629,6 +1634,7 @@ cache.h \
 iocache.h \
 module.h \
 cryptor.h \
+ocsp.h \
 nullable.h \
 \
 config_node.h \

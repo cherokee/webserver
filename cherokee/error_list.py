@@ -1406,6 +1406,22 @@ e('SSL_HANDSHAKE_SUPPRESSED',
   title = "TLS handshake failures (%s) not logged: %d in the previous interval",
   desc  = "The same TLS handshake failure repeated more often than the log rate limit allows. Further occurrences are counted and reported once the interval rolls over.")
 
+e('SSL_OCSP_CONFIG',
+  title = "OCSP stapling disabled for vserver '%s': %s",
+  desc  = "The OCSP responder could not be set up. Check ssl_ocsp_responder, the certificate chain and that the responder URL is a plain http:// URL. TLS handshakes of the virtual server continue without a stapled response.")
+
+e('SSL_OCSP_FETCH',
+  title = "OCSP stapling refresh failed for vserver '%s': %s",
+  desc  = "The OCSP responder could not be reached or returned an unusable response. The previously stapled response, if it is still valid, keeps being served; otherwise handshakes continue without one. Failures of one virtual server are logged at most once every five minutes.")
+
+e('SSL_OCSP_REVOKED',
+  title = "OCSP responder reports the certificate of vserver '%s' as revoked",
+  desc  = "The stapled response marks the server certificate as revoked, so clients that check it will reject the connection. Replace the certificate.")
+
+e('SSL_OCSP_NO_TLS',
+  title = "OCSP stapling is enabled for vserver '%s' but it has no TLS certificate configured",
+  desc  = "ssl_ocsp_stapling has no effect on virtual servers that do not serve TLS. Configure ssl_certificate_file and ssl_certificate_key_file or disable ssl_ocsp_stapling.")
+
 e('SSL_SW_DEFAULT',
   title = "SSL_write: unknown errno: ${errno}",
   desc  = SYSTEM_ISSUE)

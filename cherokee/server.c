@@ -221,6 +221,13 @@ cherokee_server_new  (cherokee_server_t **srv)
 		goto error;
 	}
 
+	/* OCSP stapling refreshes
+	 */
+	ret = cherokee_ocsp_pool_new (&n->ocsp);
+	if (unlikely(ret < ret_ok)) {
+		goto error;
+	}
+
 	/* Init the default error writer
 	 */
 	ret = cherokee_logger_writer_new_stderr (&n->error_writer);
@@ -335,6 +342,8 @@ cherokee_server_free (cherokee_server_t *srv)
 		cherokee_virtual_server_free (VSERVER(i));
 	}
 
+	cherokee_ocsp_pool_free (srv->ocsp);
+
 	cherokee_buffer_mrproper (&srv->timeout_header);
 
 	cherokee_buffer_mrproper (&srv->chroot);
@@ -402,6 +411,15 @@ void
 cherokee_server_set_min_latency (cherokee_server_t *srv, int msecs)
 {
 	srv->fdwatch_msecs = msecs;
+}
+
+
+int
+cherokee_server_fdwatch_msecs (cherokee_server_t *srv)
+{
+	int ocsp_ms = cherokee_ocsp_pool_next_ms (srv->ocsp);
+
+	return (ocsp_ms < srv->fdwatch_msecs) ? ocsp_ms : srv->fdwatch_msecs;
 }
 
 
@@ -1184,7 +1202,8 @@ cherokee_server_step (cherokee_server_t *srv)
 	 */
 #ifdef HAVE_PTHREAD
 	if (srv->thread_num > 1) {
-		ret = cherokee_thread_step_MULTI_THREAD (srv->main_thread, true);
+		ret = cherokee_thread_step_MULTI_THREAD (srv->main_thread, true,
+		                                         cherokee_server_fdwatch_msecs (srv));
 	} else
 #endif
 	{
@@ -1207,6 +1226,8 @@ cherokee_server_step (cherokee_server_t *srv)
 		flcaches_cleanup (srv);
 		srv->flcache_next = cherokee_bogonow_now + srv->flcache_lapse;
 	}
+
+	cherokee_ocsp_pool_tick (srv->ocsp);
 
 	/* Gracefull restart:
 	 */

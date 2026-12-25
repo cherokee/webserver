@@ -46,6 +46,7 @@
 #include "avl_r.h"
 #include "module.h"
 #include "cryptor.h"
+#include "ocsp.h"
 #include "plugin_loader.h"
 
 #include <stdio.h>
@@ -71,6 +72,7 @@ typedef struct {
 typedef struct {
 	cherokee_cryptor_vserver_t  base;
 	SSL_CTX                    *context;
+	cherokee_ocsp_t            *ocsp;
 } cherokee_cryptor_vserver_libssl_t;
 
 typedef struct {

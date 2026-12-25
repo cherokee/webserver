@@ -52,6 +52,7 @@
 #include <cherokee/iocache.h>
 #include <cherokee/module.h>
 #include <cherokee/cryptor.h>
+#include <cherokee/ocsp.h>
 
 /* Server library
  */

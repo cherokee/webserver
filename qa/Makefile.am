@@ -363,7 +363,10 @@ run-tests.py \
 340-Proxy-TLS-Failures.py \
 341-SCGI-TLS.py \
 342-TLS-ALPN.py \
+343-TLS-OCSP.py \
+344-TLS-OCSP-Failures.py \
 tls_helpers.py \
+ocsp_helpers.py \
 openssl.cnf \
 ca-sign.cnf \
 int.ext \

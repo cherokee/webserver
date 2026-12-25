@@ -34,6 +34,7 @@
 #include "gen_evhost.h"
 #include "header_op.h"
 #include "flcache.h"
+#include "ocsp.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -74,6 +75,8 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 	n->cipher_server_preference = true;
 	n->ssl_compression = false; /* This might prevent a SSL CRIME attack */
 	n->ssl_dh_length   = 0;
+	n->ssl_ocsp_stapling = false;
+	n->ssl_ocsp_timeout  = CHEROKEE_OCSP_TIMEOUT_DEFAULT;
 
 	/* Virtual entries
 	 */
@@ -91,6 +94,7 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 	cherokee_buffer_init (&n->server_cert);
 	cherokee_buffer_init (&n->server_key);
 	cherokee_buffer_init (&n->certs_ca);
+	cherokee_buffer_init (&n->ssl_ocsp_responder);
 
 	cherokee_buffer_init    (&n->ciphers);
 	cherokee_buffer_add_str (&n->ciphers, CHEROKEE_CIPHERS_DEFAULT);
@@ -120,6 +124,7 @@ cherokee_virtual_server_free (cherokee_virtual_server_t *vserver)
 	cherokee_buffer_mrproper (&vserver->server_cert);
 	cherokee_buffer_mrproper (&vserver->server_key);
 	cherokee_buffer_mrproper (&vserver->certs_ca);
+	cherokee_buffer_mrproper (&vserver->ssl_ocsp_responder);
 	cherokee_buffer_mrproper (&vserver->ciphers);
 
 	if (vserver->flcache != NULL) {
@@ -202,7 +207,11 @@ cherokee_virtual_server_init_tls (cherokee_virtual_server_t *vsrv)
 	 */
 	if (cherokee_buffer_is_empty (&vsrv->server_cert) &&
 	    cherokee_buffer_is_empty (&vsrv->server_key))
+	{
+		if (vsrv->ssl_ocsp_stapling)
+			LOG_WARNING (CHEROKEE_ERROR_SSL_OCSP_NO_TLS, vsrv->name.buf);
 		return ret_not_found;
+	}
 
 	/* Check if key or certificate are empty
 	 */
@@ -1222,6 +1231,22 @@ configure_virtual_server_property (cherokee_config_node_t *conf, void *data)
 		ret = cherokee_atou (conf->val.buf, &vserver->ssl_dh_length);
 		if (ret != ret_ok)
 			return ret;
+
+	} else if (equal_buf_str (&conf->key, "ssl_ocsp_stapling")) {
+		ret = cherokee_atob (conf->val.buf, &vserver->ssl_ocsp_stapling);
+		if (ret != ret_ok)
+			return ret;
+
+	} else if (equal_buf_str (&conf->key, "ssl_ocsp_responder")) {
+		cherokee_buffer_clean      (&vserver->ssl_ocsp_responder);
+		cherokee_buffer_add_buffer (&vserver->ssl_ocsp_responder, &conf->val);
+
+	} else if (equal_buf_str (&conf->key, "ssl_ocsp_stapling_timeout")) {
+		ret = cherokee_atou (conf->val.buf, &vserver->ssl_ocsp_timeout);
+		if ((ret != ret_ok) || (vserver->ssl_ocsp_timeout < 1) ||
+		    (vserver->ssl_ocsp_timeout > 3600)) {
+			return ret_error;
+		}
 
 	} else if (equal_buf_str (&conf->key, "flcache") ||
 		   equal_buf_str (&conf->key, "collector")) {

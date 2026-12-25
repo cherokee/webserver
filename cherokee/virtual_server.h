@@ -85,6 +85,9 @@ typedef struct {
 	cherokee_boolean_t           cipher_server_preference;
 	cherokee_boolean_t           ssl_compression;
 	cuint_t                      ssl_dh_length;
+	cherokee_boolean_t           ssl_ocsp_stapling;
+	cherokee_buffer_t            ssl_ocsp_responder;
+	cuint_t                      ssl_ocsp_timeout;
 	cherokee_cryptor_vserver_t  *cryptor;
 
 	struct {

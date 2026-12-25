@@ -96,7 +96,8 @@ thread_routine (void *data)
 	/* Step, step, step, ..
 	 */
 	while (likely (thread->exit == false)) {
-		cherokee_thread_step_MULTI_THREAD (thread, false);
+		cherokee_thread_step_MULTI_THREAD (thread, false,
+		                                   THREAD_SRV(thread)->fdwatch_msecs);
 	}
 
 	CHEROKEE_MUTEX_UNLOCK (&thread->starting_lock);
@@ -1849,7 +1850,7 @@ cherokee_thread_step_SINGLE_THREAD (cherokee_thread_t *thd)
 	cherokee_boolean_t accepting;
 	cherokee_list_t   *i;
 	cherokee_server_t *srv           = THREAD_SRV(thd);
-	int                fdwatch_msecs = srv->fdwatch_msecs;
+	int                fdwatch_msecs = cherokee_server_fdwatch_msecs (srv);
 
 	/* Try to update bogo_now
 	 */
@@ -2027,13 +2028,13 @@ out:
 
 ret_t
 cherokee_thread_step_MULTI_THREAD (cherokee_thread_t  *thd,
-                                   cherokee_boolean_t  dont_block)
+                                   cherokee_boolean_t  dont_block,
+                                   int                 fdwatch_msecs)
 {
 	ret_t              ret;
 	cherokee_boolean_t time_updated;
 	cherokee_boolean_t can_block     = false;
 	cherokee_server_t *srv           = THREAD_SRV(thd);
-	int                fdwatch_msecs = srv->fdwatch_msecs;
 
 	/* Try to update bogo_now
 	 */
