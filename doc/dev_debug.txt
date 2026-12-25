@@ -26,7 +26,9 @@ application), there are some helpful tools available for you.
   make V=1 CFLAGS="-O0 -ggdb3"
 ----
 +
-And then you will be able to execute under a debugger (gdb).
+And then you will be able to execute under a debugger (gdb). On recent
+clang releases the build may stop on the C23 `true`/`false` keywords in
+`cherokee/common.h`; add `-std=gnu11` to `CFLAGS` in that case.
 
 * You can use autoconf to set up Cherokee to use static modules:
 +
