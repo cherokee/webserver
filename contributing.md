@@ -198,3 +198,11 @@ breadcrumb and is listed in `Makefile.am`, that all pages build with
 no asciidoc warnings and exactly one `<h1>`, and it flags a short list
 of known misspellings and doubled words. A configured tree runs it
 through `make -C doc test`.
+
+To render the manual, use the build script:
+
+    python3 doc/build/build.py              # doc/, doc.conf layout
+    python3 doc/build/build.py --site       # website layout (web.conf)
+
+Both modes write the HTML into `doc/` by default (ignored by git);
+`--site --base-url URL` also writes a `sitemap.xml`.
