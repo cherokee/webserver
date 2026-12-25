@@ -266,7 +266,10 @@ def print_sec (content):
         print (content)
     finally:
         if locked:
-            fcntl.flock (sys.stdout, fcntl.LOCK_UN)
+            try:
+                fcntl.flock (sys.stdout, fcntl.LOCK_UN)
+            except OSError:
+                pass
 
 def ip_is_private(ip):
     return (ip.startswith("10.") or \
