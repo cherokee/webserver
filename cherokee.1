@@ -12,7 +12,7 @@
 .\" along with this program; see the file COPYING.  If not, write to
 .\" the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 .\"
-.TH Cherokee 1 "February 16, 2011"
+.TH Cherokee 1 "December 25, 2026"
 .\" Please update the above date whenever this man page is modified.
 .\"
 .\" Some roff macros, for reference:
@@ -30,7 +30,9 @@ cherokee \- Cherokee Web Server
 .SH SYNOPSIS
 .B cherokee [options]
 .SH DESCRIPTION
-\fBcherokee\fP is an extremely fast, flexible and embeddable web server.
+\fBcherokee\fP is a lightweight, embeddable web server. This command
+launches and supervises the worker process that does the actual
+work, restarting it if it dies.
 .\" .PP
 .\" It also...
 .SH OPTIONS
@@ -80,20 +82,9 @@ The following signals are supported by Cherokee:
 \fBSIGTERM\fR, Exits
 .SH BUGS
 .SS Bug reports
-I would appreciate hearing of any problems you have with Cherokee.  I
-would also like to hear from you if you have successfully used Cherokee,
-especially if you are using it for a distribution.
+Bug reports and feature requests belong in the project issue tracker:
 .PP
-Report bugs to
-.B http://bugs.cherokee-project.com
-.PP
-There is a mailing list for discussion among Cherokee users and for
-announcements of new and test versions. To join, send a message to
-cherokee-admin@cherokee-project.com with the line:
-.PP
-.B subscribe cherokee
-.PP
-in the body of the message. The submission address is cherokee@cherokee-project.com.
+.B https://github.com/cherokee/webserver/issues
 .SH "SEE ALSO"
 
 Cherokee can be run either with this command or
@@ -105,5 +96,3 @@ Note that, for most systems, a startup/shutdown script such as
 convenient invocation method.
 .SH AUTHOR
 Alvaro Lopez Ortega <alvaro@alobbs.com>.
-.PP
-This manpage is maintainted by Taher Shihadeh <taher@unixwars.com>.

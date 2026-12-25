@@ -12,7 +12,7 @@
 .\" along with this program; see the file COPYING.  If not, write to
 .\" the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 .\"
-.TH Cherokee-Worker 1 "August 31, 2008"
+.TH Cherokee-Worker 1 "December 25, 2026"
 .\" Please update the above date whenever this man page is modified.
 .\"
 .\" Some roff macros, for reference:
@@ -30,8 +30,8 @@ cherokee-worker \- Cherokee Web Server internal worker
 .SH SYNOPSIS
 .B cherokee-worker [options]
 .SH DESCRIPTION
-\fBcherokee-worker\fP is a part of Cherokee, an extremely fast,
-flexible and embeddable web server. This executable is meant to be
+\fBcherokee-worker\fP is a part of Cherokee, a lightweight,
+embeddable web server. This executable is meant to be
 invoked only by \&\fIcherokee\fR\|(1). Executing it directly is a
 discouraged practice.
 .\" .PP
@@ -42,5 +42,39 @@ it misses a few security features implemented on the main executable:
 \&\fIcherokee\fR\|(1).
 .TP 8
 Executing it alone could be only useful for debugging purposes.
+.SH OPTIONS
+.TP 8
+.B \-h, --help
+Print help and terminate execution
+.TP 8
+.B \-V, --version
+Print the version and terminate execution
+.TP 8
+.B \-t, --test
+Just test the configuration file. The server will not run.
+.TP 8
+.B \-d, --detach
+Detach from the controlling terminal and run in the background
+.TP 8
+.B \-C<PATH>, --config=<PATH>
+Configuration file to use instead of the default cherokee.conf
+.TP 8
+.B \-p<NUM>, --port=<NUM>
+TCP port number to listen on
+.TP 8
+.B \-r<PATH>, --documentroot=<PATH>
+Serve the content of the given directory. When launched with \-r, the
+configuration file is ignored and the instance runs with its default
+values.
+.TP 8
+.B \-i, --print-server-info
+Print server technical information
+.TP 8
+.B \-v, --valgrind
+Execute the worker process under Valgrind. Used only for development
+and troubleshooting purposes.
+.TP 8
+.B \-s<NUM>, --services-fd=<NUM>
+File descriptor used to talk to the host process services
 .SH AUTHOR
-Alvaro Lopez Ortega <alvaro@alobbs.com>. Manual page maintained by Taher Shihadeh <taher@unixwars.com>
+Alvaro Lopez Ortega <alvaro@alobbs.com>.

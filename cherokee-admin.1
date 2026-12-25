@@ -1,9 +1,9 @@
-.TH cherokee-admin 8 "February 16, 2011"
+.TH cherokee-admin 8 "December 25, 2026"
 .SH NAME
 cherokee-admin - Runs Cherokee's administrative interface
 .SH SYNOPSIS
 .B cherokee-admin
-[\-d<DIR>] [\-p<PORT>] [\-C<FILE>] [\-b] [\-x] [\-u] [\-t]
+[\-d<DIR>] [\-p<PORT>] [\-C<FILE>] [\-b[<IP>]] [\-x] [\-u] [\-t] [\-T<NUM>] [\-i]
 .SH DESCRIPTION
 \fIcherokee-admin\fP runs the server for the administrative interface
 used to configure Cherokee. The interface itself will be available via
@@ -46,9 +46,12 @@ communications. This parameter specifies that a Unix domain socket
 should be used instead. The default behavior is the safest one, so
 this parameter should rarely by used.
 .TP 8
-.B  \-T<NUM>, --thread=<NUM>
+.B  \-T<NUM>, --threads=<NUM>
 Specify the number of threads that the program should use. Useful for
 memory/power constrained machines.
+.TP 8
+.B  \-i, --disable-iocache
+Disable the I/O cache to reduce memory usage.
 .TP 8
 .B  \-C<PATH>, --target=PATH
 Requests a configuration file different than the default
@@ -57,8 +60,7 @@ Requests a configuration file different than the default
 This program is a part of the Cherokee web server, \&\fIcherokee\fR\|(1)
 .SH AUTHOR
 This manual page was written by Gunnar Wolf <gwolf@debian.org>, for
-the Debian GNU/linux system (but may be used by others). Maintainted by
-Taher Shihadeh <taher@unixwars.com>
+the Debian GNU/linux system (but may be used by others).
 .PP
 Cherokee itself was written by Álvaro López Ortega
 <alvaro@alobbs.com>.

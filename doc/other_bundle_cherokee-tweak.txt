@@ -17,6 +17,10 @@ location, and request it to perform several actions.
 
 These actions are:
 
+  * Graceful restart: `restart`.
+
+  * Purge objects from the cache: `purge`.
+
   * Log rotation: `logrotate`.
 
   * Live tracing: `trace`.
@@ -24,9 +28,14 @@ These actions are:
   * Provide information: `info`.
 
   * Report the list of Information Sources of a running server and
-    their individual statuses.
+    their individual statuses: `sources`.
 
-  * Kill remotely any information source.
+  * Kill remotely any information source: `kill-source`.
+
+  * Close an active connection: `close-connection`.
+
+Note that `cherokee-tweak` is a Python 2 script, so the machine that
+runs it needs a Python 2 interpreter.
 
 This is the full information provided by the manpage.
 **********************************************************************
@@ -35,32 +44,47 @@ This is the full information provided by the manpage.
 
 *SYNOPSIS*::
        cherokee-tweak [options] URL info
+       cherokee-tweak [options] URL purge
+       cherokee-tweak [options] URL restart
        cherokee-tweak [options] URL sources
        cherokee-tweak [options] URL kill-source ID
+       cherokee-tweak [options] URL close-connection ID
        cherokee-tweak [options] URL logrotate   PATH
        cherokee-tweak [options] URL trace       TRACE
 
 *DESCRIPTION*::
        cherokee-tweak connects to a running cherokee instance, either  local  or
-       remote, and requests it to perform one of several actions.
+       remote, and requests it to perform one of several actions. It is a Python 2
+       script and needs a Python 2 interpreter on the system that runs it.
 
 *COMMANDS*::
        info;;
-               Prints info about the server status
+               Prints info about the server status: thread count, traffic,
+               listening ports and active connections.
+
+       purge;;
+               Purge objects from the cache.
+
+       restart;;
+               Graceful restart of the webserver.
 
        sources;;
-               Prints a list of the information sources
+               Prints a list of the information sources and their status.
 
        kill-source;;
-               Kill a remote information source, specified by its reported ID
+               Kill a remote information source, specified by its reported ID.
+
+       close-connection;;
+               Removes an active connection, specified by its reported ID.
 
        logrotate;;
                Rotates a local (*and only local*) log file specified by PATH.
 
        trace;;
                Manipulates the tracing mechanism. TRACE should be the
-               string that specifies the modules to be traced, and
-               Cherokee must have been compiled with the
+               string that specifies the modules to be traced; use
+               "trace off" to disable tracing again. Cherokee must
+               have been compiled with the
                --enable-trace option for this to work. Everything
                traceable with CHEROKEE_TRACE can also be traced this
                way.

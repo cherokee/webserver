@@ -1,9 +1,9 @@
-.TH cherokee-config 1 "February 16, 2011"
+.TH cherokee-config 1 "December 25, 2026"
 .SH NAME
 cherokee-config - script to get information about the installed version of Cherokee
 .SH SYNOPSIS
 .B cherokee-config
-[\-\-prefix\fI=<DIR>\fP] [\-\-libs] [\-\-cflags] [\-\-version] [\-\-help]
+[\-\-prefix\fI=<DIR>\fP] [\-\-exec-prefix\fI=<DIR>\fP] [\-\-libs] [\-\-cflags] [\-\-version] [\-\-help]
 .SH DESCRIPTION
 \fIcherokee-config\fP is a tool that is used to determine the compile and
 linker flags that should be used to compile and link programs that use
@@ -26,6 +26,12 @@ If specified, use PREFIX instead of the installation prefix that
 \fICHEROKEE\fP was built with when computing the output for the
 \-\-cflags and \-\-libs options. This option must be specified before
 any \-\-libs or \-\-cflags options.
+.TP 8
+.B  \-\-exec-prefix=PREFIX
+Use PREFIX instead of the installation exec prefix that \fICHEROKEE\fP
+was built with when computing the output for the \-\-cflags and
+\-\-libs options. This option must be specified before any \-\-libs or
+\-\-cflags options.
 .SH AUTHOR
 This manual page was written by Fredrik Hallenberg <hallon@lysator.liu.se>,
 for the Debian GNU/linux system (but may be used by others).

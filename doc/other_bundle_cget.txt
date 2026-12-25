@@ -17,13 +17,13 @@ It can handle both HTTP and HTTPS requests.
 This is the full information provided by the manpage:
 **********************************************************************
 *NAME*::
-       `cget` - Cherokee web downloader
+       `cget` - Cherokee website downloader
 
 *SYNOPSIS*::
        `cget` [options] URL
 
 *DESCRIPTION*::
-       `cget` is a web downloading tool
+       `cget` is a website downloading tool
 
 *OPTIONS*::
        No  option is mandatory. By default the web is downloaded but it is not

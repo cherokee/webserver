@@ -1,9 +1,15 @@
-.TH cherokee-tweak 1 "February 16, 2011"
+.TH cherokee-tweak 1 "December 25, 2026"
 .SH NAME
 cherokee-tweak - Command-line interface to the administration interface of Cherokee
 .SH SYNOPSIS
 .B cherokee-tweak
 [options] URL info
+.PP
+.B cherokee-tweak
+[options] URL purge
+.PP
+.B cherokee-tweak
+[options] URL restart
 .PP
 .B cherokee-tweak
 [options] URL sources
@@ -12,31 +18,46 @@ cherokee-tweak - Command-line interface to the administration interface of Chero
 [options] URL kill-source ID
 .PP
 .B cherokee-tweak
-[options] URL logrotate   PATH
+[options] URL close-connection ID
 .PP
 .B cherokee-tweak
-[options] URL trace       TRACE
+[options] URL logrotate PATH
+.PP
+.B cherokee-tweak
+[options] URL trace TRACE
 .SH DESCRIPTION
 \fIcherokee-tweak\fP connects to a running cherokee instance, either local or remote,
-and requests it to perform one of several actions.
+and requests it to perform one of several actions. It is a Python 2 script and
+needs a Python 2 interpreter on the system that runs it.
 .SH COMMANDS
 .TP 8
 .B info
-Prints info about the server status
+Prints info about the server status: thread count, traffic, listening
+ports and active connections.
+.TP 8
+.B purge
+Purge objects from the cache.
+.TP 8
+.B restart
+Graceful restart of the webserver.
 .TP 8
 .B sources
-Prints a list of the information sources
+Prints a list of the information sources and their status.
 .TP 8
 .B kill-source
-Kill a remote information source, specified by its reported ID
+Kill a remote information source, specified by its reported ID.
+.TP 8
+.B close-connection
+Removes an active connection, specified by its reported ID.
 .TP 8
 .B logrotate
 Rotates a local (*and only local*) log file specified by PATH.
 .TP 8
 .B trace
 Manipulates the tracing mechanism. TRACE should be the
-string that specifies the modules to be traced, and
-Cherokee must have been compiled with the
+string that specifies the modules to be traced; use
+"trace off" to disable tracing again. Cherokee must
+have been compiled with the
 \--enable-trace option for this to work. Everything
 traceable with CHEROKEE_TRACE can also be traced this
 way.
@@ -45,9 +66,9 @@ way.
 .B URL
 Required before any command. This is the URL where the administration
 interface can be found.  This target must be defined previously in
-\fcherokee-admin\f, enabling a "Remote Administration" type handler
+\fIcherokee-admin\fP, enabling a "Remote Administration" type handler
 (Virtual Servers->Behaviour->Add new rule, and then Handler->"Remote
-Administration"). The deffinition of a security mechanism is highly
+Administration"). The definition of a security mechanism is highly
 encouraged.
 .TP 8
 .B  \-h, --help
@@ -70,4 +91,5 @@ Specifies the password with which to identify to the server
 This program is a part of the Cherokee web server, \&\fIcherokee\fR\|(1)
 .SH AUTHOR
 .PP
-Cherokee was written by Alvaro Lopez Ortega<alvaro@alobbs.com>. This manual page was written by Taher Shihadeh <taher@unixwars.com>.
+Cherokee was written by Alvaro Lopez Ortega <alvaro@alobbs.com>. This
+manual page was written by Taher Shihadeh <taher@unixwars.com>.

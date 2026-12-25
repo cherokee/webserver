@@ -19,8 +19,8 @@ This is the full information provided by the manpage.
        of Cherokee
 
 *SYNOPSIS*::
-       `cherokee-config`  [--prefix=<DIR>]   [--libs]   [--cflags]   [--version]
-       [--help]
+       `cherokee-config`  [--prefix=<DIR>]  [--exec-prefix=<DIR>]  [--libs]
+       [--cflags]  [--version]  [--help]
 
 *DESCRIPTION*::
        `cherokee-config` is  a  tool  that is used to determine the compile and
@@ -47,4 +47,10 @@ This is the full information provided by the manpage.
                output for the --cflags and --libs options.  This
                option  must  be  specified before any --libs or
                --cflags options.
+
+       --exec-prefix=PREFIX;;
+               Use PREFIX instead of the installation exec prefix that
+               CHEROKEE was built with when computing the output for the
+               --cflags and --libs options. This option must be specified
+               before any --libs or --cflags options.
 **********************************************************************

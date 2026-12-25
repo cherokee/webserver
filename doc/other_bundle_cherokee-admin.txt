@@ -25,7 +25,7 @@ cherokee-admin
 You will obtain an output similar to the following one, which provides
 the information needed to be able to access the configuration
 interface. This information is generated randomly each time the
-program is launche, and it can be very useful in case you need to to
+program is launched, and it can be very useful in case you need to
 give temporary access to a remote administrator in the confidence that
 no future accesses will be possible.
 
@@ -34,7 +34,7 @@ Login:
   User:              admin
   One-time Password: F4c7cyogxhTGbp1r
 
-Cherokee Web Server 1.0.0b5077 (May 12 2010): Listening on port ALL:80, TLS
+Cherokee Web Server 1.3.0 (Jan  1 2026): Listening on port ALL:80, TLS
 disabled, IPv6 enabled, using epoll, 1024 fds system limit, max. 505
 connections, caching I/O, 10 threads, 50 connections per thread, standard
 scheduling policy
@@ -73,7 +73,7 @@ After that you can access the remote interface through
 http://localhost:9090 and every request will be forwarded to the
 remote IP running cherokee-admin.
 
-Of course these options can be combined to your heart's contempt.
+Of course these options can be combined to your heart's content.
 
 .Example:
 Make cherokee use a different configuration file, listen on port 9091
@@ -91,7 +91,7 @@ This is the full information provided by the manpage.
        `cherokee-admin` - Runs Cherokee’s administrative interface
 
 *SYNOPSIS*::
-       `cherokee-admin` [-d DIR] [-p PORT] [-C FILE] [-b] [-x] [-u] [-t]
+       `cherokee-admin` [-d DIR] [-p PORT] [-C FILE] [-b[IP]] [-x] [-u] [-t] [-T NUM] [-i]
 
 *DESCRIPTION*::
        `cherokee-admin` runs the server for the administrative interface used to
@@ -141,9 +141,12 @@ This is the full information provided by the manpage.
                behavior is the safest one, so this parameter should
                rarely by used.
 
-       -T<NUM>, --thread=<NUM>;;
+       -T<NUM>, --threads=<NUM>;;
                Specify the number of threads that the program should
                use. Useful for memory/power constrained machines.
+
+       -i, --disable-iocache;;
+               Disable the I/O cache to reduce memory usage.
 
 
        -C<PATH>, --target=PATH;;

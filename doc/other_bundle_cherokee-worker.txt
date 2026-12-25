@@ -19,8 +19,8 @@ This is the full information provided by the manpage:
        `cherokee-worker` [options]
 
 *DESCRIPTION*::
-       `cherokee-worker`  is a part of Cherokee, an extremely fast, flexible and
-       embeddable web server. This executable is meant to be invoked  only  by
+       `cherokee-worker`  is a part of Cherokee, a lightweight, embeddable web
+       server. This executable is meant to be invoked  only  by
        `cherokee`. Executing it directly is a discouraged practice.
 
 *DEVELOPMENT*::
@@ -29,14 +29,48 @@ This is the full information provided by the manpage:
        `cherokee`.
        Executing it alone could be only useful for debugging purposes.
 
+*OPTIONS*::
+       -h, --help;;
+               Print help and terminate execution
+
+       -V, --version;;
+               Print the version and terminate execution
+
+       -t, --test;;
+               Just test the configuration file. The server will not run.
+
+       -d, --detach;;
+               Detach from the controlling terminal and run in the background
+
+       -C<PATH>, --config=<PATH>;;
+               Configuration file to use instead of the default cherokee.conf
+
+       -p<NUM>, --port=<NUM>;;
+               TCP port number to listen on
+
+       -r<PATH>, --documentroot=<PATH>;;
+               Serve the content of the given directory. When launched with
+               -r, the configuration file is ignored and the instance runs
+               with its default values.
+
+       -i, --print-server-info;;
+               Print server technical information
+
+       -v, --valgrind;;
+               Execute the worker process under Valgrind. Used only for
+               development and troubleshooting purposes.
+
+       -s<NUM>, --services-fd=<NUM>;;
+               File descriptor used to talk to the host process services
+
 **********************************************************************
 
 It can be launched in several ways as shown in the section
 link:basics_running_cherokee.html[Running Cherokee]. Unless specified
 otherwise, `cherokee-worker` will try to run with the configuration
 present in your default link:dev_cherokee.conf.html[cherokee.conf]
-file. The accepted parameters are those of the
-link:other_bundle_cherokee.html[cherokee] binary.
+file. Its options are listed above and largely mirror those of the
+link:other_bundle_cherokee.html[cherokee] launcher.
 
 To illustrate the usefulness of such options take the following
 example:
