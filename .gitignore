@@ -8,6 +8,7 @@
 *.lo
 *.la
 *.pyc
+__pycache__/
 *.pyo
 *~
 *.a

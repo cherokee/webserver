@@ -64,56 +64,16 @@ fi
     DIE=1
 }
 
-echo -n "Checking for python2 binary ..."
-	
-hash python2 2>&- || {
+echo -n "Checking for Python 3.8+ ..."
+PYTHON3=${PYTHON3:-python3}
+if command -v "$PYTHON3" >/dev/null 2>&1 && "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+    echo " found ($(command -v "$PYTHON3"))."
+else
+    echo " NOT found."
+    echo "Python 3.8 or newer is required to bootstrap the build."
+    exit 1
+fi
 
-	echo " NOT found."
-
-	PYTHON2EXISTS=false
-	
-	for python2 in python2.7 python2.6 python2.5 python2.4; do
-		echo -n "  Checking for $python2 ..."
-		hash $python2 2>&-
-		STATUS=$?
-
-		if [ $STATUS -eq 0 ]
-		then
-			echo " found. :)"
-			PYTHON2EXISTS=true
-			PYTHON2BIN=$(which $python2)
-			
-			prompt=$(echo -n "Create symlink from $PYTHON2BIN to /usr/local/bin/python2? [Yes|no] ")
-			
-			read -p "$prompt" CREATESYMLINK
-			CREATESYMLINK=${CREATESYMLINK:-no}
-
-			if [ "$CREATESYMLINK" = "Yes" ] || [ "$CREATESYMLINK" = "yes" ] || [ "$CREATESYMLINK" = "Y" ] || [ "$CREATESYMLINK" = "y" ]
-			then
-				echo "Symlinking $PYTHON2BIN to /usr/local/bin/python2"
-				ln -s $PYTHON2BIN /usr/local/bin/python2
-			else
-				echo ""
-				echo "Exiting:"
-				echo "  A python2 symlink to a Python 2.x binary (e.g. $PYTHON2BIN) is required to continue."
-				echo "  Please use a Python installation script of your choice that will create the required"
-				echo "  symlink or manually create a symlink in a location accessible from your \$PATH environment"
-				echo "  variable and then rerun this script."
-				DIE=1
-			fi
-			break
-		else
-			echo " NOT found."
-		fi
-	done
-
-	if [ "$PYTHON2EXISTS" = "false" ]
-	then
-		echo "No compatible Python 2.x binary found. Exiting."
-		DIE=1
-	fi
-}
-echo ""
 
 if test "$DIE" -eq 1; then
     exit 1
@@ -124,7 +84,7 @@ set -e
 
 # Update the POTFILES.in
 echo "Generating a fresh po/admin/POTFILES.in file.."
-po/admin/generate_POTFILESin.py > po/admin/POTFILES.in
+"$PYTHON3" po/admin/generate_POTFILESin.py > po/admin/POTFILES.in
 
 # No arguments warning
 if test -z "$*"; then

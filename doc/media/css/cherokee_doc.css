@@ -29,7 +29,7 @@ div.verseblock div.content {
 
 /* Workarounds for IE6's broken and incomplete CSS2. */
 
-div.sidebar-content {
+div.sidebar-content, div.sidebarblock > .content {
   _background: f#fffee;
   border: 1px solid #ecede8;
   padding: 0.5em;
@@ -381,7 +381,8 @@ div.toclevel4 {
 
 
 /* Cherokee 0.11: New looks */
-.sidebar-content .vlist dl dd {
+.sidebar-content .vlist dl dd,
+.sidebarblock > .content .vlist dl dd {
     display: block;
     background-color: #f3f3f3;
     margin-top: 10px;
@@ -396,29 +397,35 @@ div.toclevel4 {
     font-size: 9pt;
 }
 
-.sidebar-content .vlist dd .hlist .hlist1 {
+.sidebar-content .vlist dd .hlist .hlist1,
+.sidebarblock > .content .vlist dd .hlist .hlist1 {
     padding-bottom: 0px;
 }
 
-.sidebar-content .vlist dd .hlist .hlist2 {
+.sidebar-content .vlist dd .hlist .hlist2,
+.sidebarblock > .content .vlist dd .hlist .hlist2 {
     padding-bottom: 0px;
 }
 
-.sidebar-content .vlist dl dd .vlist dl dd {
+.sidebar-content .vlist dl dd .vlist dl dd,
+.sidebarblock > .content .vlist dl dd .vlist dl dd {
     padding-top: 0px;
     padding-bottom: 0px;
 }
 
-.sidebar-content .vlist dl dt {
+.sidebar-content .vlist dl dt,
+.sidebarblock > .content .vlist dl dt {
     padding-top: 5px;
 }
 
-.sidebar-content .para {
+.sidebar-content .para,
+.sidebarblock > .content .para {
     font-style: italic;
     font-weight: bold;
 }
 
-.sidebar-content .para a {
+.sidebar-content .para a,
+.sidebarblock > .content .para a {
     font-style: normal;
     text-decoration: none;
 }

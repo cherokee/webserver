@@ -1,7 +1,8 @@
 #!/bin/sh
 
 # Layout for cherokee-project.com
-ASCIIDOC_HTML="python2 asciidoc.py --conf-file=web.conf"
+export PYTHONPATH=.
+ASCIIDOC_HTML="python3 -m asciidoc.asciidoc --conf-file=web.conf"
 
 for i in ../*.txt
  do

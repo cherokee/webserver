@@ -1304,56 +1304,78 @@ else
 fi
 
 dnl
-dnl Python
+dnl Python (build, documentation and QA)
 dnl
-wants_admin="yes"
-have_python="yes"
+have_python="no"
 
-AC_ARG_WITH([python], AS_HELP_STRING([--with-python=/path/to/python],[Path to Python interpreter]),
-		  PYTHON="$withval",
+AC_ARG_WITH([python], AS_HELP_STRING([--with-python=/path/to/python3],[Path to Python 3 interpreter for build, docs and QA]),
+          PYTHON="$withval",
 [
    AC_CACHE_VAL([ac_cv_path_PYTHON],
-     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python2.4 python2.5 python2.6 python2.7 python2 python],
-        [v=$($ac_path_PYTHON -c "import sys; print (sys.version_info[[0]])")
-        if test "x$v" == "x2"; then
-          ac_cv_path_PYTHON=$ac_path_PYTHON aac_path_PYTHON_found=:
-        fi])])
+     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python3 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8],
+        [$ac_path_PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 &&
+        ac_cv_path_PYTHON=$ac_path_PYTHON ac_path_PYTHON_found=:])])
    if test "x$ac_cv_path_PYTHON" != "x"; then
-     AC_SUBST(PYTHON, [$ac_cv_path_PYTHON])
+     PYTHON="$ac_cv_path_PYTHON"
    fi
-]
-)
+])
 
 if test "x$PYTHON" != "x"; then
-   AC_MSG_CHECKING([for Python 2.x interpreter])
-   v=`$PYTHON -c 'import sys; print (sys.version_info[[0]])'`
-   if test "x$v" != "x2"; then
-     have_python="no"
-     wants_admin="no"
-	AC_MSG_RESULT([no])
-	AC_MSG_ERROR([
-*** Cherokee requires Python 2.x. Please, use the --with-python
-*** parameter to specify a Python 2.4, 2.5, 2.6 or 2.7 interpreter.])
-   else
+   AC_MSG_CHECKING([for Python 3.8 or newer])
+   if $PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+     have_python="yes"
      AC_MSG_RESULT([$PYTHON])
-     AC_DEFINE_UNQUOTED(PATH_PYTHON2, ["$PYTHON"], [Define path to Python 2.x interpreter])
+     AC_SUBST(PYTHON)
+   else
+     AC_MSG_RESULT([no])
+     AC_MSG_ERROR([
+*** Cherokee requires Python 3.8 or newer for the build, documentation
+*** and QA tools. Please use --with-python to specify a suitable interpreter.])
    fi
 else
-    have_python="no"
-    wants_admin="no"
     AC_MSG_ERROR([
-*** Python must be installed on your system but python interpreter couldn't
-*** be found in path. Please check that python is in path, or install it.])
+*** Python 3.8 or newer is required for the build, documentation and QA
+*** tools. Please install python3 or use --with-python.])
 fi
 
 dnl
-dnl Cherokee admin
+dnl Cherokee admin (optional legacy Python 2 component)
 dnl
-if test "x$wants_admin" = "xyes"; then
-   AC_ARG_ENABLE(admin,
-	      AS_HELP_STRING([--disable-admin],[Disable Cherokee-admin installation]),
-					 wants_admin="$enableval", wants_admin="yes")
+wants_admin="auto"
+admin_explicit="no"
+AC_ARG_ENABLE([admin],
+          AS_HELP_STRING([--enable-admin/--disable-admin],[Build Cherokee-admin (requires Python 2)]),
+          [wants_admin="$enableval"; admin_explicit="yes"], [])
+
+AC_ARG_WITH([admin-python], AS_HELP_STRING([--with-admin-python=/path/to/python2],[Path to Python 2 interpreter for admin]),
+          ADMIN_PYTHON="$withval",
+[
+   AC_PATH_PROGS(ADMIN_PYTHON, [python2 python2.7 python2.6 python2.5 python2.4])
+])
+
+admin_python_ok="no"
+if test "x$ADMIN_PYTHON" != "x"; then
+   if $ADMIN_PYTHON -c 'import sys; sys.exit(0 if sys.version_info[0] == 2 else 1)' >/dev/null 2>&1; then
+      admin_python_ok="yes"
+      AC_DEFINE_UNQUOTED(PATH_PYTHON2, ["$ADMIN_PYTHON"], [Define path to Python 2.x interpreter for admin])
+   fi
 fi
+
+if test "x$wants_admin" != "xno"; then
+   if test "x$admin_python_ok" != "xyes"; then
+      if test "x$admin_explicit" = "xyes"; then
+         AC_MSG_ERROR([
+*** Cherokee-admin requires Python 2, but no Python 2 interpreter was found.
+*** Install Python 2 or use --disable-admin to build without the legacy admin UI.])
+      else
+         AC_MSG_WARN([Python 2 was not found; disabling Cherokee-admin. Use --with-admin-python to enable it.])
+         wants_admin="no"
+      fi
+   fi
+else
+   wants_admin="no"
+fi
+AC_SUBST(ADMIN_PYTHON)
 AM_CONDITIONAL(INSTALL_ADMIN, test "x$wants_admin" != "xno")
 
 dnl
@@ -1570,7 +1592,7 @@ echo "Threading support     $have_pthread"
 echo "OpenSSL support       $have_openssl"
 echo "PCRE library          $have_pcre"
 echo "Compatible PAM        $have_pam"
-echo "Python                $have_python"
+echo "Python                $have_python ($PYTHON)"
 echo "LDAP                  $have_ldap"
 echo "MySQL                 $have_mysql"
 echo "GeoIP                 $have_geoip"

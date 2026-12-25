@@ -103,7 +103,7 @@ CLEANFILES = \
 $(generated_DATA)
 
 test:
-	$(PYTHON) -m compileall .
+	$(ADMIN_PYTHON) -m compileall .
 
 clean-local:
 	find . -type f -name "*.pyc" -exec rm -f {} \;
