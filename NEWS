@@ -1,0 +1,69 @@
+Cherokee 1.3.0
+==============
+
+Not yet released.
+This file summarises the user-visible changes since 1.2.104. The
+manual has a companion page: doc/basics_upgrade_1_3.txt.
+
+Request handling
+----------------
+
+- The request body decoder is stricter: chunk-size validation is
+  hardened, truncated chunked bodies are handled cleanly, and the
+  configured upload limit (vserver!N!post_max_len) is now enforced on
+  chunked payloads too, with a 413 response when exceeded.
+- Buffer size arithmetic is hardened against integer overflow in the
+  decode and encode helpers.
+- HTTP/1.1 Range requests are handled correctly.
+- Replies without a body keep the connection alive as required by
+  HTTP/1.1.
+- Invalid headers that enabled the HTTPoxy attack are ignored.
+- Fixes for crashes in the "Closest match" error handler, a heap
+  overflow in the CGI handler, and an XSS issue in error responses.
+- The front-line cache drops entries when the client closes the
+  connection early, instead of serving incomplete content.
+
+TLS
+---
+
+- Support for OpenSSL 1.1.
+- SSLv3 is disabled by default.
+
+Polling and threading
+---------------------
+
+- The kqueue poller clears readiness bits when a watch times out, so
+  idle connections are no longer reactivated by stale events.
+- A mutex is created before the threads that use it are started.
+- SIGTERM and SIGINT handling no longer kill the parent process when
+  the server runs attached.
+
+cherokee-admin
+--------------
+
+- Fixes a null pointer dereference reachable remotely.
+- The interface still requires Python 2. It is now optional at build
+  time: configure skips it with a warning when no Python 2 is found.
+  Use --with-admin-python, --enable-admin or --disable-admin to control
+  it.
+
+Build and packaging
+-------------------
+
+- The build tooling, documentation generator and QA suite run on
+  Python 3.8 or newer.
+- configure works with autoconf 2.71 and automake 1.16; autogen.sh runs
+  libtoolize.
+- The default web and CGI roots are derived from the install prefix and
+  localstatedir instead of probing system directories.
+- Windows support code has been removed from the source tree.
+
+Documentation
+-------------
+
+- The manual is brought up to date with the code: dead links and
+  obsolete feature pages are gone, the command-line reference matches
+  the binaries, and the build, configuration and contribution guides
+  describe the current tree.
+- The QA bench and the fixture servers were ported to Python 3, and
+  the suite gained regression tests for chunked and limited uploads.

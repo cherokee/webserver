@@ -1,0 +1,95 @@
+== link:index.html[Index] -> link:basics.html[Getting started]
+
+Quickstart
+----------
+
+This page takes you from a fresh source tree to a running site. It
+assumes a Unix-like system and a compiler toolchain; the
+link:basics_installation.html[installation] and
+link:basics_requirements.html[requirements] pages have the details.
+
+[[install]]
+Install
+~~~~~~~
+
+Fetch the sources and build them:
+
+----
+git clone https://github.com/cherokee/webserver.git
+cd webserver
+./autogen.sh --prefix=/usr --sysconfdir=/etc --localstatedir=/var
+make
+sudo make install
+----
+
+`./autogen.sh` bootstraps a checkout and runs `./configure`; it needs
+autoconf 2.71 or newer, automake, libtool and Python 3.8 or newer. If
+the build stops on the C23 `true`/`false` keywords, add
+`CFLAGS=-std=gnu11` to the `./autogen.sh` command.
+
+`cherokee-admin` is skipped with a warning when no Python 2 interpreter
+is found, because the admin interface is still written in Python 2.
+Everything else, including the server and the test bench, builds and
+runs on Python 3.
+
+[[serve]]
+Serve a directory right away
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To check that the installation works, serve a directory without writing
+a configuration file:
+
+----
+cherokee-worker -p 8080 -r /var/www
+----
+
+`-r` serves the given directory statically with the built-in defaults
+and ignores `cherokee.conf`; `-p` sets the port. The worker stays in the
+foreground until you interrupt it with Ctrl-C. In another terminal:
+
+----
+$ curl -I http://127.0.0.1:8080/index.html
+HTTP/1.1 200 OK
+Date: Fri, 25 Dec 2026 04:35:49 GMT
+Server: Cherokee/1.3.0 (UNIX)
+ETag: "6b2df29e=14"
+Last-Modified: Fri, 25 Dec 2026 04:35:42 GMT
+Content-Length: 20
+----
+
+Use link:other_bundle_cherokee.html[`cherokee`] instead of
+`cherokee-worker` when you want the supervising launcher, which
+restarts the worker if it dies.
+
+[[configure]]
+Configure a server
+~~~~~~~~~~~~~~~~~~
+
+For a real site, configure Cherokee with
+link:other_bundle_cherokee-admin.html[cherokee-admin]. It needs to write
+the configuration file and to start the server, so run it as root:
+
+----
+sudo cherokee-admin
+----
+
+It prints a user name and a one-time password, then listens on
+`http://127.0.0.1:9090`. If no configuration file exists yet, the admin
+offers to create one. From the `Virtual Servers` section you can change
+the default virtual server's document root under the `Basics` tab; the
+`Home` section starts and stops the server.
+
+From the same interface you can add rules and wizards for PHP, uWSGI,
+Django, Rails and the rest. The
+link:config_walkthrough.html[configuration walkthrough] takes you
+through a full setup step by step, and the
+link:cookbook_php.html[PHP recipe] covers the most common backend.
+
+[[next]]
+Where to go next
+~~~~~~~~~~~~~~~~
+
+* link:config_virtual_servers.html[Virtual servers]: domains, document roots and rules.
+* link:config_virtual_servers_rule.html[Rule options]: handlers, authentication, caching and headers.
+* link:cookbook_ssl.html[TLS certificates]: enable HTTPS.
+* link:other_faq.html[FAQ]: the questions that come up most often.

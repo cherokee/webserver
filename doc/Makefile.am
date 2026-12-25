@@ -12,11 +12,13 @@ basics_why_cherokee.html \
 basics_requirements.html \
 basics_download.html \
 basics_installation.html \
+basics_quickstart.html \
 basics_installation_freebsd.html \
 basics_installation_unix.html \
 basics_installation_osx.html \
 basics_installation_git.html \
 basics_upgrade.html \
+basics_upgrade_1_3.html \
 basics_running_cherokee.html \
 config.html \
 config_walkthrough.html \
