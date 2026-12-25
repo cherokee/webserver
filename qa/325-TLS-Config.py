@@ -193,6 +193,10 @@ class Test (TestBase):
         if (rc is None) or (rc == 0) or ("CA list file" not in out):
             return -1
 
+        rc, out = self._run_failure ("", "vserver!1!ssl_ciphers = NOT_A_REAL_CIPHER")
+        if (rc is None) or (rc == 0):
+            return -1
+
         rc, out = self._run_failure ("", "vserver!1!ssl_verify_depth = -1")
         if (rc is None) or (rc == 0):
             return -1

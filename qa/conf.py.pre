@@ -31,6 +31,7 @@ SERVER_DELAY      = 10
 # Third party utilities
 PYTHON_PATH       = "%pythonpath%"
 PHPCGI_PATH       = "%phpcgi%"
+OPENSSL_BIN       = "%opensslbin%"
 PHP_FCGI_PORT     = 1980
 
 PHP_DIRS          = ["/usr/lib/cgi-bin/",

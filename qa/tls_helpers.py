@@ -1,0 +1,331 @@
+"""Shared helpers for TLS-specific QA tests.
+
+The QA runner starts one shared server for the whole suite.  Tests that
+need to inspect wire-level TLS behaviour or exercise a different
+server-wide configuration use the helpers here instead of duplicating
+socket, certificate and temporary-server plumbing in each file.
+"""
+
+import errno
+import os
+import shutil
+import socket
+import ssl
+import struct
+import subprocess
+import tempfile
+import time
+
+from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
+                  CHEROKEE_THEMES, SSL_CERT_FILE, SSL_CERT_KEY_FILE)
+
+# TLS record and handshake constants used by the raw ClientHello helpers.
+CONTENT_ALERT     = 0x15
+CONTENT_HANDSHAKE = 0x16
+HANDSHAKE_HELLO   = 0x01
+HANDSHAKE_SERVER_HELLO = 0x02
+
+TLS10 = 0x0301
+TLS11 = 0x0302
+TLS12 = 0x0303
+SSL3  = 0x0300
+
+
+def pem_to_der (path):
+    """Convert a single PEM certificate file to DER bytes."""
+    with open (path, "r") as f:
+        return ssl.PEM_cert_to_DER_cert (f.read ())
+
+
+def connect (host, port, *, sni=None, ciphers=None, min_version=None,
+             max_version=None, cert=None, ca_file=None, verify=False,
+             check_hostname=False, suppress_ragged_eofs=True, timeout=5):
+    """Open a TLS client connection with configurable security settings."""
+    ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = bool (check_hostname and verify)
+    ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
+
+    if verify:
+        if ca_file is not None:
+            ctx.load_verify_locations (ca_file)
+        else:
+            ctx.load_default_certs ()
+    if ciphers is not None:
+        ctx.set_ciphers (ciphers)
+    if min_version is not None:
+        ctx.minimum_version = min_version
+    if max_version is not None:
+        ctx.maximum_version = max_version
+    if cert is not None:
+        ctx.load_cert_chain (cert[0], cert[1])
+
+    raw = socket.create_connection ((host, port), timeout)
+    raw.settimeout (timeout)
+    try:
+        return ctx.wrap_socket (raw, server_hostname=sni,
+                                suppress_ragged_eofs=suppress_ragged_eofs)
+    except Exception:
+        raw.close ()
+        raise
+
+
+def read_all (sock):
+    """Read until EOF and return the received bytes."""
+    chunks = []
+    while True:
+        chunk = sock.recv (8192)
+        if not chunk:
+            break
+        chunks.append (chunk)
+    return b"".join (chunks)
+
+
+def http_get (sock, host, path="/"):
+    """Send a simple HTTP/1.0 GET request and read until EOF."""
+    sock.sendall (("GET %s HTTP/1.0\r\nHost: %s\r\n\r\n"
+                   % (path, host)).encode ())
+    return read_all (sock)
+
+
+# ---------------------------------------------------------------------------
+# Raw TLS record/ClientHello helpers
+
+def tls_record (content_type, version, payload):
+    """Build one TLS record."""
+    return (bytes ([content_type]) + struct.pack ("!HH", version, len (payload))
+            + payload)
+
+
+def client_hello (version, ciphers, groups=(0x001d, 0x0017),
+                  sigalgs=(0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806)):
+    """Build a minimal, complete TLS ClientHello record.
+
+    `ciphers` is an iterable of IANA cipher-suite identifiers.  A fixed
+    set of groups and signature algorithms keeps the message valid for
+    modern TLS 1.2 servers, including the DHE/ECDHE suites used by
+    Cherokee's default cipher list.
+    """
+    random_bytes = os.urandom (32)
+    cipher_bytes = b"".join (struct.pack ("!H", c) for c in ciphers)
+
+    extensions = b""
+    if groups:
+        group_bytes = b"".join (struct.pack ("!H", g) for g in groups)
+        extensions += struct.pack ("!HHH", 10, len (group_bytes) + 2,
+                                   len (group_bytes)) + group_bytes
+    if sigalgs:
+        sig_bytes = b"".join (struct.pack ("!H", a) for a in sigalgs)
+        extensions += (struct.pack ("!HH", 13, len (sig_bytes) + 2)
+                       + struct.pack ("!H", len (sig_bytes)) + sig_bytes)
+    if groups:
+        extensions += struct.pack ("!HH", 11, 2) + b"\x01\x00"
+
+    body = (struct.pack ("!H", version) + random_bytes
+            + b"\x00"                    # empty session id
+            + struct.pack ("!H", len (cipher_bytes)) + cipher_bytes
+            + b"\x01\x00"                # one compression method: null
+            + struct.pack ("!H", len (extensions)) + extensions)
+    handshake = bytes ([HANDSHAKE_HELLO]) + len (body).to_bytes (3, "big") + body
+    return tls_record (CONTENT_HANDSHAKE, version, handshake)
+
+
+def parse_records (data):
+    """Split raw bytes into complete TLS records.
+
+    Returns a list of (content_type, version, payload) tuples.  A
+    trailing incomplete record is ignored.
+    """
+    records = []
+    offset = 0
+    while offset + 5 <= len (data):
+        content_type = data[offset]
+        version = struct.unpack_from ("!H", data, offset + 1)[0]
+        length = struct.unpack_from ("!H", data, offset + 3)[0]
+        end = offset + 5 + length
+        if end > len (data):
+            break
+        records.append ((content_type, version, data[offset + 5:end]))
+        offset = end
+    return records
+
+
+def has_server_hello (data):
+    server_hello = bytes ([HANDSHAKE_SERVER_HELLO])
+    for content_type, _version, payload in parse_records (data):
+        if (content_type == CONTENT_HANDSHAKE) and (payload[:1] == server_hello):
+            return True
+    return False
+
+
+def has_alert (data):
+    return any (content_type == CONTENT_ALERT
+                for content_type, _version, _payload in parse_records (data))
+
+
+def raw_exchange (host, port, payload, timeout=3, half_close=False):
+    """Send raw bytes to a TLS listener and collect the response.
+
+    The socket is closed at EOF or after `timeout`; callers can inspect
+    the result with parse_records/has_server_hello/has_alert.
+    """
+    raw = socket.create_connection ((host, port), timeout)
+    raw.settimeout (timeout)
+    chunks = []
+    try:
+        raw.sendall (payload)
+        if half_close:
+            raw.shutdown (socket.SHUT_WR)
+        while True:
+            try:
+                chunk = raw.recv (4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            chunks.append (chunk)
+    finally:
+        raw.close ()
+    return b"".join (chunks)
+
+
+# ---------------------------------------------------------------------------
+# Temporary server helper for server-wide TLS configuration tests
+
+def free_port ():
+    sock = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind (("127.0.0.1", 0))
+    port = sock.getsockname ()[1]
+    sock.close ()
+    return port
+
+
+SERVER_CONF = """
+server!tls = libssl
+server!bind!1!port = %(port)d
+server!bind!1!interface = 127.0.0.1
+server!bind!1!tls = 1
+server!timeout = %(timeout)d
+server!pid_file = %(pid_file)s
+server!module_dir = %(mods)s
+server!module_deps = %(deps)s
+server!themes_dir = %(themes)s
+%(extra_server)s
+
+vserver!1!nick = default
+vserver!1!document_root = %(www)s
+vserver!1!ssl_certificate_file = %(cert)s
+vserver!1!ssl_certificate_key_file = %(key)s
+%(extra_vserver)s
+vserver!1!rule!1!match = default
+vserver!1!rule!1!handler = common
+vserver!1!error_writer!type = stderr
+"""
+
+
+class LocalServer:
+    """Run a temporary cherokee-worker with a self-contained TLS config.
+
+    Intended for tests that need server-wide TLS settings or must inspect
+    startup failures.  Use as a context manager:
+
+        with LocalServer(extra_server="server!tls!timeout_handshake = 2") as srv:
+            if not srv.wait_tls ():
+                ...
+            srv.port
+
+    The worker runs with an isolated document root and writable temp
+    directory, and is terminated/killed on exit.
+    """
+
+    def __init__ (self, extra_server="", extra_vserver="", timeout=20):
+        self.extra_server = extra_server
+        self.extra_vserver = extra_vserver
+        self.timeout = timeout
+        self.port = None
+        self.tempdir = None
+        self.proc = None
+        self.log_path = None
+        self._log = None
+
+    def _config (self, port):
+        return SERVER_CONF % {
+            "port":          port,
+            "timeout":       self.timeout,
+            "pid_file":      os.path.join (self.tempdir, "cherokee.pid"),
+            "mods":          os.path.abspath (CHEROKEE_MODS),
+            "deps":          os.path.abspath (CHEROKEE_DEPS),
+            "themes":        os.path.abspath (CHEROKEE_THEMES),
+            "extra_server":  self.extra_server,
+            "www":           os.path.join (self.tempdir, "www"),
+            "cert":          os.path.abspath (SSL_CERT_FILE),
+            "key":           os.path.abspath (SSL_CERT_KEY_FILE),
+            "extra_vserver": self.extra_vserver,
+        }
+
+    def start (self):
+        self.tempdir = tempfile.mkdtemp (prefix="cherokee_tls_")
+        try:
+            www = os.path.join (self.tempdir, "www")
+            os.mkdir (www)
+            with open (os.path.join (www, "index.html"), "w") as f:
+                f.write ("LOCAL-TLS\n")
+
+            self.port = free_port ()
+            cfg = os.path.join (self.tempdir, "cherokee.conf")
+            with open (cfg, "w") as f:
+                f.write (self._config (self.port))
+
+            self.log_path = os.path.join (self.tempdir, "worker.log")
+            self._log = open (self.log_path, "wb")
+            self.proc = subprocess.Popen (
+                [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
+                stdout=self._log, stderr=subprocess.STDOUT)
+        except Exception:
+            self.stop ()
+            raise
+        return self.port
+
+    def wait_tls (self, timeout=8):
+        deadline = time.time () + timeout
+        while time.time () < deadline:
+            if self.proc is None or self.proc.poll () is not None:
+                return False
+            try:
+                sock = connect ("127.0.0.1", self.port, timeout=0.5)
+                sock.close ()
+                return True
+            except (ConnectionRefusedError, socket.timeout, TimeoutError):
+                time.sleep (0.05)
+            except OSError as e:
+                if e.errno in (errno.ECONNREFUSED, errno.EAGAIN):
+                    time.sleep (0.05)
+                    continue
+                return False
+            except ssl.SSLError:
+                return False
+        return False
+
+    def stop (self):
+        if self.proc is not None:
+            if self.proc.poll () is None:
+                self.proc.terminate ()
+                try:
+                    self.proc.wait (timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill ()
+                    self.proc.wait ()
+            self.proc = None
+        if self._log is not None:
+            self._log.close ()
+            self._log = None
+        if self.tempdir is not None:
+            shutil.rmtree (self.tempdir, ignore_errors=True)
+            self.tempdir = None
+
+    def __enter__ (self):
+        self.start ()
+        return self
+
+    def __exit__ (self, exc_type, exc_value, traceback):
+        self.stop ()
+        return False
