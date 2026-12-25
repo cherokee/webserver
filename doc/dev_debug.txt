@@ -111,7 +111,7 @@ interesting for your trace. Besides, there are a few special cases:
 |==================================================================
 
 * You can also access the functionality of CHEROKEE_TRACE through
-  `cherokee-tweak`. Refer to the apropriate section of the
+  `cherokee-tweak`. Refer to the appropriate section of the
   documentation to learn more about this:
   link:other_bundle_cherokee-tweak.html[cherokee-tweak].
 
@@ -131,3 +131,23 @@ And it would yield a colorized output. Even if it is not terribly
 complicated, it is a handy script to trace the server more easily.
 
 image::media/images/tracelor.png[Output of tracelor.py]
+
+
+[[asan]]
+AddressSanitizer
+~~~~~~~~~~~~~~~~
+
+AddressSanitizer catches memory errors (out-of-bounds accesses,
+use-after-free, buffer overflows) as soon as they happen, which makes
+it a good complement to Valgrind when hunting a crash. Build Cherokee
+with it enabled:
+
+----
+ac_cv_func_realloc_0_nonnull=yes ac_cv_func_malloc_0_nonnull=yes \
+LDFLAGS="-lasan" LDADD="-lasan" \
+CFLAGS="-fsanitize=address -ggdb -O0 -fprofile-arcs -ftest-coverage" \
+./configure --prefix=`pwd`/bin --enable-trace --enable-static-module=all \
+            --enable-static --enable-shared=no
+----
+
+Add `--disable-pthread` to that command for a build without threading.
