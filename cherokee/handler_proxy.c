@@ -855,7 +855,10 @@ send_post (cherokee_handler_proxy_t *hdl)
 		ret = cherokee_thread_deactive_to_polling (HANDLER_THREAD(hdl),
 		                                           HANDLER_CONN(hdl),
 		                                           conn->socket.socket,
-		                                           FDPOLL_MODE_READ, false);
+		                                           (conn->socket.blocking == socket_writing) ?
+		                                           FDPOLL_MODE_WRITE : FDPOLL_MODE_READ,
+		                                           false);
+		conn->socket.blocking = socket_closed;
 		if (ret != ret_ok) {
 			hdl->pconn->keepalive_in = false;
 			conn->error_code = http_bad_gateway;

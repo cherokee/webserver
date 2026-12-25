@@ -67,6 +67,13 @@
 # define CRYPTOR_HAS_TLS13 0
 #endif
 
+/* Automatic DH group selection is an OpenSSL 1.1 feature. */
+#if CRYPTOR_OPENSSL_MODERN && defined(SSL_CTRL_SET_DH_AUTO)
+# define CRYPTOR_DH_AUTO 1
+#else
+# define CRYPTOR_DH_AUTO 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -150,7 +157,7 @@ try_read_dh_param(cherokee_config_node_t  *conf,
 	/* Read the configuration parameter
 	 */
 	ret = cherokee_config_node_read (conf, confentry.buf, &buf);
-	if (ret != ret_ok) {
+	if ((ret != ret_ok) || cherokee_buffer_is_empty (buf)) {
 		ret = ret_ok;
 		goto out;
 	}
@@ -187,22 +194,32 @@ out:
 }
 
 static ret_t
-ensure_dh_params (void)
+ensure_dh_param (int bitsize)
 {
-	if (dh_param_2048 == NULL) {
-		dh_param_2048 = get_dh2048();
-		if (dh_param_2048 == NULL)
-			return ret_error;
-	}
+	DH **slot = (bitsize == 2048) ? &dh_param_2048 : &dh_param_4096;
 
-	if (dh_param_4096 == NULL) {
-		dh_param_4096 = get_dh4096();
-		if (dh_param_4096 == NULL)
+	if (*slot == NULL) {
+		*slot = (bitsize == 2048) ? get_dh2048() : get_dh4096();
+		if (*slot == NULL)
 			return ret_error;
 	}
 
 	return ret_ok;
 }
+
+
+#if !CRYPTOR_DH_AUTO
+static ret_t
+ensure_dh_params (void)
+{
+	if (ensure_dh_param (2048) != ret_ok)
+		return ret_error;
+	if (ensure_dh_param (4096) != ret_ok)
+		return ret_error;
+
+	return ret_ok;
+}
+#endif
 
 
 static ret_t
@@ -223,9 +240,15 @@ _configure (cherokee_cryptor_t     *cryp,
 	if (ret != ret_ok)
 		return ret;
 
-	/* Create the embedded parameters once during startup. The legacy
-	 * temporary-DH callback only reads these pointers afterwards. */
-	return ensure_dh_params();
+	/* The legacy temporary-DH callback only reads these pointers during
+	 * handshakes, so prepare them once before worker threads start. On
+	 * modern OpenSSL the automatic selection is used unless an explicit
+	 * length is configured, so defer embedded parameter creation. */
+#if !CRYPTOR_DH_AUTO
+	return ensure_dh_params ();
+#else
+	return ret_ok;
+#endif
 }
 
 static ret_t
@@ -320,14 +343,17 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 	SSL_set_options (ssl, SSL_CTX_get_options (ctx));
 	SSL_set_verify (ssl, SSL_CTX_get_verify_mode (ctx),
 	                SSL_CTX_get_verify_callback (ctx));
-	SSL_set_verify_depth (ssl, SSL_CTX_get_verify_depth (ctx));
+	SSL_set_verify_depth (ssl, (int) vsrv->verify_depth);
 
-	if ((! cherokee_buffer_is_empty (&vsrv->ciphers)) &&
-	    (SSL_set_cipher_list (ssl, vsrv->ciphers.buf) != 1))
 	{
-		OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
-		LOG_ERROR (CHEROKEE_ERROR_SSL_CIPHER, vsrv->ciphers.buf, errbuf);
-		return ret_error;
+		const char *ciphers = cherokee_buffer_is_empty (&vsrv->ciphers) ?
+			CHEROKEE_CIPHERS_DEFAULT : vsrv->ciphers.buf;
+
+		if (SSL_set_cipher_list (ssl, ciphers) != 1) {
+			OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
+			LOG_ERROR (CHEROKEE_ERROR_SSL_CIPHER, ciphers, errbuf);
+			return ret_error;
+		}
 	}
 
 	return ret_ok;
@@ -400,6 +426,7 @@ openssl_sni_servername_cb (SSL *ssl, int *ad, void *arg)
 }
 #endif
 
+#if !CRYPTOR_DH_AUTO
 static DH *
 tmp_dh_cb (SSL *ssl, int export, int keylen)
 {
@@ -411,6 +438,7 @@ tmp_dh_cb (SSL *ssl, int export, int keylen)
 
 	return dh_param_4096;
 }
+#endif
 
 #ifdef TRACE_ENABLED
 static int
@@ -419,11 +447,19 @@ verify_trace_cb(int preverify_ok, X509_STORE_CTX *x509_store)
 	X509 *peer_certificate = X509_STORE_CTX_get_current_cert(x509_store);
 	if (peer_certificate) {
 		BIO *mem = BIO_new(BIO_s_mem());
-		char *ptr;
-		X509_print (mem, peer_certificate);
-		BIO_get_mem_data(mem, &ptr);
-		TRACE (ENTRIES, "SSL: %s\n", ptr);
-		BIO_free (mem);
+
+		if (mem != NULL) {
+			char *ptr = NULL;
+			long  len;
+
+			if (X509_print (mem, peer_certificate) == 1) {
+				len = BIO_get_mem_data(mem, &ptr);
+				if ((ptr != NULL) && (len > 0)) {
+					TRACE (ENTRIES, "SSL: %.*s\n", (int) len, ptr);
+				}
+			}
+			BIO_free (mem);
+		}
 	}
 
 	return preverify_ok;
@@ -436,6 +472,7 @@ verify_tolerate_cb(int preverify_ok, X509_STORE_CTX *x509_store)
 #ifdef TRACE_ENABLED
 	verify_trace_cb(preverify_ok, x509_store);
 #endif
+	/* 'tolerate' requests a certificate but accepts any result. */
 	return 1;
 }
 
@@ -477,15 +514,15 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	 * no explicit length is configured. The legacy callback path is
 	 * only meaningful for OpenSSL versions without automatic DH.
 	 */
-	if (vsrv->ssl_dh_length == 2048) {
-		if ((dh_param_2048 == NULL) ||
-		    (SSL_CTX_set_tmp_dh (n->context, dh_param_2048) != 1)) {
+	if ((vsrv->ssl_dh_length == 2048) || (vsrv->ssl_dh_length == 4096)) {
+		DH *dh;
+
+		if (ensure_dh_param ((int) vsrv->ssl_dh_length) != ret_ok) {
 			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
 			goto error;
 		}
-	} else if (vsrv->ssl_dh_length == 4096) {
-		if ((dh_param_4096 == NULL) ||
-		    (SSL_CTX_set_tmp_dh (n->context, dh_param_4096) != 1)) {
+		dh = (vsrv->ssl_dh_length == 2048) ? dh_param_2048 : dh_param_4096;
+		if (SSL_CTX_set_tmp_dh (n->context, dh) != 1) {
 			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
 			goto error;
 		}
@@ -493,7 +530,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		if (vsrv->ssl_dh_length != 0) {
 			LOG_WARNING (CHEROKEE_ERROR_SSL_DH_LENGTH, (int) vsrv->ssl_dh_length);
 		}
-#if CRYPTOR_OPENSSL_MODERN
+#if CRYPTOR_DH_AUTO
 		if (SSL_CTX_set_dh_auto (n->context, 1) != 1) {
 			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
 			goto error;
@@ -582,14 +619,16 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	SSL_CTX_set_options (n->context, options);
 
-	/* Set cipher list that vserver will accept.
-	 */
-	if (! cherokee_buffer_is_empty (&vsrv->ciphers)) {
-		rc = SSL_CTX_set_cipher_list (n->context, vsrv->ciphers.buf);
+	/* Set cipher list that vserver will accept. An empty value falls
+	 * back to the stock secure list instead of OpenSSL's legacy default. */
+	{
+		const char *ciphers = cherokee_buffer_is_empty (&vsrv->ciphers) ?
+			CHEROKEE_CIPHERS_DEFAULT : vsrv->ciphers.buf;
+
+		rc = SSL_CTX_set_cipher_list (n->context, ciphers);
 		if (rc != 1) {
 			OPENSSL_LAST_ERROR(error, sizeof(error));
-			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHER,
-			          vsrv->ciphers.buf, error);
+			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHER, ciphers, error);
 			goto error;
 		}
 	}
@@ -693,8 +732,15 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	SSL_CTX_set_verify_depth (n->context, (int) vsrv->verify_depth);
 
 	SSL_CTX_set_read_ahead (n->context, 1);
-	SSL_CTX_set_mode (n->context,
-	                  SSL_CTX_get_mode(n->context) | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+	{
+		long mode = SSL_CTX_get_mode (n->context) |
+			SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER;
+
+#ifdef SSL_MODE_RELEASE_BUFFERS
+		mode |= SSL_MODE_RELEASE_BUFFERS;
+#endif
+		SSL_CTX_set_mode (n->context, mode);
+	}
 
 	/* Set the SSL context cache
 	 */
@@ -750,7 +796,7 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 	cherokee_cryptor_vserver_libssl_t *vsrv_crytor = CRYPTOR_VSRV_SSL(vserver->cryptor);
 
 #ifdef OPENSSL_NO_TLSEXT
-	cherokee_buffer_t                  servername = CHEROKEE_BUF_INIT;
+	char                               addr[CHE_INET_ADDRSTRLEN + 1];
 #endif
 
 	/* Set the virtual server object reference
@@ -797,10 +843,14 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 #else
 	/* Attempt to determine the vserver without SNI.
 	 */
-	cherokee_buffer_ensure_size(&servername, 40);
-	cherokee_socket_ntop (&conn->socket, servername.buf, servername.size);
-	cherokee_cryptor_libssl_find_vserver (cryp->session, CONN_SRV(conn), &servername, conn);
-	cherokee_buffer_mrproper (&servername);
+	if (cherokee_socket_ntop (&conn->socket, addr, sizeof(addr) - 1) == ret_ok) {
+		cherokee_buffer_t servername = CHEROKEE_BUF_INIT;
+
+		addr[sizeof(addr) - 1] = '\0';
+		cherokee_buffer_add (&servername, addr, strlen(addr));
+		cherokee_cryptor_libssl_find_vserver (cryp->session, CONN_SRV(conn), &servername, conn);
+		cherokee_buffer_mrproper (&servername);
+	}
 #endif
 
 	return ret_ok;
@@ -831,6 +881,7 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 	/* TLS Handshake
 	 */
 	CLEAR_LIBSSL_ERRORS;
+	errno = 0;
 
 	re = SSL_do_handshake (cryp->session);
 	if (re == 0) {
@@ -872,6 +923,7 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 				          "system error", strerror(err_sys));
 			}
 			LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, errbuf);
+			CLEAR_LIBSSL_ERRORS;
 			return ret_error;
 		}
 
@@ -927,48 +979,52 @@ _socket_shutdown (cherokee_cryptor_socket_libssl_t *cryp,
 
 	/* Send a 'close_notify' SSL message. A return value of 0 means
 	 * the message was sent and we do not wait for the peer's one. */
-	errno = 0;
 	CLEAR_LIBSSL_ERRORS;
+	errno = 0;
 
 	re = SSL_shutdown (cryp->session);
 	if (re >= 0) {
 		return ret_ok;
 	}
 
-	ssl_error = SSL_get_error (cryp->session, re);
-	switch (ssl_error) {
-	case SSL_ERROR_ZERO_RETURN:
-		return ret_ok;
+	{
+		int error = errno;
 
-	case SSL_ERROR_WANT_READ:
-		*blocking = socket_reading;
-		return ret_eagain;
+		ssl_error = SSL_get_error (cryp->session, re);
+		switch (ssl_error) {
+		case SSL_ERROR_ZERO_RETURN:
+			return ret_ok;
 
-	case SSL_ERROR_WANT_WRITE:
-		*blocking = socket_writing;
-		return ret_eagain;
+		case SSL_ERROR_WANT_READ:
+			*blocking = socket_reading;
+			return ret_eagain;
 
-	case SSL_ERROR_SYSCALL:
-		CLEAR_LIBSSL_ERRORS;
-
-		switch (errno) {
-		case 0:
-			return ret_eof;
-		case EINTR:
-		case EAGAIN:
+		case SSL_ERROR_WANT_WRITE:
 			*blocking = socket_writing;
 			return ret_eagain;
-		case EPIPE:
-		case ECONNRESET:
-		case EIO:
-			return ret_eof;
+
+		case SSL_ERROR_SYSCALL:
+			CLEAR_LIBSSL_ERRORS;
+
+			switch (error) {
+			case 0:
+				return ret_eof;
+			case EINTR:
+			case EAGAIN:
+				*blocking = socket_writing;
+				return ret_eagain;
+			case EPIPE:
+			case ECONNRESET:
+			case EIO:
+				return ret_eof;
+			default:
+				return ret_error;
+			}
+
 		default:
+			CLEAR_LIBSSL_ERRORS;
 			return ret_error;
 		}
-
-	default:
-		CLEAR_LIBSSL_ERRORS;
-		return ret_error;
 	}
 }
 
@@ -986,6 +1042,7 @@ _socket_write (cherokee_cryptor_socket_libssl_t *cryp,
 
 	*pcnt_written = 0;
 	CLEAR_LIBSSL_ERRORS;
+	errno = 0;
 
 	len = SSL_write (cryp->session, buf, buf_len);
 	if (likely (len > 0)) {
@@ -1063,6 +1120,7 @@ _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
 	*pcnt_read = 0;
 
 	while (buf_size > 0) {
+		errno = 0;
 		len = SSL_read (cryp->session, buf, buf_size);
 		if (len < 1)
 			break;
@@ -1207,6 +1265,9 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 		return ret_error;
 	}
 
+	/* NOTE: outbound TLS is not enabled by any handler yet; certificate
+	 * verification must be implemented before exposing it (see the
+	 * offline TLS plan). */
 	SSL_CTX_set_verify (cryp->ssl_ctx, SSL_VERIFY_NONE, NULL);
 
 	/* New session
@@ -1387,7 +1448,10 @@ PLUGIN_INIT_NAME(libssl) (cherokee_plugin_loader_t *loader)
 	/* Init OpenSSL
 	 */
 #if CRYPTOR_OPENSSL_MODERN
-	OPENSSL_init_ssl (OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
+	OPENSSL_init_ssl (OPENSSL_INIT_LOAD_SSL_STRINGS |
+	                  OPENSSL_INIT_LOAD_CRYPTO_STRINGS |
+	                  OPENSSL_INIT_ADD_ALL_CIPHERS |
+	                  OPENSSL_INIT_ADD_ALL_DIGESTS, NULL);
 #else
 	OPENSSL_config(NULL);
 	SSL_library_init();

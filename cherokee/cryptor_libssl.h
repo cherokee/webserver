@@ -48,6 +48,7 @@
 #include "cryptor.h"
 #include "plugin_loader.h"
 
+#include <stdio.h>
 #include <openssl/lhash.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
@@ -64,7 +65,6 @@
  */
 typedef struct {
 	cherokee_cryptor_t          base;
-	int                         foo;
 } cherokee_cryptor_libssl_t;
 
 typedef struct {

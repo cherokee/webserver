@@ -35,6 +35,8 @@ cherokee_cryptor_init_base (cherokee_cryptor_t      *cryp,
 {
 	ret_t ret;
 
+	cherokee_buffer_init (&cryp->ciphersuites);
+
 	/* Module and Methods
 	 */
 	ret = cherokee_module_init_base (MODULE(cryp), NULL, info);
@@ -55,7 +57,6 @@ cherokee_cryptor_init_base (cherokee_cryptor_t      *cryp,
 
 	/* TLS 1.3 cipher suites are selected before SNI is processed, so
 	 * their policy is server-wide. */
-	cherokee_buffer_init    (&cryp->ciphersuites);
 	cherokee_buffer_add_str (&cryp->ciphersuites, CHEROKEE_CIPHERSUITES_DEFAULT);
 
 	return ret_ok;

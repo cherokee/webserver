@@ -1131,8 +1131,11 @@ configure_virtual_server_property (cherokee_config_node_t *conf, void *data)
 		if (ret != ret_ok) return ret_error;
 
 	} else if (equal_buf_str (&conf->key, "ssl_verify_depth")) {
-		ret = cherokee_atou (conf->val.buf, &vserver->verify_depth);
-		if (ret != ret_ok) return ret_error;
+		int depth;
+
+		ret = cherokee_atoi (conf->val.buf, &depth);
+		if ((ret != ret_ok) || (depth < 0)) return ret_error;
+		vserver->verify_depth = (cuint_t) depth;
 
 	} else if (equal_buf_str (&conf->key, "ssl_certificate_file")) {
 		cherokee_buffer_add_buffer (&vserver->server_cert, &conf->val);
