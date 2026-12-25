@@ -218,6 +218,21 @@ Wire level:
   socket and feed received bytes into the incoming BIO before calling
   `sslobj.read()`.
 
+Backpressure and pacing: `PacedClient(host, port, rcvbuf=, sndbuf=,
+delay=, delay_every=, tls=, suppress_ragged_eofs=False)` sets socket
+buffers before connecting, optionally wraps TLS, and paces reads;
+`send_paced(data, chunk_size, delay)` paces writes for slow-sender
+cases. `read_all()` returns everything received and fills `stats`
+(`bytes_read`, `reads`, the kernel-accepted `rcvbuf`/`sndbuf`,
+`clean_close`, `ragged_eof`). A TLS stream that ends without
+close_notify raises `ssl.SSLEOFError` unless `read_all(allow_ragged=True)`
+is used. Limits: socket buffer sizes are advisory (kernels round,
+double or autotune them) and the server buffers in userspace too, so
+these tests prove data integrity and clean shutdown under a slow
+reader, not that a specific write blocked. Proving the timing of
+`conn_op_tls_shutdown_wait` would need a socket-buffer injection hook
+in the server rather than timing-based tests.
+
 Server side: use `LocalServer` for any test that needs a private
 server-wide configuration instead of duplicating config templates and
 process plumbing. Mark the test with `self.private_server = True` in

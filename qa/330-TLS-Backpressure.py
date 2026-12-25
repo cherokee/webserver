@@ -1,9 +1,7 @@
 from base import *
 
-from tls_helpers import connect
-import socket
+from tls_helpers import PacedClient
 import ssl
-import time
 
 
 class Test (TestBase):
@@ -20,45 +18,24 @@ class Test (TestBase):
         self.WriteFile (www, "tls330.bin", 0o644, self.payload)
 
     def Run (self, host, port):
-        raw = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
-        raw.setsockopt (socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        raw.settimeout (10)
+        # A small receive buffer plus paced reads keeps the server's TLS
+        # write path under backpressure; the response must still arrive
+        # complete and end with a clean close_notify.
         try:
-            raw.connect ((host, port))
-            ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
-            ctx.check_hostname = False
-            ctx.verify_mode    = ssl.CERT_NONE
-            sock = ctx.wrap_socket (raw, server_hostname=None,
-                                    suppress_ragged_eofs=False)
-        except Exception:
-            raw.close ()
+            with PacedClient (host, port, rcvbuf=4096, delay=0.002,
+                              delay_every=8) as cli:
+                cli.sendall (b"GET /tls330.bin HTTP/1.0\r\n"
+                             b"Host: localhost\r\n\r\n")
+                data  = cli.read_all ()
+                clean = cli.stats["clean_close"]
+        except (OSError, ssl.SSLError):
             return -1
 
-        chunks = []
-        received = 0
-        reads = 0
-        try:
-            sock.sendall (b"GET /tls330.bin HTTP/1.0\r\n"
-                          b"Host: localhost\r\n\r\n")
-            while True:
-                chunk = sock.recv (4096)
-                if not chunk:
-                    break
-                chunks.append (chunk)
-                received += len (chunk)
-                reads += 1
-                # Slow the reader enough to keep the server's TLS write
-                # path under backpressure.
-                if reads % 8 == 0:
-                    time.sleep (0.002)
-        except Exception:
-            sock.close ()
+        if not clean:
             return -1
-        sock.close ()
-
-        data = b"".join (chunks)
         if b"\r\n\r\n" not in data:
             return -1
+
         header, body = data.split (b"\r\n\r\n", 1)
         if not header.startswith (b"HTTP/1.") or b" 200 " not in header:
             return -1

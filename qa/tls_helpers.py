@@ -135,6 +135,142 @@ def s_client (host, port, args=(), input=b"", timeout=8):
     return proc.returncode, out.decode ("utf-8", "replace")
 
 
+class PacedClient:
+    """Client connection that reads and writes at a fixed pace.
+
+    For backpressure, partial-write and slow-sender tests without
+    hand-rolling socket setup each time.  Use as a context manager:
+
+        with PacedClient (host, port, rcvbuf=4096, delay=0.002) as cli:
+            cli.sendall (b"GET /big.bin HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            data = cli.read_all ()
+            clean = cli.stats["clean_close"]
+
+    `rcvbuf`/`sndbuf` are applied to the socket before connecting.  The
+    kernel may round, double or autotune them, so they bound the transfer
+    window rather than fixing it; `stats["rcvbuf"]` and `stats["sndbuf"]`
+    report the values the kernel accepted.  `delay` sleeps that many
+    seconds after every `delay_every` reads.
+
+    With `tls=True` the handshake runs after connecting with verification
+    disabled unless `context` is passed, and `suppress_ragged_eofs` is off
+    by default so a peer that closes without close_notify raises
+    `ssl.SSLEOFError` instead of looking like a clean end of stream.
+    """
+
+    def __init__ (self, host, port, rcvbuf=None, sndbuf=None, tls=True,
+                  sni=None, context=None, timeout=10, read_size=4096,
+                  delay=0.0, delay_every=8, suppress_ragged_eofs=False):
+        if delay and delay_every < 1:
+            raise ValueError ("delay_every must be >= 1 when delay is set")
+        self.host                = host
+        self.port                = port
+        self.rcvbuf              = rcvbuf
+        self.sndbuf              = sndbuf
+        self.tls                 = tls
+        self.sni                 = sni
+        self.context             = context
+        self.timeout             = timeout
+        self.read_size           = read_size
+        self.delay               = delay
+        self.delay_every         = delay_every
+        self.suppress_ragged_eofs = suppress_ragged_eofs
+        self.sock                = None
+        self.stats = {"reads": 0, "bytes_read": 0, "bytes_sent": 0,
+                      "rcvbuf": None, "sndbuf": None,
+                      "clean_close": False, "ragged_eof": False}
+
+    @staticmethod
+    def _client_context ():
+        ctx = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+
+    def connect (self):
+        raw = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            if self.rcvbuf is not None:
+                raw.setsockopt (socket.SOL_SOCKET, socket.SO_RCVBUF, self.rcvbuf)
+            if self.sndbuf is not None:
+                raw.setsockopt (socket.SOL_SOCKET, socket.SO_SNDBUF, self.sndbuf)
+            self.stats["rcvbuf"] = raw.getsockopt (socket.SOL_SOCKET,
+                                                   socket.SO_RCVBUF)
+            self.stats["sndbuf"] = raw.getsockopt (socket.SOL_SOCKET,
+                                                   socket.SO_SNDBUF)
+            raw.settimeout (self.timeout)
+            raw.connect ((self.host, self.port))
+            if self.tls:
+                ctx = self.context or self._client_context ()
+                self.sock = ctx.wrap_socket (
+                    raw, server_hostname=self.sni,
+                    suppress_ragged_eofs=self.suppress_ragged_eofs)
+            else:
+                self.sock = raw
+        except Exception:
+            raw.close ()
+            raise
+        return self
+
+    def sendall (self, data):
+        self.sock.sendall (data)
+        self.stats["bytes_sent"] += len (data)
+
+    def send_paced (self, data, chunk_size=1024, delay=0.01):
+        """Send `data` in chunks, sleeping `delay` seconds between them."""
+        view = memoryview (data)
+        for offset in range (0, len (view), chunk_size):
+            self.sendall (view[offset:offset + chunk_size])
+            if delay and (offset + chunk_size) < len (view):
+                time.sleep (delay)
+
+    def recv (self):
+        """Perform one paced read; returns b"" at end of stream."""
+        data = self.sock.recv (self.read_size)
+        self.stats["reads"] += 1
+        if data:
+            self.stats["bytes_read"] += len (data)
+        if self.delay and (self.stats["reads"] % self.delay_every) == 0:
+            time.sleep (self.delay)
+        return data
+
+    def read_all (self, allow_ragged=False):
+        """Read until the peer closes and return everything received.
+
+        Sets `stats["clean_close"]` when the stream ends normally (on TLS,
+        a close_notify alert).  A TLS stream that ends without close_notify
+        raises `ssl.SSLEOFError`; pass `allow_ragged=True` to record it in
+        `stats["ragged_eof"]` and return the data instead.
+        """
+        chunks = []
+        try:
+            while True:
+                chunk = self.recv ()
+                if not chunk:
+                    break
+                chunks.append (chunk)
+            self.stats["clean_close"] = True
+        except ssl.SSLEOFError:
+            if not allow_ragged:
+                raise
+            self.stats["ragged_eof"] = True
+        return b"".join (chunks)
+
+    def close (self):
+        if self.sock is not None:
+            try:
+                self.sock.close ()
+            finally:
+                self.sock = None
+
+    def __enter__ (self):
+        return self.connect ()
+
+    def __exit__ (self, exc_type, exc_value, traceback):
+        self.close ()
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Raw TLS record/ClientHello helpers
 
