@@ -1350,8 +1350,8 @@ e('SSL_FD',
   title = "OpenSSL: cannot set fd(%d): %s",
   desc  = SYSTEM_ISSUE)
 
-e('SSL_INIT',
-  title = "Init OpenSSL: %s",
+e('SSL_HANDSHAKE',
+  title = "TLS handshake failed: %s",
   desc  = SYSTEM_ISSUE)
 
 e('SSL_SW_DEFAULT',

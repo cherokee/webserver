@@ -83,9 +83,13 @@ static DH *dh_param_4096 = NULL;
 #define CLEAR_LIBSSL_ERRORS                                             \
 	do {                                                            \
 		unsigned long openssl_error;                            \
-		while ((openssl_error = ERR_get_error())) {             \
+		char          openssl_error_buf[256];                   \
+		while ((openssl_error = ERR_get_error()) != 0) {        \
+			ERR_error_string_n (openssl_error,              \
+			                    openssl_error_buf,          \
+			                    sizeof(openssl_error_buf)); \
 			TRACE(ENTRIES, "Ignoring libssl error: %s\n",   \
-			      ERR_error_string(openssl_error, NULL));   \
+			      openssl_error_buf);                     \
 		}                                                       \
 	} while(0)
 
@@ -432,7 +436,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 {
 	ret_t              ret;
 	int                rc;
-	const char        *error;
+	char               error[256];
 	long               options;
 	int                verify_mode = SSL_VERIFY_NONE;
 	cherokee_boolean_t allow_tlsv1;
@@ -580,7 +584,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	if (! cherokee_buffer_is_empty (&vsrv->ciphers)) {
 		rc = SSL_CTX_set_cipher_list (n->context, vsrv->ciphers.buf);
 		if (rc != 1) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHER,
 			          vsrv->ciphers.buf, error);
 			goto error;
@@ -591,7 +595,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	if (! cherokee_buffer_is_empty (&vsrv->ciphersuites)) {
 		rc = SSL_CTX_set_ciphersuites (n->context, vsrv->ciphersuites.buf);
 		if (rc != 1) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR(CHEROKEE_ERROR_SSL_CIPHERSUITES,
 			          vsrv->ciphersuites.buf, error);
 			goto error;
@@ -608,7 +612,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	rc = SSL_CTX_use_certificate_chain_file (n->context, vsrv->server_cert.buf);
 	if (rc != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR(CHEROKEE_ERROR_SSL_CERTIFICATE,
 		          vsrv->server_cert.buf, error);
 		goto error;
@@ -621,7 +625,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	rc = SSL_CTX_use_PrivateKey_file (n->context, vsrv->server_key.buf, SSL_FILETYPE_PEM);
 	if (rc != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR(CHEROKEE_ERROR_SSL_KEY, vsrv->server_key.buf, error);
 		goto error;
 	}
@@ -648,7 +652,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		if (! cherokee_buffer_is_empty (&vsrv->certs_ca)) {
 			rc = SSL_CTX_load_verify_locations (n->context, vsrv->certs_ca.buf, NULL);
 			if (rc != 1) {
-				OPENSSL_LAST_ERROR(error);
+				OPENSSL_LAST_ERROR(error, sizeof(error));
 				LOG_CRITICAL(CHEROKEE_ERROR_SSL_CA_READ,
 				             vsrv->certs_ca.buf, error);
 				goto error;
@@ -656,7 +660,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 			X509_clients = SSL_load_client_CA_file (vsrv->certs_ca.buf);
 			if (X509_clients == NULL) {
-				OPENSSL_LAST_ERROR(error);
+				OPENSSL_LAST_ERROR(error, sizeof(error));
 				LOG_CRITICAL (CHEROKEE_ERROR_SSL_CA_LOAD,
 				              vsrv->certs_ca.buf, error);
 				goto error;
@@ -695,7 +699,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	                                     (unsigned char *) vsrv->name.buf,
 	                                     MIN(SSL_MAX_SSL_SESSION_ID_LENGTH, (unsigned int) vsrv->name.len));
 	if (rc != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_SESSION_ID, vsrv->name.buf, error);
 	}
 
@@ -707,12 +711,12 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	 */
 	rc = SSL_CTX_set_tlsext_servername_callback (n->context, openssl_sni_servername_cb);
 	if (rc != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_WARNING (CHEROKEE_ERROR_SSL_SNI, vsrv->name.buf, error);
 	} else {
 		rc = SSL_CTX_set_tlsext_servername_arg (n->context, VSERVER_SRV(vsrv));
 		if (rc != 1) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_WARNING (CHEROKEE_ERROR_SSL_SNI, vsrv->name.buf, error);
 		}
 	}
@@ -739,7 +743,7 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
                    cherokee_connection_t            *conn)
 {
 	int                                re;
-	const char                        *error;
+	char                               error[256];
 	cherokee_cryptor_vserver_libssl_t *vsrv_crytor = CRYPTOR_VSRV_SSL(vserver->cryptor);
 
 #ifdef OPENSSL_NO_TLSEXT
@@ -764,7 +768,7 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 	 */
 	cryp->session = SSL_new (vsrv_crytor->context);
 	if (cryp->session == NULL) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECTION, error);
 		return ret_error;
 	}
@@ -777,7 +781,7 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 	 */
 	re = SSL_set_fd (cryp->session, socket->socket);
 	if (re != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_FD,
 		           socket->socket, error);
 		return ret_error;
@@ -834,9 +838,9 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 		return ret_eof;
 
 	} else if (re <= 0) {
-		int         err;
-		const char *error;
-		int         err_sys = errno;
+		int  err;
+		char error[256];
+		int  err_sys = errno;
 
 		err = SSL_get_error (cryp->session, re);
 		switch (err) {
@@ -850,18 +854,31 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 			*blocking = socket_writing;
 			return ret_eagain;
 
-		case SSL_ERROR_SYSCALL:
-			if (err_sys == EAGAIN) {
+		case SSL_ERROR_SYSCALL: {
+			char errbuf[256];
+
+			if ((err_sys == EAGAIN) || (err_sys == EINTR)) {
+				*blocking = socket_reading;
 				return ret_eagain;
 			}
+
+			if (err_sys == 0) {
+				snprintf (errbuf, sizeof(errbuf), "%s", "unexpected EOF");
+			} else {
+				snprintf (errbuf, sizeof(errbuf), "%s: %s",
+				          "system error", strerror(err_sys));
+			}
+			LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, errbuf);
 			return ret_error;
+		}
+
+		case SSL_ERROR_ZERO_RETURN:
+			return ret_eof;
 
 		case SSL_ERROR_SSL:
-		case SSL_ERROR_ZERO_RETURN:
-			return ret_error;
 		default:
-			OPENSSL_LAST_ERROR(error);
-			LOG_ERROR (CHEROKEE_ERROR_SSL_INIT, error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
+			LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE, error);
 			return ret_error;
 		}
 	}
@@ -895,7 +912,8 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 }
 
 static ret_t
-_socket_shutdown (cherokee_cryptor_socket_libssl_t *cryp)
+_socket_shutdown (cherokee_cryptor_socket_libssl_t *cryp,
+                  cherokee_socket_status_t          *blocking)
 {
 	int re;
 	int ssl_error;
@@ -904,135 +922,72 @@ _socket_shutdown (cherokee_cryptor_socket_libssl_t *cryp)
 		return ret_ok;
 	}
 
-	/* Send a 'close_notify' SSL message
-	 */
+	/* Send a 'close_notify' SSL message. A return value of 0 means
+	 * the message was sent and we do not wait for the peer's one. */
 	errno = 0;
 	CLEAR_LIBSSL_ERRORS;
 
 	re = SSL_shutdown (cryp->session);
-	if (re == 1) {
-		/* The shutdown was successfully completed. */
+	if (re >= 0) {
 		return ret_ok;
-
-	} else if (re == 0) {
-		/* Shutdown in progress */
-		int ssl_err = SSL_get_error(cryp->session, re);
-
-		/* According to OpenSSL bug #611, something bad might
-		 * have happened during the call to SSL_shutdown()..
-		 */
-		switch (ssl_err) {
-		case SSL_ERROR_ZERO_RETURN:
-			return ret_ok;
-		case SSL_ERROR_SYSCALL: {
-			unsigned long e = ERR_get_error();
-
-			if (e == 0) {
-				/* EOF occurred in violation of protocol */
-				return ret_eof;
-
-			} else if (e == -1) {
-				/* Underlying BIO reported an I/O error */
-				switch (errno) {
-				case EINTR:
-				case EAGAIN:
-					return ret_eagain;
-				case EIO:
-				case EPIPE:
-				case ECONNRESET:
-					return ret_eof;
-				default:
-					return ret_error;
-				}
-			}
-			return ret_error;
-		}
-		default:
-			return ret_error;
-		}
-
-	} else if (re < 0) {
-		ssl_error = SSL_get_error (cryp->session, re);
-		switch (ssl_error) {
-		case SSL_ERROR_ZERO_RETURN:
-			return ret_ok;
-
-		case SSL_ERROR_WANT_READ:
-			return ret_eagain;
-		case SSL_ERROR_WANT_WRITE:
-			return ret_eagain;
-
-		case SSL_ERROR_SYSCALL:
-			CLEAR_LIBSSL_ERRORS;
-
-			switch (errno) {
-			case 0:
-				return ret_ok;
-			case EINTR:
-			case EAGAIN:
-				return ret_eagain;
-			default:
-				return ret_error;
-			}
-			break;
-
-		default:
-			return ret_error;
-		}
 	}
 
-	SHOULDNT_HAPPEN;
-	return ret_error;
+	ssl_error = SSL_get_error (cryp->session, re);
+	switch (ssl_error) {
+	case SSL_ERROR_ZERO_RETURN:
+		return ret_ok;
+
+	case SSL_ERROR_WANT_READ:
+		*blocking = socket_reading;
+		return ret_eagain;
+
+	case SSL_ERROR_WANT_WRITE:
+		*blocking = socket_writing;
+		return ret_eagain;
+
+	case SSL_ERROR_SYSCALL:
+		CLEAR_LIBSSL_ERRORS;
+
+		switch (errno) {
+		case 0:
+			return ret_eof;
+		case EINTR:
+		case EAGAIN:
+			*blocking = socket_writing;
+			return ret_eagain;
+		case EPIPE:
+		case ECONNRESET:
+		case EIO:
+			return ret_eof;
+		default:
+			return ret_error;
+		}
+
+	default:
+		CLEAR_LIBSSL_ERRORS;
+		return ret_error;
+	}
 }
 
 static ret_t
 _socket_write (cherokee_cryptor_socket_libssl_t *cryp,
                char                             *buf,
                int                               buf_len,
-               size_t                           *pcnt_written)
+               size_t                           *pcnt_written,
+               cherokee_socket_status_t         *blocking)
 {
 	int     re;
 	ssize_t len;
 	int     error;
+	char    errbuf[256];
 
-	/* 'Truco del almendruco': This is a method to bypass the
-	 * limitations of the libssl sockets regard to SSL_write.
-	 *
-	 * A buffer being sent cannot be modified. Since Cherokee's
-	 * core does that by default (it removes the chunk of info
-	 * already sent), we have to trick it. This piece of code
-	 * reports EAGAIN errors until the complete buffer is sent.
-	 */
-
-	/* Stage 1: Keep track of the buffer
-	 */
-	if (cryp->writing.buf != buf) {
-		TRACE (ENTRIES, "SSL-Write. Sets new buffer: %p (len %d)\n", buf, buf_len);
-
-		cryp->writing.buf     = buf;
-		cryp->writing.buf_len = buf_len;
-		cryp->writing.written = 0;
-	}
-
-	/* Proceed to write
-	 */
+	*pcnt_written = 0;
 	CLEAR_LIBSSL_ERRORS;
 
 	len = SSL_write (cryp->session, buf, buf_len);
-	if (likely (len > 0) ) {
-
-		/* Stage 2: Lie, if required
-		 */
-		cryp->writing.written += len;
-
-		if (cryp->writing.written >= buf_len) {
-			TRACE (ENTRIES, "SSL-Write. Buffer sent: %p (total len %d)\n", buf, buf_len);
-			*pcnt_written = buf_len;
-			return ret_ok;
-		}
-
-		TRACE (ENTRIES",lie", "SSL-Write lies, (package %d, written %d, total %d): eagain\n", len, cryp->writing.written, buf_len);
-		return ret_eagain;
+	if (likely (len > 0)) {
+		*pcnt_written = (size_t) len;
+		return ret_ok;
 	}
 
 	if (len == 0) {
@@ -1042,44 +997,49 @@ _socket_write (cherokee_cryptor_socket_libssl_t *cryp,
 
 	/* len < 0 */
 	error = errno;
-
 	re = SSL_get_error (cryp->session, len);
 	switch (re) {
 	case SSL_ERROR_WANT_READ:
+		*blocking = socket_reading;
+		TRACE (ENTRIES",write", "write len=%d, EAGAIN (read)\n", buf_len);
+		return ret_eagain;
+
 	case SSL_ERROR_WANT_WRITE:
-		TRACE (ENTRIES",write", "write len=%d (written=0), EAGAIN\n", buf_len);
+		*blocking = socket_writing;
+		TRACE (ENTRIES",write", "write len=%d, EAGAIN (write)\n", buf_len);
 		return ret_eagain;
 
 	case SSL_ERROR_SYSCALL:
 		switch (error) {
+		case EINTR:
 		case EAGAIN:
-			TRACE (ENTRIES",write", "write len=%d (written=0), EAGAIN\n", buf_len);
+			*blocking = socket_writing;
+			TRACE (ENTRIES",write", "write len=%d, EAGAIN\n", buf_len);
 			return ret_eagain;
 #ifdef ENOTCONN
 		case ENOTCONN:
 #endif
 		case EPIPE:
 		case ECONNRESET:
-			TRACE (ENTRIES",write", "write len=%d (written=0), EOF\n", buf_len);
+			TRACE (ENTRIES",write", "write len=%d, EOF\n", buf_len);
 			return ret_eof;
 		default:
 			LOG_ERRNO_S (error, cherokee_err_error,
 			             CHEROKEE_ERROR_SSL_SW_DEFAULT);
+			return ret_error;
 		}
 
-		TRACE (ENTRIES",write", "write len=%d (written=0), ERROR: %s\n", buf_len, ERR_error_string(re, NULL));
-		return ret_error;
+	case SSL_ERROR_ZERO_RETURN:
+		return ret_eof;
 
 	case SSL_ERROR_SSL:
-		TRACE (ENTRIES",write", "write len=%d (written=0), ERROR: %s\n", buf_len, ERR_error_string(re, NULL));
+	default:
+		OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_SW_ERROR,
+		           SSL_get_fd(cryp->session), (int)len, errbuf);
+		TRACE (ENTRIES",write", "write len=%d ERROR: %s\n", buf_len, errbuf);
 		return ret_error;
 	}
-
-	LOG_ERROR (CHEROKEE_ERROR_SSL_SW_ERROR,
-	           SSL_get_fd(cryp->session), (int)len, ERR_error_string(re, NULL));
-
-	TRACE (ENTRIES",write", "write len=%d (written=0), ERROR: %s\n", buf_len, ERR_error_string(re, NULL));
-	return ret_error;
 }
 
 
@@ -1087,11 +1047,13 @@ static ret_t
 _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
               char                             *buf,
               int                               buf_size,
-              size_t                           *pcnt_read)
+              size_t                           *pcnt_read,
+              cherokee_socket_status_t         *blocking)
 {
 	int     re;
 	int     error;
 	ssize_t len    = 0;
+	char    errbuf[256];
 
 	CLEAR_LIBSSL_ERRORS;
 
@@ -1101,9 +1063,9 @@ _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
 		len = SSL_read (cryp->session, buf, buf_size);
 		if (len < 1)
 			break;
-		*pcnt_read += len;
+		*pcnt_read += (size_t) len;
 		buf += len;
-		buf_size -= len;
+		buf_size -= (int) len;
 	}
 
 	/* We have more data than buffer space. Mark the socket as
@@ -1123,15 +1085,23 @@ _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
 	re = SSL_get_error (cryp->session, len);
 	switch (re) {
 	case SSL_ERROR_WANT_READ:
+		*blocking = socket_reading;
+		return ret_eagain;
 	case SSL_ERROR_WANT_WRITE:
+		*blocking = socket_writing;
 		return ret_eagain;
 	case SSL_ERROR_ZERO_RETURN:
 		return ret_eof;
 	case SSL_ERROR_SSL:
+		OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_SR_ERROR,
+		           SSL_get_fd(cryp->session), (int)len, errbuf);
 		return ret_error;
 	case SSL_ERROR_SYSCALL:
 		switch (error) {
 		case EAGAIN:
+		case EINTR:
+			*blocking = socket_reading;
 			return ret_eagain;
 		case EPIPE:
 		case ECONNRESET:
@@ -1139,18 +1109,22 @@ _socket_read (cherokee_cryptor_socket_libssl_t *cryp,
 		default:
 			LOG_ERRNO_S (error, cherokee_err_error,
 			             CHEROKEE_ERROR_SSL_SR_DEFAULT);
+			return ret_error;
 		}
+	default:
+		OPENSSL_LAST_ERROR (errbuf, sizeof(errbuf));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_SR_ERROR,
+		           SSL_get_fd(cryp->session), (int)len, errbuf);
 		return ret_error;
 	}
-
-	LOG_ERROR (CHEROKEE_ERROR_SSL_SR_ERROR,
-	           SSL_get_fd(cryp->session), (int)len, ERR_error_string(re, NULL));
-	return ret_error;
 }
 
 static int
 _socket_pending (cherokee_cryptor_socket_libssl_t *cryp)
 {
+	if ((cryp->session != NULL) && (SSL_pending (cryp->session) > 0))
+		return 1;
+
 	return cryp->is_pending;
 }
 
@@ -1158,6 +1132,7 @@ static ret_t
 _socket_clean (cherokee_cryptor_socket_libssl_t *cryp_socket)
 {
 	cherokee_cryptor_socket_clean_base (CRYPTOR_SOCKET(cryp_socket));
+	cryp_socket->is_pending = false;
 
 	if (cryp_socket->session != NULL) {
 		SSL_free (cryp_socket->session);
@@ -1195,12 +1170,9 @@ _socket_new (cherokee_cryptor_libssl_t         *cryp,
 		return ret;
 
 	/* Socket properties */
-	n->session = NULL;
-	n->ssl_ctx = NULL;
-
-	n->writing.buf     = NULL;
-	n->writing.buf_len = -1;
-	n->writing.written = -1;
+	n->session    = NULL;
+	n->ssl_ctx    = NULL;
+	n->is_pending = false;
 
 	/* Virtual methods */
 	CRYPTOR_SOCKET(n)->free     = (cryptor_socket_func_free_t) _socket_free;
@@ -1220,14 +1192,14 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
                   cherokee_buffer_t                *host,
                   cherokee_socket_t                *socket)
 {
-	int         re;
-	const char *error;
+	int  re;
+	char error[256];
 
 	/* New context
 	 */
 	cryp->ssl_ctx = SSL_CTX_new (SSLv23_client_method());
 	if (cryp->ssl_ctx == NULL) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_CRITICAL (CHEROKEE_ERROR_SSL_CREATE_CTX, error);
 		return ret_error;
 	}
@@ -1240,7 +1212,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 		re = SSL_CTX_load_verify_locations (socket->ssl_ctx,
 		                                    socket->vserver_ref->certs_ca.buf, NULL);
 		if (! re) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR (CHEROKEE_ERROR_SSL_CTX_LOAD,
 			           socket->vserver_ref->certs_ca.buf, error);
 			return ret_error;
@@ -1248,7 +1220,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 
 		re = SSL_CTX_set_default_verify_paths (socket->ssl_ctx);
 		if (! re) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR (CHEROKEE_ERROR_SSL_CTX_SET, error);
 			return ret_error;
 		}
@@ -1261,7 +1233,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	 */
 	cryp->session = SSL_new (cryp->ssl_ctx);
 	if (cryp->session == NULL) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECTION, error);
 		return ret_error;
 	}
@@ -1270,7 +1242,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	 */
 	re = SSL_set_fd (cryp->session, socket->socket);
 	if (re != 1) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_FD, socket->socket, error);
 		return ret_error;
 	}
@@ -1283,7 +1255,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 	{
 		re = SSL_set_tlsext_host_name (cryp->session, host->buf);
 		if (re <= 0) {
-			OPENSSL_LAST_ERROR(error);
+			OPENSSL_LAST_ERROR(error, sizeof(error));
 			LOG_ERROR (CHEROKEE_ERROR_SSL_SNI_SRV, error);
 			return ret_error;
 		}
@@ -1292,7 +1264,7 @@ _client_init_tls (cherokee_cryptor_client_libssl_t *cryp,
 
 	re = SSL_connect (cryp->session);
 	if (re <= 0) {
-		OPENSSL_LAST_ERROR(error);
+		OPENSSL_LAST_ERROR(error, sizeof(error));
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CONNECT, error);
 		return ret_error;
 	}

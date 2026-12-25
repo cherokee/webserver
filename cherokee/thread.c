@@ -285,6 +285,20 @@ conn_set_mode (cherokee_thread_t        *thd,
 
 
 static void
+conn_set_mode_from_socket (cherokee_thread_t        *thd,
+                           cherokee_connection_t    *conn,
+                           cherokee_socket_status_t  fallback)
+{
+	cherokee_socket_status_t status = conn->socket.blocking;
+
+	if ((status != socket_reading) && (status != socket_writing))
+		status = fallback;
+
+	conn_set_mode (thd, conn, status);
+}
+
+
+static void
 add_connection (cherokee_thread_t *thd, cherokee_connection_t *conn)
 {
 	cherokee_list_add_tail (LIST(conn), &thd->active_list);
@@ -880,6 +894,7 @@ process_active_connections (cherokee_thread_t *thd)
 			case ret_ok:
 				break;
 			case ret_eagain:
+				conn_set_mode_from_socket (thd, conn, socket_reading);
 				continue;
 			case ret_eof:
 			case ret_error:
@@ -1238,8 +1253,8 @@ process_active_connections (cherokee_thread_t *thd)
 			case ret_ok:
 				break;
 			case ret_eagain:
-				/* Blocking on socket read */
-				conn_set_mode (thd, conn, socket_reading);
+				/* Blocking on socket I/O */
+				conn_set_mode_from_socket (thd, conn, socket_reading);
 				continue;
 			case ret_deny:
 				/* Blocking on back-end write.
@@ -1319,6 +1334,7 @@ process_active_connections (cherokee_thread_t *thd)
 			ret = cherokee_connection_send_header (conn);
 			switch (ret) {
 			case ret_eagain:
+				conn_set_mode_from_socket (thd, conn, socket_writing);
 				continue;
 
 			case ret_ok:
@@ -1353,6 +1369,7 @@ process_active_connections (cherokee_thread_t *thd)
 				ret = cherokee_connection_send_header_and_mmaped (conn);
 				switch (ret) {
 				case ret_eagain:
+					conn_set_mode_from_socket (thd, conn, socket_writing);
 					continue;
 
 				case ret_eof:
@@ -1385,6 +1402,7 @@ process_active_connections (cherokee_thread_t *thd)
 					maybe_purge_closed_connection (thd, conn);
 					continue;
 				case ret_eagain:
+					conn_set_mode_from_socket (thd, conn, socket_writing);
 					break;
 				case ret_eof:
 				case ret_error:
@@ -1401,6 +1419,7 @@ process_active_connections (cherokee_thread_t *thd)
 				case ret_ok:
 					continue;
 				case ret_eagain:
+					conn_set_mode_from_socket (thd, conn, socket_writing);
 					break;
 				case ret_eof:
 				case ret_error:
@@ -1434,7 +1453,9 @@ process_active_connections (cherokee_thread_t *thd)
 			/* Perform a proper SSL/TLS shutdown
 			 */
 			if (conn->socket.is_tls == TLS) {
-				ret = conn->socket.cryptor->shutdown (conn->socket.cryptor);
+				cherokee_socket_status_t blocking = socket_closed;
+
+				ret = cherokee_cryptor_socket_shutdown (conn->socket.cryptor, &blocking);
 				switch (ret) {
 				case ret_ok:
 				case ret_eof:
@@ -1442,7 +1463,8 @@ process_active_connections (cherokee_thread_t *thd)
 					break;
 
 				case ret_eagain:
-					conn_set_mode (thd, conn, socket_reading);
+					conn_set_mode (thd, conn,
+					               (blocking == socket_writing) ? socket_writing : socket_reading);
 					return ret_eagain;
 
 				default:

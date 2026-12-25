@@ -77,11 +77,6 @@ typedef struct {
 	SSL                       *session;
 	SSL_CTX                   *ssl_ctx;
 	cherokee_boolean_t         is_pending;
-	struct {
-		char              *buf;
-		off_t              buf_len;
-		off_t              written;
-	} writing;
 } cherokee_cryptor_socket_libssl_t;
 
 typedef struct {
@@ -90,12 +85,13 @@ typedef struct {
 	SSL_CTX                   *ssl_ctx;
 } cherokee_cryptor_client_libssl_t;
 
-#define OPENSSL_LAST_ERROR(error)                          \
-	do {                                               \
-		int n;                                     \
-		error = "unknown";                         \
-		while ((n = ERR_get_error()))              \
-			error = ERR_error_string(n, NULL); \
+#define OPENSSL_LAST_ERROR(errbuf, size)                        \
+	do {                                                    \
+		unsigned long n;                                \
+		snprintf ((errbuf), (size), "%s", "unknown");   \
+		while ((n = ERR_get_error()) != 0) {            \
+			ERR_error_string_n (n, (errbuf), (size)); \
+		}                                               \
 	} while (0)
 
 #define CRYPTOR_SSL(x)      ((cherokee_cryptor_libssl_t *)(x))

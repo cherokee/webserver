@@ -55,9 +55,9 @@ typedef ret_t (* cryptor_vsrv_func_free_t)      (void  *cryp);
 typedef ret_t (* cryptor_socket_func_free_t)    (void *cryp);
 typedef ret_t (* cryptor_socket_func_clean_t)   (void *cryp);
 typedef ret_t (* cryptor_socket_func_init_tls_t)(void *cryp, void *sock, void *vsrv, void *conn, void *blocking);
-typedef ret_t (* cryptor_socket_func_shutdown_t)(void *cryp);
-typedef ret_t (* cryptor_socket_func_read_t)    (void *cryp, char *buf, int len, size_t *re_len);
-typedef ret_t (* cryptor_socket_func_write_t)   (void *cryp, char *buf, int len, size_t *re_len);
+typedef ret_t (* cryptor_socket_func_shutdown_t)(void *cryp, void *blocking);
+typedef ret_t (* cryptor_socket_func_read_t)    (void *cryp, char *buf, int len, size_t *re_len, void *blocking);
+typedef ret_t (* cryptor_socket_func_write_t)   (void *cryp, char *buf, int len, size_t *re_len, void *blocking);
 typedef int   (* cryptor_socket_func_pending_t) (void *cryp);
 
 /* Cryptor: Client socket */
@@ -162,7 +162,8 @@ ret_t cherokee_cryptor_socket_clean_base  (cherokee_cryptor_socket_t *cryp);
 
 ret_t cherokee_cryptor_socket_free        (cherokee_cryptor_socket_t *cryp);
 ret_t cherokee_cryptor_socket_clean       (cherokee_cryptor_socket_t *cryp);
-ret_t cherokee_cryptor_socket_shutdown    (cherokee_cryptor_socket_t *cryp);
+ret_t cherokee_cryptor_socket_shutdown    (cherokee_cryptor_socket_t *cryp,
+                                           void                      *blocking);
 ret_t cherokee_cryptor_socket_init_tls    (cherokee_cryptor_socket_t *cryp,
                                            void                      *sock,
                                            void                      *vsrv,
@@ -171,11 +172,13 @@ ret_t cherokee_cryptor_socket_init_tls    (cherokee_cryptor_socket_t *cryp,
 ret_t cherokee_cryptor_socket_read        (cherokee_cryptor_socket_t *cryp,
                                            char                      *buf,
                                            int                        buf_size,
-                                           size_t                    *pcnt_read);
+                                           size_t                    *pcnt_read,
+                                           void                      *blocking);
 ret_t cherokee_cryptor_socket_write       (cherokee_cryptor_socket_t *cryp,
                                            char                      *buf,
                                            int                        buf_len,
-                                           size_t                    *written);
+                                           size_t                    *written,
+                                           void                      *blocking);
 int   cherokee_cryptor_socket_pending     (cherokee_cryptor_socket_t *cryp);
 
 /* Cryptor: Client Socket

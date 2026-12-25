@@ -113,10 +113,11 @@ cherokee_socket_init (cherokee_socket_t *socket)
 	memset (&socket->client_addr, 0, sizeof(cherokee_sockaddr_t));
 	socket->client_addr_len = -1;
 
-	socket->socket  = -1;
-	socket->status  = socket_closed;
-	socket->is_tls  = non_TLS;
-	socket->cryptor = NULL;
+	socket->socket   = -1;
+	socket->status   = socket_closed;
+	socket->blocking = socket_closed;
+	socket->is_tls   = non_TLS;
+	socket->cryptor  = NULL;
 
 	return ret_ok;
 }
@@ -148,8 +149,9 @@ cherokee_socket_clean (cherokee_socket_t *socket)
 
 	/* Properties
 	 */
-	socket->socket = -1;
-	socket->status = socket_closed;
+	socket->socket   = -1;
+	socket->status   = socket_closed;
+	socket->blocking = socket_closed;
 
 	/* Client address
 	 */
@@ -206,9 +208,10 @@ cherokee_socket_close (cherokee_socket_t *socket)
 	TRACE (ENTRIES",close", "fd=%d is_tls=%d re=%d\n",
 	       socket->socket, socket->is_tls, (int) ret);
 
-	socket->socket = -1;
-	socket->status = socket_closed;
-	socket->is_tls = non_TLS;
+	socket->socket   = -1;
+	socket->status   = socket_closed;
+	socket->blocking = socket_closed;
+	socket->is_tls   = non_TLS;
 
 	return ret;
 }
@@ -641,7 +644,8 @@ cherokee_socket_write (cherokee_socket_t *socket,
 	int     err;
 	ssize_t len;
 
-	*pcnt_written = 0;
+	*pcnt_written    = 0;
+	socket->blocking = socket_closed;
 
 	/* There must be something to send, otherwise behaviour is undefined
 	 * and as we don't want this case, we have to enforce assertions.
@@ -696,7 +700,8 @@ cherokee_socket_write (cherokee_socket_t *socket,
 
 	} else if (socket->cryptor != NULL) {
 		ret = cherokee_cryptor_socket_write (socket->cryptor,
-		                                     (char *)buf, buf_len, pcnt_written);
+		                                     (char *)buf, buf_len, pcnt_written,
+		                                     &socket->blocking);
 		switch (ret) {
 		case ret_ok:
 		case ret_error:
@@ -728,7 +733,8 @@ cherokee_socket_read (cherokee_socket_t *socket,
 	int     err;
 	ssize_t len;
 
-	*pcnt_read = 0;
+	*pcnt_read       = 0;
+	socket->blocking = socket_closed;
 
 	/* There must be something to read, otherwise behaviour is undefined
 	 * and as we don't want this case, we have to enforce assertions.
@@ -788,7 +794,8 @@ cherokee_socket_read (cherokee_socket_t *socket,
 
 	} else if (socket->cryptor != NULL) {
 		ret = cherokee_cryptor_socket_read (socket->cryptor,
-		                                    buf, buf_size, pcnt_read);
+		                                    buf, buf_size, pcnt_read,
+		                                    &socket->blocking);
 		switch (ret) {
 		case ret_ok:
 		case ret_error:
@@ -968,6 +975,10 @@ cherokee_socket_writev (cherokee_socket_t  *socket,
 		cnt = 0;
 		ret = cherokee_socket_write (socket, vector[i].iov_base, vector[i].iov_len, &cnt);
 		if (ret != ret_ok) {
+			/* If previous vectors were already sent, report the
+			 * progress instead of retrying them from scratch. */
+			if ((ret == ret_eagain) && (*pcnt_written > 0))
+				return ret_ok;
 			return ret;
 		}
 

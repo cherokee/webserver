@@ -73,6 +73,7 @@ typedef struct {
 	cherokee_sockaddr_t        client_addr;
 	socklen_t                  client_addr_len;
 	cherokee_socket_status_t   status;
+	cherokee_socket_status_t   blocking;
 	cherokee_socket_type_t     is_tls;
 	cherokee_cryptor_socket_t *cryptor;
 } cherokee_socket_t;

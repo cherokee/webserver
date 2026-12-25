@@ -220,32 +220,35 @@ cherokee_cryptor_socket_init_tls (cherokee_cryptor_socket_t *cryp,
 }
 
 ret_t
-cherokee_cryptor_socket_shutdown (cherokee_cryptor_socket_t *cryp)
+cherokee_cryptor_socket_shutdown (cherokee_cryptor_socket_t *cryp,
+                                  void *blocking)
 {
 	if (unlikely (cryp->shutdown == NULL))
 		return ret_error;
 
-	return cryp->shutdown (cryp);
+	return cryp->shutdown (cryp, blocking);
 }
 
 ret_t
 cherokee_cryptor_socket_read (cherokee_cryptor_socket_t *cryp,
-                              char *buf, int len, size_t *re_len)
+                              char *buf, int len, size_t *re_len,
+                              void *blocking)
 {
 	if (unlikely (cryp->read == NULL))
 		return ret_error;
 
-	return cryp->read (cryp, buf, len, re_len);
+	return cryp->read (cryp, buf, len, re_len, blocking);
 }
 
 ret_t
 cherokee_cryptor_socket_write (cherokee_cryptor_socket_t *cryp,
-                               char *buf, int len, size_t *re_len)
+                               char *buf, int len, size_t *re_len,
+                               void *blocking)
 {
 	if (unlikely (cryp->write == NULL))
 		return ret_error;
 
-	return cryp->write (cryp, buf, len, re_len);
+	return cryp->write (cryp, buf, len, re_len, blocking);
 }
 
 int
