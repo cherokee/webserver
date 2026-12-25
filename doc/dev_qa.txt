@@ -166,13 +166,17 @@ tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
   signed by the intermediate (serial 20); `chain-full` is the leaf plus
   the intermediate, for `ssl_certificate_file` when a full chain is
   needed.
-- `int-client` - client leaf signed by the intermediate (serial 21).
+- `int-client` - client leaf signed by the intermediate (serial 21);
+  `int-client-full` is the leaf plus the intermediate, the chain a
+  client must send for the server to build leaf -> intermediate -> root.
 - `expired` / `future` - root-signed leaves with fixed validity windows
   (notAfter 2021 and notBefore 2035), so only the dates are wrong. Both
   are produced with `openssl ca` (see `qa/ca-sign.cnf`) because a
   portable `openssl x509` invocation cannot backdate a certificate.
 - `encrypted` - `set-1.key` encrypted with AES-256, passphrase
   `SSL_KEY_PASSPHRASE` (also hard-coded in the `qa/Makefile.am` rule).
+- `corrupt` - PEM-shaped file whose body is not base64: the invalid input
+  for certificate, key, CA-list and DH-parameter startup failures.
 
 A mismatched cert/key pair needs no file of its own: pairing `set-1.pem`
 with `set-2.key` makes the server fail startup, as does `encrypted.key`.
@@ -183,7 +187,11 @@ client certificate modes (`324`), server-wide TLS configuration and
 startup validation (`325`), raw ClientHello policy enforcement (`326`),
 malformed/truncated handshake, close_notify and abrupt-close robustness
 (`327`), handshake timeout (`328`), client-initiated renegotiation
-rejection (`329`) and slow-reader backpressure/clean shutdown (`330`).
+rejection (`329`) and slow-reader backpressure/clean shutdown (`330`). The
+certificate and client-certificate boundaries (`331`) cover the server
+chain, hostname and validity checks, `ssl_verify_depth` limits,
+`tolerate` without a trust store, startup validation failures and SNI
+switching between vservers with different client-certificate policies.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.
@@ -207,6 +215,12 @@ Client side:
   DER.
 - `http_get(sock, host, path)` sends HTTP/1.1 with `Connection: close`
   and reads until the server closes; `read_all(sock)` reads raw bytes.
+- `request_outcome(host, port, path=, host_header=, **connect_args)`
+  connects, sends one GET and returns `None` on a complete reply or the
+  error text. Use it instead of a bare `connect()` whenever the server
+  can reject the client certificate: with TLS 1.3 the client finishes
+  its side of the handshake before the server validates the certificate,
+  so that rejection only arrives as an alert on the first read.
 - `s_client(host, port, args=(), input=, timeout=)` scripts
   `openssl s_client` and returns `(returncode, output)`; use it for
   interactive cases like `R` renegotiation (`329`).
@@ -271,7 +285,7 @@ that. The two modes are exclusive: a private-server test must not set
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.
 
-Tests `325`, `328`, `329` and `330` use these helpers. For
+Tests `325` and `328` through `331` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

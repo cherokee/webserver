@@ -33,6 +33,7 @@ SSL_CHAIN_CERT_FILE        = "ssl-keys/chain.pem"
 SSL_CHAIN_CERT_FULL_FILE   = "ssl-keys/chain-full.pem"
 SSL_CHAIN_CERT_KEY_FILE    = "ssl-keys/chain.key"
 SSL_INT_CLIENT_CERT_FILE   = "ssl-keys/int-client.pem"
+SSL_INT_CLIENT_CERT_FULL_FILE = "ssl-keys/int-client-full.pem"
 SSL_INT_CLIENT_KEY_FILE    = "ssl-keys/int-client.key"
 
 # Validity boundary fixtures, both signed by the QA root CA so only the
@@ -46,6 +47,10 @@ SSL_FUTURE_KEY_FILE    = "ssl-keys/future.key"
 # -passout argument in qa/Makefile.am.
 SSL_ENCRYPTED_KEY_FILE = "ssl-keys/encrypted.key"
 SSL_KEY_PASSPHRASE     = "cherokee-qa-tls"
+
+# A syntactically PEM-shaped file that is not a valid certificate or key:
+# used for startup-failure cases (certificate, key, CA list, DH params).
+SSL_CORRUPT_FILE       = "ssl-keys/corrupt.pem"
 
 # Misc options
 SERVER_DELAY      = 10

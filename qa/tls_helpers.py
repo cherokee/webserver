@@ -146,6 +146,34 @@ def verify_failure (host, port, **kwargs):
     return None
 
 
+def request_outcome (host, port, path="/", host_header="localhost",
+                     **kwargs):
+    """Connect, send one GET and read the reply; report any failure.
+
+    Returns ``None`` when a complete HTTP reply arrives, otherwise the
+    error text.  Unlike a bare `connect()`, this surfaces failures the
+    server reports *after* the handshake: with TLS 1.3 the client
+    finishes its side before the server validates a presented client
+    certificate, so a rejection arrives as an alert on the first read.
+    Ragged EOFs count as failures, so a silent drop cannot pass for a
+    clean end of stream.  Extra keyword arguments go to `connect()`.
+    """
+    kwargs.setdefault ("suppress_ragged_eofs", False)
+    try:
+        sock = connect (host, port, **kwargs)
+    except (ssl.SSLError, OSError) as exc:
+        return str (exc)
+    try:
+        reply = http_get (sock, host_header, path)
+    except (ssl.SSLError, OSError) as exc:
+        return str (exc)
+    finally:
+        sock.close ()
+    if not reply.startswith (b"HTTP/"):
+        return "no HTTP response"
+    return None
+
+
 def s_client (host, port, args=(), input=b"", timeout=8):
     """Run `openssl s_client` against host:port and return (rc, output).
 
