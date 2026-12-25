@@ -6,7 +6,7 @@ link:index.html[Index]
   . link:other_faq.html[FAQ]: List of Frequently Asked Questions.
   . link:other_front_line_cache.html[Front-line Cache]: Specifics of the Caching subsystem.
   . link:other_os_tuning.html[System Tuning]: Tweaking the OS for maximum performance.
-  . link:other_goodies.html[Cherokee Goodies]: Interesting Cherokee features.
+  . link:other_goodies.html[Features]: Tour of the main features and how to get the most out of them.
   . link:other_graphs.html[Usage graphs]: Information on the several graphs available.
   . link:other_signals.html[Signals]: Signals supported by Cherokee.
   . link:other_community.html[Community]: More information sources.

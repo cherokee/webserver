@@ -3,50 +3,33 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:basics.html[Getting started]
 
-Welcome to the Cherokee documentation. Cherokee is a lightweight web
-server, fast enough to serve static files and dynamic applications from
-the same small footprint. It supports the technologies you would
-expect nowadays:
-FastCGI, SCGI, PHP, CGI, SSI, TLS and SSL encrypted connections,
-Virtual hosts, Authentication, on the fly encoding, Load Balancing,
-Apache compatible log files, Data Base Balancer, downtime-free updates
-and upgrades, Reverse HTTP Proxy, and much more.
+Cherokee is a lightweight web server. It serves static files and
+dynamic applications from a small footprint, and runs on Linux, BSD,
+macOS and Solaris.
 
-It is highly efficient, extremely lightweight and provides rock solid
-stability. Among its many features there is one that deserves special
-credit: a user friendly interface called
-link:other_bundle_cherokee-admin.html[cherokee-admin] that is provided for a
-no-hassle configuration of every single feature of the server. This
-administration interface allows you to configure the web server
-without having to worry about editing a text file written with a
-certain syntax.
+It covers the pieces most sites need:
+
+* FastCGI, SCGI, CGI and uWSGI backends, plus PHP through php-fpm or php-cgi
+* TLS via OpenSSL, with SNI and per-virtual-server certificates
+* Virtual hosts, rules, authentication and access restrictions
+* On-the-fly gzip and deflate compression, content caching and expiration
+* Load balancing and failover across backends
+* Reverse proxying, redirections, SSI and streaming
+* Apache-compatible access logs and RRD usage graphs
+
+Configuration is normally done through
+link:other_bundle_cherokee-admin.html[cherokee-admin], a web interface
+that covers every setting of the server. The result is a plain text
+configuration file, which can also be scripted or version controlled;
+link:dev_cherokee.conf.html[cherokee.conf] documents the format.
 
 image::media/images/admin_index.png[Cherokee Admin interface]
 
-Unlike many other web servers out there, Cherokee gracefully handles
-many concurrent connections, has a low memory footprint, and provides
-load balancing facilities. As such, it is suitable for usage among a
-wide variety of systems, from tiny embedded devices to huge enterprise
-grade infrastructures. It is also multi-platform, offering native
-performance for Unix and Linux systems.
+Cherokee handles many concurrent connections with a small memory
+footprint, so it fits systems from embedded devices to busy servers.
+It is free software under the GPL, and the whole code base is available
+to study, modify and extend.
 
-By simply upgrading your existing web server to Cherokee, you can
-literally multiply your existing hardware's performance, extending its
-life cycle or allowing you to have a smaller, more efficient, compact
-and easier to maintain IT infrastructure.
-
-Best of all, Cherokee is free software, has a thoroughly designed
-architecture, is completely modular and has a clean and neat code
-base. Anyone and everyone can have access to the code for study and
-tinkering, thus allowing you to customize, modify, or extend everything
-to suit specific needs. It is also very actively maintained, and every
-interesting feature request is carefully considered.
-
-As you can see, Cherokee comes with many
-link:other_goodies.html[goodies] that allow to achieve unprecedented
-performance.
-
-But don't trust everything you are told. Check out the benchmarks and
-the rest of the documentation to learn more, and give it a try to
-squeeze your hardware to the fullest. You will not be disappointed.
-That you can trust.
+For a tour of the features listed above, read
+link:other_goodies.html[Cherokee features]; for concrete setups, the
+link:cookbook.html[Cookbook] has task-oriented recipes.

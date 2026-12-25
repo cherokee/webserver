@@ -43,10 +43,9 @@ clang releases the build may stop on the C23 `true`/`false` keywords in
   --enable-backtraces
 ----
 +
-* You can also enable a cool feature: the CHEROKEE_TRACE environment
-  variable to trace what is going on inside the server. To enable it
-  you must add a special flag to your `configure` or `autogen.sh`
-  statement:
+* You can also trace what the server does with the CHEROKEE_TRACE
+  environment variable. To enable it, add a flag to your `configure`
+  or `autogen.sh` statement:
 +
 ----
   --enable-trace

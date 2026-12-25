@@ -3,51 +3,50 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:other.html[Other information]
 
-- *Page 500*
+This page lists the errors that come up most often in production and
+what usually causes them. Check the error log first: Cherokee names a
+specific error code for most internal failures.
 
-  The most common cause of an Internal Server Error within Cherokee is
-  problem of invalid headers. If your cgi script for some reason does
-  not send out a headerless (eq. Content-type: text/html) streams, you
-  will hit this bug. Check scripts, error log etc. to find out what
-  causes it.
+== HTTP errors
 
-- *Page 503*
+*Page 500*::
+  The most common cause of an Internal Server Error in Cherokee is a
+  missing or invalid header. If a CGI script does not send a header
+  block (for example `Content-Type: text/html`) followed by a blank
+  line, the server answers 500. Check the script and the error log.
 
-  When an information source is unavailable, the server will return a
-  503 for that request. Cherokee will constantly try to find a new
-  information sources, but it will take (as most) the total amount of
-  defined sources in request to find back a working information
-  source. If a 503 stays present, you can safely assume Cherokee is
-  unable to start an interpreter or connect to the remote host that
-  has the information source defined.
+*Page 503*::
+  An information source is unavailable. Cherokee tries the defined
+  sources in turn, so a persistent 503 means it cannot start an
+  interpreter or connect to the remote host of the source. Check the
+  source status with link:other_bundle_cherokee-tweak.html[cherokee-tweak]
+  or in the error log.
 
-- *Page 400*
+*Page 400 while uploading to PHP*::
+  PHP's own upload limits are usually the cause, not Cherokee. See
+  link:cookbook_php.html#upload_limits[PHP upload limits] for the
+  settings to raise, and `vserver!N!post_max_len` for Cherokee's
+  request body limit.
 
-  If you are repeatedly receiving a 400 error while uploading files to
-  a PHP backend, it could very well be related to PHP being the one
-  restricting uploads bigger than a certain size. Check the
-  link:cookbook_php.html#upload_limits[PHP recipe] for more details on
-  how to fix this.
+== Command line errors
 
-- *CLI*: Can't bind() socket (port=80, UID=1000, GID=1000)
+`Can't bind() socket (port=80, UID=1000, GID=1000)`::
+  Cherokee is not running as root and cannot bind a privileged port
+  (below 1024). Run it as root, or listen on a higher port.
 
-  Most likely Cherokee is unable to start because you are not
-  root. And you want to bind the webserver to a privileged port (80).
-
-- *CLI*: Can't bind() socket (port=80, UID=0, GID=0)
-
-  When you are root and get this message. There is a running Cherokee
-  instance. The most efficient way to get rid of it:
+`Can't bind() socket (port=80, UID=0, GID=0)`::
+  The port is already in use, usually by an instance that is still
+  running. Stop it:
 +
 ----
-  killall -s KILL cherokee
-  killall -s KILL cherokee-worker
+killall -s KILL cherokee
+killall -s KILL cherokee-worker
 ----
 
 == Restarting
 
-- If you just want to restart the webserver, this will do:
-+
+To restart the server gracefully, send it a HUP signal:
+
 ----
-  killall -s HUP cherokee
+killall -s HUP cherokee
 ----

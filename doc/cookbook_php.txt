@@ -4,10 +4,9 @@
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
 There is not much to learn to configure PHP with Cherokee.
-Cherokee-admin ships a one-click wizard that will do everything for
-you. It will look for the PHP interpreter, it will check whether it
-support FastCGI, and then it'll perform all the necessary operations
-to set it up on Cherokee. It is a piece of cake.
+Cherokee-admin ships a one-click wizard that does everything for you:
+it looks for the PHP interpreter, checks whether it supports FastCGI,
+and performs the operations needed to set it up.
 
 If PHP-fpm binaries are found, those will be prioritized over the
 regular binaries.

@@ -4,9 +4,8 @@
 link:index.html[Index] -> link:config.html[Configuration]
 
 Through this section you can fine-tune several of Cherokee's
-parameters. You should not attempt to do so unless you really know
-what you are doing. For most cases the default parameters will work
-just fine.
+server-wide parameters. The defaults work for most setups; change
+them when you have a reason to.
 
 .Warning
 image::media/images/admin_advanced0.png[Cherokee Admin interface]

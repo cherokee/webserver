@@ -46,10 +46,9 @@ specific documentation entries.
   instance, PHP.
 
 * link:config_advanced.html[Advanced]:
-  This is to configure the most complex parameters of the server and how
-  it interacts with the operating system. If you are unsure about any of
-  the options here, better not mingle with them. Default values should
-  work just fine.
+  This section configures the most complex parameters of the server and
+  how it interacts with the operating system. The defaults work for most
+  setups; touch these when you have a reason to.
 
 [[walkthrough]]
 == Walkthrough

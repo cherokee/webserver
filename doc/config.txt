@@ -12,6 +12,6 @@ link:index.html[Index]
     - link:config_virtual_servers_rule_types.html[Rule Types]: Choosing the right rule type for the task.
     - link:config_virtual_servers_evhost.html[Advanced Virtual Hosting]: Multi-domain settings.
   . link:config_info_sources.html[Information Sources]: Defining information sources.
-  . link:config_advanced.html[Advanced]: Advanced tweaking. Not for the faint of heart.
+  . link:config_advanced.html[Advanced]: Server-wide tuning and settings without a panel.
   . link:config_wizards.html[Wizards]: Configuration assistants for many known scenarios.
 
