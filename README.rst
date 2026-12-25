@@ -105,8 +105,10 @@ Do not report security problems in the issue tracker. The
 Frequently Asked Questions (FAQ)
 --------------------------------
 
-Here is a list of the most frequently asked questions regarding
-compilation and similar topics:
+Here are the questions about compilation and development builds
+that come up most often. Everything else, from TLS certificates to
+remote administration and configuration help, is answered in the
+manual's FAQ: ``doc/other_faq.txt``.
 
 How to compile it
 ^^^^^^^^^^^^^^^^^
@@ -143,19 +145,12 @@ Development
     ./autogen.sh --prefix=/usr --sysconfdir=/etc --localstatedir=/var --enable-static-module=all --enable-static --enable-shared=no --with-mysql=no --with-ffmpeg=no --with-ldap=no --enable-beta --enable-trace --enable-backtraces --enable-maintainer-mode
     make V=1 CFLAGS="-ggdb3 -O0" -j8
 
-How to create a self signed certificate for TLS
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-::
-
-    openssl req -days 1000 -new -x509 -nodes -out /etc/cherokee/ssl/cherokee.pem -keyout /etc/cherokee/ssl/cherokee.pem
-
 How to create a release .tar.gz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ::
 
-    git clone http://github.com/cherokee/webserver.git
+    git clone https://github.com/cherokee/webserver.git
     cd webserver
     ./autogen.sh
     make dist-gzip
