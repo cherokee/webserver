@@ -11,8 +11,7 @@ organised by what you want to do with it.
 * link:dev.html[Development]: building, debugging and testing Cherokee.
 
 [[start_here]]
-Start here
-----------
+== Start here
 
 . link:basics_requirements.html[Check the requirements].
 . link:basics_download.html[Download] and link:basics_installation.html[install] Cherokee.
