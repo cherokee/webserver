@@ -197,9 +197,14 @@ switching between vservers with different client-certificate policies;
 redirect tests `333` (HSTS: 308, redirect port across multiple binds,
 `includeSubDomains`/`preload` header, `max_age` validation) and `334`
 (only-secure rules: 308 to the TLS listener, original URL preserved after
-a custom document root) run their own plain and TLS listeners, and `335`
-checks TLS 1.2 session-ID and TLS 1.3 ticket resumption with the
-Python client.
+a custom document root) run their own plain and TLS listeners; `335`
+checks TLS 1.2 session-ID and TLS 1.3 ticket resumption with the Python
+client; `336` checks the `tls_*` custom log tokens (protocol, cipher,
+SNI, resumption, client certificate verify and subject, transport) and
+`337` the TLS fields of the server-info connection list. `338` drives
+the handshake failure classes (protocol mismatch, no shared cipher,
+connection closed, client certificate rejected) and their log rate
+limit.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.
@@ -298,7 +303,7 @@ that. The two modes are exclusive: a private-server test must not set
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.
 
-Tests `325` and `328` through `335` use these helpers. For
+Tests `325` and `328` through `338` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute
