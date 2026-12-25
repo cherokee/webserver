@@ -1,8 +1,4 @@
 == link:index.html[Index] -> link:dev.html[Development info]
-////
-Outdated. Most changes since January 2009 are trivial, and not much
-content has been added since.
-////
 
 Development: cherokee.conf
 --------------------------
@@ -12,50 +8,51 @@ Introduction
 ~~~~~~~~~~~~
 
 Cherokee's configuration system is based on an internal text file
-format that the average user should not know about. This configuration
-file is read by the server and modified by the administration
-interface, so unless you are a Cherokee developer or a really
-advanced user, the following format description will not be very
-interesting to you.
+format that the average user should not need to know about. The file
+is read by the server and modified by the administration interface, so
+unless you are a Cherokee developer, a packager, or scripting a
+deployment, the following description is not very interesting.
 
 The default location for Cherokee configuration files is
-``/etc/cherokee``, but this may vary based on distribution or
-installation parameters.
+``/etc/cherokee``, but this varies with the installation prefix and the
+distribution.
 
-If you are completely sure about what you are doing, you can modify it
-by hand. We recommend you not to do so, since everything can be
-handled from link:other_bundle_cherokee-admin.html[cherokee-admin] and a lot
-of security measures and consistency checks are made to ensure you end
-up with a well formed `cherokee.conf` file.
+You can edit the file by hand if you are sure about what you are
+doing. Everything can be configured from
+link:other_bundle_cherokee-admin.html[cherokee-admin], which applies
+the consistency and validity checks for you, so that is the recommended
+route.
 
-Having said that, let's proceed to describe the configuration file format. It
-is basically a text file that contains a tree where nodes
-contain values.
+[[format]]
+Format
+~~~~~~
 
-Let's see a basic example::
-+
+The configuration file is plain text holding a tree of nodes. Each
+node has a value; the levels of the tree are separated by `!`:
+
 ----
-    server!bind!1!port = 80
-    server!keepalive = 1
+server!bind!1!port = 80
+server!keepalive = 1
 ----
 
-Most of the modules and plug-ins read a piece of the tree to
-configure themselves. It provides extremely flexible configuration
-capabilities for the price of a fairly complex text file. However, I
-would like to point out again that users should never read of modify the
-configuration file by hand, so it is a format that only developers
-should know about.
+* The segments between `!` are the keys. A numeric segment such as
+  `1` in `bind!1` is an index in an ordered list; the server evaluates
+  numbered lists in priority order where the order matters.
+* `#` in the tables below stands for such a number.
+* Values are plain text; booleans are `1`/`0` (or `on`/`off`).
+* `include = PATH` reads another configuration file, or every file in
+  it if `PATH` is a directory.
 
-The following blocks will summarize the configuration keys that the
-current Cherokee release handles:
+The following sections summarise the keys the current Cherokee release
+understands.
 
 [[server]]
 Server
 ~~~~~~
 
-The server configuration keys define some of the server-wide
-properties, such as the user under which the server ought to run if it
-is run as root or whether to use keep-alive connections.
+The server configuration keys define the server-wide properties, such
+as the user it runs as, the ports it listens on, or whether keep-alive
+is allowed.
 
 [options="header"]
 |====================================================================
@@ -130,21 +127,21 @@ most common type of entry.
 Virtual servers are stored in a numbered list. The starting number
 does not really matter. What matters is that the list will be
 interpreted in an orderly fashion to prioritize some virtual servers
-over others, which can be of use depending on the way these are
-defined. The only precaution to take is making sure there are no
-repeated priorities, since the behavior in these cases in undefined.
-
-
+over others. The only precaution to take is making sure there are no
+repeated priorities, since the behavior in these cases is undefined.
 
 [cols="40%,10%,50%",options="header"]
 |===================================================================
 |**Key**                            |**Type** |**Description**
-|vserver!1!nick = default           |String   |The name of the Virtual Server
+|vserver!1!nick                     |String   |The name of the Virtual Server
 |vserver!1!document_root            |Path     |Document Root path
 |vserver!1!user_dir                 |String   |Users' web directory (for ~ requests)
-|vserver!1!domain! ``id``           |String   |"Domain name, admits wildcards"
-|vserver!1!error_handler            |String   |Defines the error handler module
+|vserver!1!domain!#                |String   |Domain name, admits wildcards
 |vserver!1!directory_index          |List     |String list: Directory indexes
+|vserver!1!keepalive                |Bool     |Allow keepalive connections
+|vserver!1!post_max_len             |Number   |Maximum request body size in bytes (<= 0: unlimited)
+|vserver!1!error_handler            |String   |Defines the error handler module
+|vserver!1!error_writer!type        |String   |Error log writer: file, exec, syslog or stderr
 |vserver!1!ssl_certificate_file     |Path     |TLS/SSL certificate file
 |vserver!1!ssl_certificate_key_file |Path     |TLS/SSL certificate key file
 |vserver!1!ssl_ca_list_file         |Path     |TLS/SSL CA list file
@@ -154,134 +151,131 @@ repeated priorities, since the behavior in these cases in undefined.
 |vserver!1!ssl_compression          |Bool     |Enable TLS compression
 |vserver!1!ssl_dh_length            |Number   |Bit length of the DH parameters (empty: let OpenSSL choose)
 |vserver!1!ssl_verify_depth         |Number   |Depth of client certificate chain verification (default 1)
-|vserver!1!post_max_len             |Number   |Maximum request body size in bytes (<= 0: unlimited)
-|vserver!1!error_writer!type        |String   |Error log writer: file, exec, syslog or stderr
 |===================================================================
 
 Besides these configuration keys there are a few other more complex
-that needs further explanation:
+ones that need further explanation:
 
-
-Defining a virtual server behavior
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[[rules]]
+Rules
+~~~~~
 
 A virtual server behavior is basically defined by a rule list, which
-includes a number of rules against which each request will be checked.
+includes a number of rules against which each request is checked.
+There are a number of rule types, each one checking a different aspect
+of the request. The most usual rule types are the ones that check the
+request URI: directories, extensions, regular expressions and headers.
 
-There are a number of rules types, each one checking a different
-aspect of the request. The most usual rule types are the ones that
-checks the request URI: directories, extensions, regular expressions
-and headers.
+Every rule declares its type with ``match`` and passes the type's
+properties as children of ``match``:
 
-All the rule types accept the same configuration sub-properties.
-However, the ``match`` property must be present in all the cases. It
-specifies which is the rule type and its properties.
+----
+vserver!1!rule!10!match = directory
+vserver!1!rule!10!match!directory = /icons
+----
 
-The general syntax is::
-+
-`vserver ! order ! rule ! priority ! match`
-
-The rule types plug-ins shipped within a standard Cherokee release
-include:
+The rule types shipped with a standard Cherokee release include:
 
 *Directory*::
-The directory specifies how to handle its contents.
+Matches requests whose path is inside a directory.
 +
-Example: an entry with priority 20, setting the properties for the
-*icons* directory of the default virtual host would be represented
-by:
-+
-----
-      vserver!1!nick = default
-      vserver!1!rule!20!match!type = directory
-      vserver!1!rule!20!match!directory = /icons
-----
-
-*Extension*::
-It specifies a list of extensions and how they should be handled.
-+
-Eg: the JPG extensions is:
+Example: an entry with priority 20 for the *icons* directory of the
+default virtual host:
 +
 ----
-      vserver!1!rule!30!match!type = extensions
-      vserver!1!rule!30!match!extensions = jpg,jpeg
+vserver!1!nick = default
+vserver!1!rule!20!match = directory
+vserver!1!rule!20!match!directory = /icons
 ----
 
-*Requests*::
-When a request matches a regular expression entry, it uses its configuration.
+*Extensions*::
+Matches a list of file extensions.
 +
-Eg: requests beginning with 'a' and PHP extension:
+----
+vserver!1!rule!30!match = extensions
+vserver!1!rule!30!match!extensions = jpg,jpeg
+----
+
+*Request*::
+Matches the request path against a regular expression.
 +
------
-      vserver!1!rule!40!match!type = request
-      vserver!1!rule!40!match!request = ^a.*\.php$
+----
+vserver!1!rule!40!match = request
+vserver!1!rule!40!match!request = ^a.*\.php$
 ----
 
 *Header*::
-It tries to match a regular expression against a certain header
-entry.
-+
-Eg: check whether the Referer header matches a specific host:
+Matches a regular expression against a request header.
 +
 ----
-      vserver!1!rule!50!match!type = header
-      vserver!1!rule!50!match!header = Referer
-      vserver!1!rule!50!match!match = .+\.example\.com
+vserver!1!rule!50!match = header
+vserver!1!rule!50!match!header = Referer
+vserver!1!rule!50!match!match = .+\.example\.com
 ----
 
 *Default*::
-This rules matches every request. There must be a default rule
-configured at the end of the rule list to handle the requests that
-did not match any other rule. The end of the list means the smallest
-priority value in relative terms. It doesn't have to be `1`
-necessarily.
-+
-Eg: Default rule for the 'default' virtual server:
+Matches every request. There must be a default rule configured at the
+end of the rule list to handle the requests that did not match any
+other rule. The end of the list means the smallest priority value in
+relative terms; it does not have to be `1` necessarily.
 +
 ----
-      vserver!1!rule!1!match = default
-      vserver!1!rule!1!handler = common
-      vserver!1!rule!1!handler!iocache = 0
+vserver!1!rule!1!match = default
+vserver!1!rule!1!handler = common
+vserver!1!rule!1!handler!iocache = 0
 ----
-+
-The ``!encoder`` configuration entry allows to configure encoding
-plug-ins. Each entry applies to a specific rule.
+
+The complete list of rule types, including the logical combinators and
+the types that match ports, methods, headers and GeoIP data, is
+described in
+link:config_virtual_servers_rule_types.html[Rule Types].
+
+The ``!encoder`` configuration entry configures encoding plug-ins. Each
+entry applies to a specific rule.
 
 [cols="20%,80%",options="header"]
 |=============================================================
 |Parameter |Description
 |deflate   |deflate encoder. 0\|1 to define disabled\|enabled.
-|gzip      |zip encoder. 0\|1 to define disabled\|enabled.
+|gzip      |gzip encoder. 0\|1 to define disabled\|enabled.
 |=============================================================
 
 Example::
-+
+
 ----
-   vserver!1!rule!100!encoder!deflate = 1
-   vserver!1!rule!100!encoder!gzip = 1
-   vserver!1!rule!100!match = extensions
-   vserver!1!rule!100!match!extensions = html
+vserver!1!rule!100!encoder!deflate = 1
+vserver!1!rule!100!encoder!gzip = 1
+vserver!1!rule!100!match = extensions
+vserver!1!rule!100!match!extensions = html
 ----
-+
-The following parameters are concatenated with any of the previous
-kinds of entry:
+
+A rule entry accepts the following keys in addition to ``match``:
 
 [cols="20%,10%,70%",options="header"]
 |===================================================================
 |**Key**        |**Type** |**Description**
-|priority       |Number   |Priority in the rules list
-|directory_root |Path     |Special Directory Root for the request
-|allow_from     |List     |List of IP/Domain allowed to access the resource
+|document_root  |Path     |Alternative document root for the rule
 |handler        |String   |Handler (module) that handles the request
 |auth           |String   |Validator (module) that protects the resource
+|allow_from     |List     |List of IPs or subnets allowed to access the resource
 |only_secure    |Bool     |Allow only secure (https) connections
+|no_log         |Bool     |Do not log requests matched by this rule
+|rate           |Number   |Rate limit for the matched requests
+|timeout        |Number   |Connection timeout for the matched requests
+|encoder!NAME   |String   |Enable or disable an encoder by name: 1, 0, allow or forbid
+|expiration     |String   |Expiration policy: none, epoch, max or time
+|expiration!time|String   |Expiration time (when expiration is time)
+|expiration!caching|String|Cache-Control: public, private or no-cache
+|flcache        |String   |Front-line cache: allow, forbid or unset
+|flcache!policy |String   |explicitly_allowed or all_but_forbidden
+|header_op!#    |Node     |Add or delete a response header: type, header, value
+|disabled       |Bool     |Disable the rule
 |===================================================================
 
-The ``auth`` entry deserves a little more attention,
-actually. Accepted validator modules are `htdigest, htpasswd, ldap,
-mysql, pam, plain`. It restricts the access to some of the objects
-accessed by the web server based on a number of properties that are
-defined at its child properties:
+The ``auth`` entry deserves a little more attention. Accepted validator
+modules are `authlist`, `htdigest`, `htpasswd`, `ldap`, `mysql`, `pam`
+and `plain`. Access to the matched resources is restricted based on a
+number of properties defined at its child properties:
 
 [cols="10%,10%,80%",options="header"]
 |============================================================
@@ -301,30 +295,31 @@ Some validators have extra configuration keys.
 |====================================================================
 
 .mysql
-[cols="20%,10%,70%",options="header"]
+[cols="24%,10%,66%",options="header"]
 |====================================================================
 |**Key**       |**Type** |**Description**
-|auth!host     |String   |MySQL host.
-|auth!database |String   |Database name.
-|auth!user     |String   |Database user.
-|auth!passwd   |String   |Database password.
-|auth!port     |Number   |Port number of the service.
-|auth!query    |String   |SQL query to match users/passwords. Replace your username for '${user}'.
-|auth!use_md5_passwd |Bool |Encrypt the passwords with MD5.
-|===================================================================
+|auth!host     |String   |MySQL host
+|auth!port     |Number   |Port number of the service
+|auth!unix_socket |String|Unix socket path, when connecting that way
+|auth!database |String   |Database name
+|auth!user     |String   |Database user
+|auth!passwd   |String   |Database password
+|auth!query    |String   |SQL query to match users/passwords. Use `${user}` for the user name
+|auth!hash     |String   |Password hash: md5, sha1 or sha512
+|====================================================================
 
 .ldap
 [cols="20%,10%,70%",options="header"]
 |====================================================================
 |**Key**      |**Type** |**Description**
-|auth!server  |String   |IP or hostname of the LDAP server.
-|auth!port    |Number   |Port number of the service.
-|auth!base_dn |String   |Base distinguished name.
-|auth!bind_dn |String   |User
-|auth!bind_pw |String   |Password
-|auth!filter  |String   |LDAP search filter.
+|auth!server  |String   |IP or hostname of the LDAP server
+|auth!port    |Number   |Port number of the service
+|auth!base_dn |String   |Base distinguished name
+|auth!bind_dn |String   |User to bind with
+|auth!bind_pw |String   |Password to bind with
+|auth!filter  |String   |LDAP search filter
 |auth!tls     |Bool     |Indicates TLS based integrity
-|auth!ca_file |String   |Cert file. Must be provided if TLS is enabled.
+|auth!ca_file |String   |Cert file. Must be provided if TLS is enabled
 |====================================================================
 
 .authlist
@@ -337,51 +332,37 @@ Some validators have extra configuration keys.
 |====================================================================
 
 [[examples]]
-Here are a few examples about how this notation works:
+Examples
+~~~~~~~~
 
-- The default virtual server uses the "common" handler as default
-  choice for its root directory:
+Here are a few examples of how this notation works.
+
+- Default virtual server using the "common" handler for its document
+  root:
+
 +
 ----
-    vserver!1!nick = default
-    vserver!1!rule!10!directory!/!handler = common
+vserver!1!nick = default
+vserver!1!rule!10!match = default
+vserver!1!rule!10!handler = common
 ----
 
-- The \*.example.com and \*.examples.org domains are restricted to be
-  accessed from the local loop interface, and have to be handled as a
-  FastCGI:
+- ISO images handled as files and protected by an htdigest file with
+  Digest authentication only:
+
 +
 ----
-    vserver!5!nick = example
-    vserver!5!domains!1 = *.example.com
-    vserver!5!domains!2 = *.example.org
-    vserver!5!rule!10!directory!/!handler = fcgi
-    vserver!5!rule!10!directory!/!priority = 1
-    vserver!5!rule!10!directory!/!allow_from = 127.0.0.1,::1
+vserver!1!rule!100!match = extensions
+vserver!1!rule!100!match!extensions = iso,ISO
+vserver!1!rule!100!handler = file
+vserver!1!rule!100!auth = htdigest
+vserver!1!rule!100!auth!realm = My secret isos
+vserver!1!rule!100!auth!methods = digest
+vserver!1!rule!100!auth!passwdfile = /var/passwd/isos.htdigest
 ----
 
-- Rules can be defined that return custom errors using the
-  link:modules_handlers_custom_error.html[HTTP error] handler: `custom
-  error`.
-+
-----
-    vserver!10!rule!100!handler = custom_error
-    vserver!10!rule!100!handler!error = 400
-----
+- Authenticated directory with an htpasswd validator:
 
-- ISO images should be handled as files and are protected by a
-  htdigest file using only Digest authentication:
-+
-----
-    vserver!1!nick = default
-    vserver!1!rule!100!extensions!iso,ISO!handler = file
-    vserver!1!rule!100!extensions!iso,ISO!auth = htdigest
-    vserver!1!rule!100!extensions!iso,ISO!auth!realm = My secret isos
-    vserver!1!rule!100!extensions!iso,ISO!auth!methods = digest
-    vserver!1!rule!100!extensions!iso,ISO!auth!passwdfile = /var/passwd/isos.htdigest
-----
-
-- Authenticated directory with `htpasswd` validator:
 +
 ----
 vserver!10!rule!500!auth = htpasswd
@@ -394,7 +375,8 @@ vserver!10!rule!500!match!final = 0
 vserver!10!rule!500!only_secure = 0
 ----
 
-- Same example, using `mysql` validator:
+- Same example using the mysql validator:
+
 +
 ----
 vserver!10!rule!500!auth = mysql
@@ -405,7 +387,7 @@ vserver!10!rule!500!auth!passwd = db_passwd
 vserver!10!rule!500!auth!port = 3306
 vserver!10!rule!500!auth!query = SELECT password FROM auth_users WHERE username= '${user}'
 vserver!10!rule!500!auth!realm = secret
-vserver!10!rule!500!auth!use_md5_passwd = 1
+vserver!10!rule!500!auth!hash = md5
 vserver!10!rule!500!auth!user = db_user
 vserver!10!rule!500!match = directory
 vserver!10!rule!500!match!directory = /auth
@@ -413,7 +395,8 @@ vserver!10!rule!500!match!final = 0
 vserver!10!rule!500!only_secure = 0
 ----
 
-- Same thing with `ldap` validator:
+- Same thing with an ldap validator:
+
 +
 ----
 vserver!10!rule!500!auth = ldap
@@ -431,49 +414,63 @@ vserver!10!rule!500!match!final = 0
 vserver!10!rule!500!only_secure = 0
 ----
 
+- A rule that returns a custom error using the
+  link:modules_handlers_custom_error.html[HTTP error] handler:
+
++
+----
+vserver!10!rule!100!handler = custom_error
+vserver!10!rule!100!handler!error = 400
+----
+
+
 [[logs]]
 Logs
 ~~~~
 
-The log files are defined as properties inside the Virtual Server
-hierarchy under a ``logger`` entry with the following properties:
+The access log is configured on the virtual server through ``logger``,
+which names the log format and holds the writer:
 
 [cols="20%,10%,70%",options="header"]
 |========================================================
 |**Key**        |**Type** |**Description**
-|logger         |String   |Output format (validator name)
-|logger!access  |Node     |Defines the access log file
-|logger!error   |Node     |Defines the error log file
+|logger         |String   |Output format (logger plugin name: combined, ncsa or custom)
+|logger!access  |Node     |Access log destination
 |========================================================
 
-and then, both access and error accept a number of parameters
-depending on its property ``type`` which specifies where the logging
-information will be written. It can be either:
+Errors produced by the server itself are written through
+``error_writer``, a sibling of ``logger``:
+
+[cols="20%,10%,70%",options="header"]
+|========================================================
+|**Key**         |**Type** |**Description**
+|error_writer    |Node     |Error log destination
+|========================================================
+
+Both destinations accept a ``type`` that selects where the log lines
+go:
 
 [options="header"]
 |========================================================
-|**Logger writer Type** |**Description**
-|file                   |Write a file
-|syslog                 |Use the system logging mechanism
-|stderr                 |Use the standard output
-|exec                   |Execute a program with each line
+|**Writer type** |**Description**
+|file            |Write to a file
+|syslog          |Use the system logging mechanism
+|stderr          |Write to the standard error output
+|exec            |Run a program with each line on its standard input
 |========================================================
 
-If either ``file`` or ``exec`` is used, there is an additional
-parameter that has to be set. In the case of file, a sub-property
-named ``filename`` and for exec ``command``.
+For ``file`` the destination also takes ``filename``; for ``exec`` it
+takes ``command``.
 
-Examples:
+Example: Apache-format access log and a separate error log file:
 
-- Apache format logs to the regular files:
-+
 ----
-    vserver!1!nick = default
-    vserver!1!logger = combined
-    vserver!1!logger!access!type = file
-    vserver!1!logger!access!filename = /var/log/cherokee.access.log
-    vserver!1!logger!error!type = file
-    vserver!1!logger!error!filename = /var/log/cherokee.error.log
+vserver!1!nick = default
+vserver!1!logger = combined
+vserver!1!logger!access!type = file
+vserver!1!logger!access!filename = /var/log/cherokee.access.log
+vserver!1!error_writer!type = file
+vserver!1!error_writer!filename = /var/log/cherokee.error.log
 ----
 
 
@@ -481,7 +478,8 @@ Examples:
 Information sources
 ~~~~~~~~~~~~~~~~~~~
 
-They follow the format: ``source ! {source number} ! {key}``
+Information sources follow the format:
+``source ! {source number} ! {key}``
 
 [cols="20%,20%,60%",options="header"]
 |===========================================================
@@ -496,7 +494,8 @@ They follow the format: ``source ! {source number} ! {key}``
 
 Examples:
 
-- PHP configured for FastCGI through Unix socket
+- PHP configured for FastCGI through a Unix socket:
+
 +
 ----
 source!1!env!PHP_FCGI_CHILDREN = 5
@@ -506,23 +505,22 @@ source!1!nick = php
 source!1!type = interpreter
 ----
 
-- Or via `host:port` as remote host:
+- Or via `host:port` as a remote host:
+
 +
 ----
 source!1!host = localhost:1234
-source!1!interpreter = /usr/bin/php-cgi -b /tmp/cherokee-php.sock
 source!1!type = host
 ----
 
 [[balancers]]
 Balancers
 ~~~~~~~~~
-The balancers must define the information sources to be used. For the
-ones defined in the examples above, using round robin from within the
-FastCGI handler, the following example would apply.
 
-Example::
-+
+The balancers must define the information sources to be used. For the
+sources defined above, a round robin balancer inside the FastCGI
+handler looks like this:
+
 ----
 vserver!10!rule!600!handler = fcgi
 vserver!10!rule!600!handler!balancer = round_robin
@@ -536,28 +534,29 @@ vserver!10!rule!600!match!final = 1
 Inclusion of Configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Sometimes it is nice to break out your configuration into several logical files
-to be more modular as well as more organized.  You can use the ``include``
-configuration to accomplish this.
+Sometimes it is nice to break out your configuration into several
+logical files to be more modular as well as more organized. You can
+use the ``include`` configuration to accomplish this.
 
 Here is an example::
-+
+
 ----
-    include = /etc/cherokee/advanced.conf
+include = /etc/cherokee/advanced.conf
 ----
 
-or even, it is possible to specify a directory to include all of its files::
-+
+or even, it is possible to specify a directory to include all of its
+files::
+
 ----
-    include = /etc/cherokee/mods-enabled/
+include = /etc/cherokee/mods-enabled/
 ----
 
 [[reverse_proxy]]
 Reverse Proxy
 ~~~~~~~~~~~~~
 
-The reverse proxy , like everything in Cherokee, is modular. It is
-configured as any other of the modules that use load balancers.
+The reverse proxy, like everything in Cherokee, is modular. It is
+configured as any other module that uses load balancers.
 
 You need to define a balancing strategy, the information source to be
 used by the balancer and, optionally, any expression matches that you
@@ -573,15 +572,13 @@ vserver!1!nick = default
 vserver!1!document_root = /tmp
 vserver!1!rule!1!match = default
 vserver!1!rule!1!handler = proxy
-vserver!1!rule!1!handler!header_hide!1 = server
+vserver!1!rule!1!handler!in_header_hide!1 = server
 vserver!1!rule!1!handler!balancer = round_robin
 vserver!1!rule!1!handler!balancer!source!1 = 1
 
 # URL rewrite
-vserver!1!rule!1!handler!rewrite_request!1!regex = ^/(.+).png$
-vserver!1!rule!1!handler!rewrite_request!1!substring = /$1.jpg
-vserver!1!rule!1!handler!rewrite_request!2!regex = ^/test/(.+)$ /$1.jpg
-vserver!1!rule!1!handler!rewrite_request!2!substring = /test.php?$1
+vserver!1!rule!1!handler!in_rewrite_request!1!regex = ^/(.+).png$
+vserver!1!rule!1!handler!in_rewrite_request!1!substring = /$1.jpg
 
 # The information source
 source!1!type = host
