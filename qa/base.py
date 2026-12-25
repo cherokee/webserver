@@ -14,7 +14,6 @@ import time
 import socket
 import importlib.util
 import errno
-import ssl
 
 from hashlib import md5
 
@@ -474,6 +473,11 @@ class TestCollection (TestBase):
         self.delay    = 0
 
     def NeedsSharedServer (self):
+        # Collections can fill their test list at run time (JustBefore), so
+        # an empty one falls back to its own flag instead of looking like a
+        # private-server test.
+        if not self.tests:
+            return not self.private_server
         return any (t.NeedsSharedServer () for t in self.tests)
 
     def Add (self, test):
