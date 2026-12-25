@@ -65,8 +65,15 @@ fi
 }
 
 echo -n "Checking for Python 3.8+ ..."
-PYTHON3=${PYTHON3:-python3}
-if command -v "$PYTHON3" >/dev/null 2>&1 && "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+if [ -z "$PYTHON3" ]; then
+    for candidate in python3 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8; do
+        if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+            PYTHON3="$candidate"
+            break
+        fi
+    done
+fi
+if [ -n "$PYTHON3" ] && command -v "$PYTHON3" >/dev/null 2>&1 && "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
     echo " found ($(command -v "$PYTHON3"))."
 else
     echo " NOT found."

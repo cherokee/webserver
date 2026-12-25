@@ -103,7 +103,11 @@ CLEANFILES = \
 $(generated_DATA)
 
 test:
+if INSTALL_ADMIN
 	$(ADMIN_PYTHON) -m compileall .
+else
+	@echo "Skipping admin tests: Cherokee-admin is disabled"
+endif
 
 clean-local:
 	find . -type f -name "*.pyc" -exec rm -f {} \;

@@ -1344,7 +1344,7 @@ dnl
 wants_admin="auto"
 admin_explicit="no"
 AC_ARG_ENABLE([admin],
-          AS_HELP_STRING([--enable-admin/--disable-admin],[Build Cherokee-admin (requires Python 2)]),
+          AS_HELP_STRING([--enable-admin],[Build Cherokee-admin (requires Python 2)]),
           [wants_admin="$enableval"; admin_explicit="yes"], [])
 
 AC_ARG_WITH([admin-python], AS_HELP_STRING([--with-admin-python=/path/to/python2],[Path to Python 2 interpreter for admin]),

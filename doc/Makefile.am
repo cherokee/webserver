@@ -303,5 +303,5 @@ serve:
 	../cherokee/cherokee -r .
 
 test:
-	./test_images.py
-	./test_links.py
+	$(PYTHON) ./test_images.py
+	$(PYTHON) ./test_links.py
