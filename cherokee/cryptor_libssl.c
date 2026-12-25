@@ -236,6 +236,36 @@ _vserver_free (cherokee_cryptor_vserver_libssl_t *cryp_vsrv)
 	return ret_ok;
 }
 
+/* Options that may differ between virtual server contexts and must be
+ * re-applied exactly when SNI switches the SSL_CTX of a handshake. */
+static long
+_cryptor_options_mask (void)
+{
+	long mask = SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1;
+
+#ifdef SSL_OP_NO_TLSv1_1
+	mask |= SSL_OP_NO_TLSv1_1;
+#endif
+#ifdef SSL_OP_NO_TLSv1_2
+	mask |= SSL_OP_NO_TLSv1_2;
+#endif
+#ifdef SSL_OP_NO_TLSv1_3
+	mask |= SSL_OP_NO_TLSv1_3;
+#endif
+#ifdef SSL_OP_CIPHER_SERVER_PREFERENCE
+	mask |= SSL_OP_CIPHER_SERVER_PREFERENCE;
+#endif
+#ifdef SSL_OP_NO_COMPRESSION
+	mask |= SSL_OP_NO_COMPRESSION;
+#endif
+#ifdef SSL_OP_NO_RENEGOTIATION
+	mask |= SSL_OP_NO_RENEGOTIATION;
+#endif
+
+	return mask;
+}
+
+
 ret_t
 cherokee_cryptor_libssl_find_vserver (SSL *ssl,
                                       cherokee_server_t     *srv,
@@ -245,6 +275,7 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 	ret_t                      ret;
 	cherokee_virtual_server_t *vsrv = NULL;
 	SSL_CTX                   *ctx;
+	SSL_CTX                   *new_ctx;
 
 	/* Try to match the connection to a server
 	 */
@@ -269,22 +300,21 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 
 	/* Set the new SSL context
 	 */
-	ctx = SSL_set_SSL_CTX (ssl, CRYPTOR_VSRV_SSL(vsrv->cryptor)->context);
-	if (ctx != CRYPTOR_VSRV_SSL(vsrv->cryptor)->context) {
+	new_ctx = CRYPTOR_VSRV_SSL(vsrv->cryptor)->context;
+	ctx = SSL_set_SSL_CTX (ssl, new_ctx);
+	if ((ctx == NULL) || (ctx != new_ctx)) {
 		LOG_ERROR (CHEROKEE_ERROR_SSL_CHANGE_CTX, servername->buf);
+		return ret_error;
 	}
 
-	/* SSL_set_SSL_CTX() only change certificates. We need to
-	 * changes more options by hand.
-	 */
-	SSL_set_options(ssl, SSL_CTX_get_options(ctx));
-
-	if ((SSL_get_verify_mode(ssl) == SSL_VERIFY_NONE) ||
-	    (SSL_num_renegotiations(ssl) == 0)) {
-
-		SSL_set_verify(ssl, SSL_CTX_get_verify_mode(ctx),
-		               SSL_CTX_get_verify_callback(ctx));
-	}
+	/* SSL_set_SSL_CTX() does not re-apply the context options or the
+	 * verification mode. Clear the options controlled per virtual
+	 * server before applying the new context's bits, otherwise flags
+	 * inherited from the initial context can never be removed. */
+	SSL_clear_options (ssl, _cryptor_options_mask());
+	SSL_set_options (ssl, SSL_CTX_get_options (ctx));
+	SSL_set_verify (ssl, SSL_CTX_get_verify_mode (ctx),
+	                SSL_CTX_get_verify_callback (ctx));
 
 	return ret_ok;
 }
@@ -316,19 +346,26 @@ openssl_sni_servername_cb (SSL *ssl, int *ad, void *arg)
 	 */
 	servername = SSL_get_servername (ssl, TLSEXT_NAMETYPE_host_name);
 	if (servername == NULL) {
-		/* Set the server name to the IP address if we couldn't get the host name via SNI
-		 */
-		char ip_str[40];
+		/* Fall back to the local address when no SNI was sent. */
+		char                ip_str[CHE_INET_ADDRSTRLEN + 1];
 		cherokee_sockaddr_t sa;
-		socklen_t sa_len = sizeof(sa);
+		socklen_t           sa_len = sizeof(sa);
 
+		memset (&sa, 0, sizeof(sa));
 		re = getsockname (SOCKET_FD(&conn->socket),
 		                  (struct sockaddr *) &sa,
 		                  &sa_len);
 
-		cherokee_ntop (sa.sa.sa_family, (struct sockaddr *) &sa, ip_str, sizeof(ip_str));
-		cherokee_buffer_add (&tmp, ip_str, strlen(ip_str));
-		TRACE (ENTRIES, "No SNI: Did not provide a server name, using IP='%s' as servername.\n", ip_str);
+		if ((re == 0) &&
+		    (cherokee_ntop (sa.sa.sa_family, (struct sockaddr *) &sa,
+		                    ip_str, sizeof(ip_str) - 1) == ret_ok))
+		{
+			ip_str[sizeof(ip_str) - 1] = '\0';
+			cherokee_buffer_add (&tmp, ip_str, strlen(ip_str));
+			TRACE (ENTRIES, "No SNI: Did not provide a server name, using IP='%s' as servername.\n", ip_str);
+		} else {
+			TRACE (ENTRIES, "No SNI: Could not determine the local address.\n");
+		}
 	} else {
 		cherokee_buffer_add (&tmp, servername, strlen(servername));
 		TRACE (ENTRIES, "SNI: Switching to servername='%s'\n", servername);
