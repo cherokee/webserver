@@ -118,9 +118,13 @@ cherokee_thread_unlock (cherokee_thread_t *thd)
 ret_t
 cherokee_thread_wait_end (cherokee_thread_t *thd)
 {
+	if (thd->joined)
+		return ret_ok;
+
 	/* Wait until the thread exits. The thread must remain joinable so
 	 * the thread object is not released while it is still unwinding. */
 	CHEROKEE_THREAD_JOIN (thd->thread);
+	thd->joined = true;
 	return ret_ok;
 }
 
@@ -147,6 +151,7 @@ cherokee_thread_new  (cherokee_thread_t      **thd,
 	INIT_LIST_HEAD (LIST(&n->polling_list));
 
 	n->exit                = false;
+	n->joined              = false;
 	n->is_full             = false;
 
 	n->server              = server;
@@ -780,8 +785,9 @@ process_active_connections (cherokee_thread_t *thd)
 		if (conn->options & conn_op_was_polling) {
 			BIT_UNSET (conn->options, conn_op_was_polling);
 		}
-		else if (conn->phase == phase_shutdown) {
-			; /* No FD check*/
+		else if ((conn->phase == phase_shutdown) &&
+		         (! (conn->options & conn_op_tls_shutdown_wait))) {
+			; /* No FD check needed unless TLS shutdown is waiting */
 		}
 		else if ((conn->phase == phase_reading_header) && (conn->incoming_header.len > 0)) {
 			; /* No need, there's info already */
@@ -1447,6 +1453,7 @@ process_active_connections (cherokee_thread_t *thd)
 		case phase_shutdown:
 			/* Perform a proper SSL/TLS shutdown
 			 */
+			BIT_UNSET (conn->options, conn_op_tls_shutdown_wait);
 			if (conn->socket.is_tls == TLS) {
 				cherokee_socket_status_t blocking = socket_closed;
 
@@ -1457,10 +1464,14 @@ process_active_connections (cherokee_thread_t *thd)
 				case ret_error:
 					break;
 
-				case ret_eagain:
-					conn_set_mode (thd, conn,
-					               (blocking == socket_writing) ? socket_writing : socket_reading);
-					return ret_eagain;
+				case ret_eagain: {
+					cherokee_socket_status_t next = (blocking == socket_writing) ?
+						socket_writing : socket_reading;
+
+					conn_set_mode (thd, conn, next);
+					BIT_SET (conn->options, conn_op_tls_shutdown_wait);
+					continue;
+				}
 
 				default:
 					RET_UNKNOWN (ret);

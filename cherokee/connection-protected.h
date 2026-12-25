@@ -93,6 +93,7 @@ typedef enum {
 #define conn_op_cant_encoder      (1 << 5)
 #define conn_op_got_eof           (1 << 6)
 #define conn_op_chunked_formatted (1 << 7)
+#define conn_op_tls_shutdown_wait (1 << 8)
 
 typedef cuint_t cherokee_connection_options_t;
 
