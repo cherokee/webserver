@@ -128,8 +128,8 @@ How to configure the module xyz to be linked statically
 
     ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --enable-static-module=xyz
 
-How to build everyhing statically
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+How to build everything statically
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ::
 

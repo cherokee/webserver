@@ -35,9 +35,9 @@ Connections
 
 * Chunked encoding:
   Enabled by default to try to keep enabled Keep-Alive. It is the
-  `server!chunked_encoding` key. Turning it off makes the server answer
-  with a plain `Connection: close` instead of chunked transfer
-  encoding.
+  `server!chunked_encoding` key. With it off, responses whose length is
+  not known up front are sent with `Connection: close` instead of
+  chunked transfer encoding.
 
 * Polling Method: This affects the internal file descriptor polling
   method among the ones supported by the OS. The full list of options
