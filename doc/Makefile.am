@@ -62,7 +62,6 @@ cookbook_sugarcrm.html \
 cookbook_trac.html \
 cookbook_phpbb.html \
 cookbook_phpmyadmin.html \
-cookbook_managing_logs.html \
 cookbook_streaming.html \
 cookbook_uwsgi.html \
 cookbook_coldfusion.html \
@@ -289,6 +288,7 @@ media/images/other_graphs_traffic.png
 
 EXTRA_DIST = \
 $(doc_DATA) \
+$(doc_DATA:.html=.txt) \
 $(docmediacss_DATA) \
 $(docmediaimages_DATA) \
 test_images.py \
