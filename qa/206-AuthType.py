@@ -1,5 +1,5 @@
 from base import *
-from base64 import encodestring
+from base64 import b64encode
 
 DIR    = 'auth_type_1'
 LOGIN  = "this_is_the_login"
@@ -29,7 +29,7 @@ class Test (TestBase):
         self.name              = "AuthType: CGI"
         self.request           = "GET /%s/file HTTP/1.0\r\n" % (DIR) + \
                                  "Authorization: Basic %s\r\n" % (
-                                    encodestring ("%s:%s"%(LOGIN,PASSWD))[:-1])
+                                    b64encode(("%s:%s"%(LOGIN,PASSWD)).encode("utf-8")).decode("ascii"))
         self.expected_error    = 200
         self.conf              = CONF
         self.expected_content  = ['AUTH_TYPE is Basic']
@@ -37,5 +37,5 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
-        self.WriteFile (d, "file", 0755, CGI_BASE)
+        self.WriteFile (d, "file", 0o755, CGI_BASE)
 

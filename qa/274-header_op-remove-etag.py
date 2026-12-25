@@ -23,11 +23,11 @@ class Test (TestBase):
         self.conf             = CONF%(globals())
 
     def CustomTest (self):
-        header = self.reply[:self.reply.find("\r\n\r\n")+2]
+        header = self.reply[:self.reply.find(b"\r\n\r\n")+2].decode ("latin-1")
         if "ETag"in header:
             return -1
         return 0
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
-        self.WriteFile (d, "file", 0444, MAGIC)
+        self.WriteFile (d, "file", 0o444, MAGIC)

@@ -21,9 +21,9 @@ class Test (TestBase):
         self.forbidden_content = [MAGIC[:OFFSET1], MAGIC[:OFFSET2]]
 
     def CustomTest (self):
-        body = self.reply.split ("\r\n\r\n")[1]
+        body = self.reply.split (b"\r\n\r\n")[1]
         if len(body) != OFFSET2-OFFSET1 + 1:
             return -1
 
     def Prepare (self, www):
-        self.WriteFile (www, "Range100Both", 0444, MAGIC)
+        self.WriteFile (www, "Range100Both", 0o444, MAGIC)

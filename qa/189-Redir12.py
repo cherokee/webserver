@@ -2,12 +2,12 @@ from base import *
 
 DIR  = "redir12"
 
-CONF = ("""
+CONF = (r"""
 vserver!1!rule!1890!match = directory
 vserver!1!rule!1890!match!directory = /%s
 vserver!1!rule!1890!handler = redir
 vserver!1!rule!1890!handler!rewrite!1!show = 1
-vserver!1!rule!1890!handler!rewrite!1!regex = ^""" + '/(\d)'*12 + """$
+vserver!1!rule!1890!handler!rewrite!1!regex = ^""" + r'/(\d)'*12 + """$
 vserver!1!rule!1890!handler!rewrite!1!substring = /away/$12$11$10$9$8$7$6$5$4$3$2$1/end
 """) % (DIR)
 

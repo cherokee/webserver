@@ -1,9 +1,6 @@
 from base import *
 from util import *
 
-from cStringIO import StringIO
-from gzip import GzipFile
-
 WEB_DIR = "gzip_EI16_1"
 MAGIC   = "Random text follows: " + str_random (10 * 1024)
 AGENT   = "Mozilla/4.0 (compatible; MSIE 6.0; Windows 98; Win 9x 4.90)"
@@ -30,5 +27,5 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, WEB_DIR)
-        self.WriteFile (d, "file.txt", 0444, MAGIC)
+        self.WriteFile (d, "file.txt", 0o444, MAGIC)
 

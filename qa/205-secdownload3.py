@@ -24,8 +24,8 @@ def secure_download (url, secret):
     except ImportError:
         from md5 import md5
 
-    t = "%08x"%(time.time())
-    md5 = '/'+ md5(secret + url + t).hexdigest() +'/'+ t + url
+    t = "%08x"%(int(time.time()))
+    md5 = '/'+ md5((secret + url + t).encode("utf-8")).hexdigest() +'/'+ t + url
     return md5[10:]+'00'+md5[12:]
 
 class Test (TestBase):
@@ -38,6 +38,6 @@ class Test (TestBase):
 
     def Prepare (self, www):
         droot = self.Mkdir (www, DIR_REAL)
-        self.WriteFile (droot, FILE, 0444, MAGIC)
+        self.WriteFile (droot, FILE, 0o444, MAGIC)
 
         self.conf = CONF % (DIR, SECRET, TIMEOUT, droot)

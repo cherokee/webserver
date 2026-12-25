@@ -33,7 +33,7 @@ class Test (TestBase):
         self.proxy_suitable    = False
 
     def CustomTest (self):
-        body = self.reply.split ("\r\n\r\n")[1]
+        body = self.reply.split (b"\r\n\r\n")[1].decode ("latin-1")
 
         if "REMOTE_ADDR ->%s<-" %(REMOTE_IP) in body:
             return 0
@@ -41,5 +41,5 @@ class Test (TestBase):
         return -1
 
     def Prepare (self, www):
-        d = self.Mkdir (www, DIR, 0777)
-        self.WriteFile (d, "test", 0555, CGI_CODE)
+        d = self.Mkdir (www, DIR, 0o777)
+        self.WriteFile (d, "test", 0o555, CGI_CODE)

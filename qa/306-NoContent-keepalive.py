@@ -30,21 +30,21 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, "cgi_error_204_1")
-        f = self.WriteFile (d, "exec.cgi", 0555, CGI_BASE )
+        f = self.WriteFile (d, "exec.cgi", 0o555, CGI_BASE )
 
     def CustomTest (self):
 
-        parts = self.reply.split ('HTTP/1.1 204')
+        parts = self.reply.split (b"HTTP/1.1 204")
         if len(parts) != 3:
             return -1
 
         first_response  = parts[1]
         second_response = parts[2]
 
-        if "close" in first_response.lower():
+        if b"close" in first_response.lower():
             return -1
 
-        if not "close" in second_response.lower():
+        if not b"close" in second_response.lower():
             return -1
 
         return 0

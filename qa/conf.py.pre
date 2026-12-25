@@ -47,10 +47,10 @@ PHP_NAMES         = ["php5-cgi",
                      "php",
                      "php4"]
 
-PYTHON_NAMES      = ["python",
-                     "python2",
-                     "python2.7",
-                     "python2.6",
-                     "python2.5",
-                     "python2.4",
-                     "python2.3"]
+PYTHON_NAMES      = ["python3",
+                     "python3.13",
+                     "python3.12",
+                     "python3.11",
+                     "python3.10",
+                     "python3.9",
+                     "python3.8"]

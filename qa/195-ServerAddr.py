@@ -25,7 +25,7 @@ class Test (TestBase):
         self.proxy_suitable = False
 
     def CustomTest (self):
-        body = self.reply.split ("\r\n\r\n")[1]
+        body = self.reply.split (b"\r\n\r\n")[1].decode ("latin-1")
 
         if "127.0.0.1" in body:
             return 0
@@ -36,5 +36,5 @@ class Test (TestBase):
 
     def Prepare (self, www):
         self.Mkdir (www, DIR)
-        self.WriteFile (www, "%s/test"%(DIR), 0755, CGI_BASE)
+        self.WriteFile (www, "%s/test"%(DIR), 0o755, CGI_BASE)
 

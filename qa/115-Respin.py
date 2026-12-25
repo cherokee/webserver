@@ -21,10 +21,11 @@ vserver!1!rule!1152!handler!rewrite!1!substring = /respin1-cgi/file?param=$1
 """
 
 CGI_BASE = """#!%s
-import os,cgi
-print "Content-type: text/html"
-print
-print "param is " + cgi.parse_qs(os.getenv('QUERY_STRING'))['param'][0]
+import os
+from urllib.parse import parse_qs
+print("Content-type: text/html")
+print()
+print("param is " + parse_qs(os.getenv('QUERY_STRING'))['param'][0])
 """ % (look_for_python())
 
 class Test (TestBase):
@@ -38,4 +39,4 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, "%s-cgi"%(DIR))
-        self.WriteFile (d, "file", 0755, CGI_BASE)
+        self.WriteFile (d, "file", 0o755, CGI_BASE)

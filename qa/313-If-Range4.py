@@ -31,7 +31,7 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, "if_range4")
-        f = self.WriteFile (d, "file", 0444, DOCUMENTATION)
+        f = self.WriteFile (d, "file", 0o444, DOCUMENTATION)
 
         self.request          = "GET /if_range4/file HTTP/1.1\r\n"  + \
                                 "Host: localhost\r\n"               + \

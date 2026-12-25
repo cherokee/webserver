@@ -9,26 +9,57 @@
 # This file is distributed under the GPL license.
 
 import os
-import imp
 import sys
 import time
-import types
 import socket
-import string
 import tempfile
+import importlib.util
+import errno
+import ssl
+
+from hashlib import md5
 
 from conf import *
 from util import *
 
 DEFAULT_READ = 8192
 
+def _to_bytes (value):
+    if isinstance (value, bytes):
+        return value
+    if isinstance (value, bytearray):
+        return bytes (value)
+    if isinstance (value, str):
+        return value.encode ('utf-8')
+    raise TypeError ("Expected str or bytes, got %s" % (type(value).__name__))
+
+def _fs_path (path):
+    if isinstance (path, bytes):
+        return path
+    return os.fsdecode (path.encode ('utf-8', 'surrogateescape'))
+
+def _display (value):
+    if isinstance (value, bytes):
+        return value.decode ('latin-1')
+    if isinstance (value, str):
+        return value
+    return str (value)
+
 def importfile(path):
     filename = os.path.basename(path)
     name, ext = os.path.splitext(filename)
 
-    file = open(path, 'r')
-    module = imp.load_module(name, file, path, (ext, 'r', imp.PY_SOURCE))
-    file.close()
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError("Could not load test module: %s" % path)
+
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
 
     return module
 
@@ -50,36 +81,50 @@ class TestBase:
     def _initialize (self):
         self.ssl                     = None
         self.is_ssl                  = False
-        self.reply                   = ""      # "200 OK"..
+        self.reply                   = b""     # "200 OK"..
         self.version                 = None    # HTTP/x.y: 9, 0 or 1
         self.reply_err               = None    # 200
 
+    def OpenSocket (self, host, port, timeout=5):
+        s = socket.create_connection((host, port), timeout)
+        s.settimeout(timeout)
+        if self.is_ssl:
+            context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            try:
+                s = context.wrap_socket (s)
+            except Exception:
+                s.close()
+                raise
+        return s
+
     def _safe_read (self, s):
-         while True:
+        while True:
             try:
                 if self.ssl:
-                    return self.ssl.read (DEFAULT_READ)
-                else:
-                    return s.recv (DEFAULT_READ)
-            except socket.error, (err, strerr):
-                if err == errno.EAGAIN or \
-                   err == errno.EWOULDBLOCK or \
-                   err == errno.EINPROGRESS:
+                    return self.ssl.recv (DEFAULT_READ)
+                return s.recv (DEFAULT_READ)
+            except OSError as e:
+                if e.errno in (errno.EAGAIN,
+                               errno.EWOULDBLOCK,
+                               errno.EINPROGRESS):
                     continue
-            raise
+                raise
 
     def _do_request (self, host, port):
+        s = None
         for res in socket.getaddrinfo (host, port, socket.AF_UNSPEC, socket.SOCK_STREAM):
             af, socktype, proto, canonname, sa = res
 
             try:
                 s = socket.socket(af, socktype, proto)
-            except socket.error, msg:
+            except OSError:
                 continue
 
             try:
                 s.connect(sa)
-            except socket.error, msg:
+            except OSError:
                 s.close()
                 s = None
                 continue
@@ -89,87 +134,111 @@ class TestBase:
             raise Exception("Couldn't connect to the server")
 
         if self.is_ssl:
+            context = ssl.SSLContext (ssl.PROTOCOL_TLS_CLIENT)
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
             try:
-                self.ssl = socket.ssl (s)
-            except Exception, e:
+                self.ssl = context.wrap_socket (s)
+            except Exception as e:
+                s.close()
                 raise Exception("Couldn't handshake SSL: "+str(e))
 
-        request = self.request + "\r\n"
+        request = _to_bytes (self.request) + b"\r\n"
         if self.post is not None:
-            request += self.post
+            request += _to_bytes (self.post)
 
         if self.ssl:
-            n = self.ssl.write (request)
+            self.ssl.sendall (request)
         else:
-            n = s.send (request)
-        assert (n == len(request))
+            s.sendall (request)
 
         while True:
             try:
                 d = self._safe_read (s)
-            except Exception, e:
-                d = ''
+            except Exception:
+                d = b''
 
             if not len(d):
                 break
             self.reply += d
 
-        s.close()
+        if self.ssl:
+            self.ssl.close()
+        else:
+            s.close()
 
     def _parse_output (self):
         if not len(self.reply):
             raise Exception("Empty header")
 
         # Protocol version
-        reply = self.reply.split('\r', 1)[0]
-        if reply[:8] == "HTTP/0.9":
+        reply = self.reply.split(b'\r', 1)[0]
+        if reply[:8] == b"HTTP/0.9":
             self.version = 9
-        elif reply[:8] == "HTTP/1.0":
+        elif reply[:8] == b"HTTP/1.0":
             self.version = 0
-        elif reply[:8] == "HTTP/1.1":
+        elif reply[:8] == b"HTTP/1.1":
             self.version = 1
         else:
-            raise Exception("Invalid header, len=%d: '%s'" % (len(reply), reply))
+            raise Exception("Invalid header, len=%d: '%s'" % (len(reply), _display(reply)))
 
         # Error code
         reply = reply[9:]
         try:
             self.reply_err = int (reply[:3])
-        except:
-            raise Exception("Invalid header, version=%d len=%d: '%s'" % (self.version, len(reply), reply))
+        except Exception:
+            raise Exception("Invalid header, version=%d len=%d: '%s'" % (self.version, len(reply), _display(reply)))
 
     def _check_result_expected_item (self, item):
-        if item.startswith("file:"):
-            f = open (item[5:])
-            error = not f.read() in self.reply
-            f.close
-            if error:
+        if isinstance(item, bytes):
+            prefix = b"file:"
+        elif isinstance(item, str):
+            prefix = "file:"
+        else:
+            raise Exception("Syntax error")
+
+        if item.startswith(prefix):
+            filename = item[len(prefix):]
+            with open(_fs_path(filename), 'rb') as f:
+                data = f.read()
+            if data not in self.reply:
                 return -1
         else:
-            if not item in self.reply:
+            if _to_bytes(item) not in self.reply:
                 return -1
 
+        return 0
+
     def _check_result_forbidden_item (self, item):
-        if item.startswith("file:"):
-            f = open (item[5:])
-            error = f.read() in self.reply
-            f.close
-            if error:
+        if isinstance(item, bytes):
+            prefix = b"file:"
+        elif isinstance(item, str):
+            prefix = "file:"
+        else:
+            raise Exception("Syntax error")
+
+        if item.startswith(prefix):
+            filename = item[len(prefix):]
+            with open(_fs_path(filename), 'rb') as f:
+                data = f.read()
+            if data in self.reply:
                 return -1
         else:
-            if item in self.reply:
+            if _to_bytes(item) in self.reply:
                 return -1
+
+        return 0
 
     def _check_result (self):
         if self.reply_err != self.expected_error:
             return -1
 
-        if self.expected_content != None:
-            if type(self.expected_content) in (types.StringType, types.UnicodeType):
+        if self.expected_content is not None:
+            if isinstance(self.expected_content, (str, bytes)):
                 r = self._check_result_expected_item (self.expected_content)
                 if r == -1:
                     return -1
-            elif type(self.expected_content) == types.ListType:
+            elif isinstance(self.expected_content, list):
                 for entry in self.expected_content:
                     r = self._check_result_expected_item (entry)
                     if r == -1:
@@ -178,12 +247,12 @@ class TestBase:
                 raise Exception("Syntax error")
 
 
-        if self.forbidden_content != None:
-            if type(self.forbidden_content) in (types.StringType, types.UnicodeType):
+        if self.forbidden_content is not None:
+            if isinstance(self.forbidden_content, (str, bytes)):
                 r = self._check_result_forbidden_item (self.forbidden_content)
                 if r == -1:
                     return -1
-            elif type(self.forbidden_content) == types.ListType:
+            elif isinstance(self.forbidden_content, list):
                 for entry in self.forbidden_content:
                     r = self._check_result_forbidden_item (entry)
                     if r == -1:
@@ -242,9 +311,10 @@ class TestBase:
         if self.conf is not None:
             src += "\tConfig   = %s\n" % (self.conf)
 
-        header_full = string.split (self.reply,  "\r\n\r\n")[0]
-        headers     = string.split (header_full, "\r\n")
-        requests    = string.split (self.request, "\r\n")
+        reply_text  = _display (self.reply)
+        header_full = reply_text.split ("\r\n\r\n")[0]
+        headers     = header_full.split ("\r\n")
+        requests    = _display (self.request).split ("\r\n")
 
         src += "\tRequest  = %s\n" % (requests[0])
         for request in requests[1:]:
@@ -252,7 +322,7 @@ class TestBase:
                 src += "\t\t%s\n" %(request)
 
         if self.post is not None and not self.nobody:
-            src += "\tPost     = %s\n" % (self.post)
+            src += "\tPost     = %s\n" % (_display(self.post))
 
         if self.expected_error is not None:
             src += "\tExpected = Code: %d\n" % (self.expected_error)
@@ -270,35 +340,37 @@ class TestBase:
             src += "\t\t%s\n" %(header)
 
         if not self.nobody:
-            body = self.reply[len(header_full)+4:]
+            body = reply_text[len(header_full)+4:]
             src += "\tBody len = %d\n" % (len(body))
             src += "\tBody     = %s\n" % (body)
 
         return src
 
-    def Mkdir (self, www, dir, mode=0777):
-        fulldir = os.path.join (www, dir)
+    def Mkdir (self, www, dir, mode=0o777):
+        fulldir = _fs_path (os.path.join (www, dir))
         os.makedirs(fulldir, mode)
         return fulldir
 
-    def WriteFile (self, www, filename, mode=0444, content=''):
+    def WriteFile (self, www, filename, mode=0o444, content=''):
         assert(type(mode) == int)
 
-        fullpath = os.path.join (www, filename)
-        f = open (fullpath, 'w')
-        f.write (content)
-        f.close()
+        fullpath = _fs_path (os.path.join (www, filename))
+        with open (fullpath, 'wb') as f:
+            f.write (_to_bytes(content))
         os.chmod(fullpath, mode)
         return fullpath
 
     def SymLink (self, source, target):
-        os.symlink (source, target)
+        os.symlink (_fs_path(source), _fs_path(target))
 
     def CopyFile (self, src, dst):
-        open (dst, 'w').write (open (src, 'r').read())
+        with open (_fs_path(src), 'rb') as f:
+            data = f.read()
+        with open (_fs_path(dst), 'wb') as f:
+            f.write (data)
 
     def Remove (self, www, filename):
-        fullpath = os.path.join (www, filename)
+        fullpath = _fs_path (os.path.join (www, filename))
         if os.path.isfile(fullpath):
             os.unlink (fullpath)
         else:
@@ -312,9 +384,9 @@ class TestBase:
             name = self.tmp + "/%s" % (letters_random(40))
             if not os.path.exists(name): break
 
-        f = open (name, "w+")
-        f.write (content)
-        f.close()
+        name = _fs_path(name)
+        with open (name, "wb") as f:
+            f.write (_to_bytes(content))
         return name
 
     class Digest:
@@ -323,6 +395,7 @@ class TestBase:
             self.vals     = {}
 
         def ParseHeader (self, reply):
+            reply = _display (reply)
             ret = {"cnonce":"",
                    "nonce":"",
                    "qop":"",
@@ -346,28 +419,23 @@ class TestBase:
             return ret
 
         def CalculateResponse (self, user, realm, passwd, method, url, nonce, qop, cnonce, nc):
-            try:
-                from hashlib import md5
-            except ImportError:
-                from md5 import md5
-
             md5obj = md5()
-            md5obj.update("%s:%s:%s" % (user, realm, passwd))
+            md5obj.update(_to_bytes("%s:%s:%s" % (user, realm, passwd)))
             a1 = md5obj.hexdigest()
 
             md5obj = md5()
-            md5obj.update("%s:%s" % (method, url))
+            md5obj.update(_to_bytes("%s:%s" % (method, url)))
             ha2 = md5obj.hexdigest()
 
             md5obj = md5()
-            md5obj.update("%s:%s:" % (a1, nonce))
+            md5obj.update(_to_bytes("%s:%s:" % (a1, nonce)))
 
-            if qop != None:
-                md5obj.update("%s:" %(nc))
-                md5obj.update("%s:" %(cnonce))
-                md5obj.update("%s:" %(qop))
+            if qop is not None:
+                md5obj.update(_to_bytes("%s:" %(nc)))
+                md5obj.update(_to_bytes("%s:" %(cnonce)))
+                md5obj.update(_to_bytes("%s:" %(qop)))
 
-            md5obj.update(ha2)
+            md5obj.update(_to_bytes(ha2))
             final = md5obj.hexdigest()
 
             return final

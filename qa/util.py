@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import os, sys, time, random, fcntl, socket, math
+import functools
 
 from conf import *
 
@@ -24,7 +25,7 @@ def count_down (msg, nsecs, nl=True):
         sys.stdout.flush()
         time.sleep(1)
     if nl:
-        print
+        print()
 
 def str_random_generate (n):
     c = ""
@@ -32,7 +33,7 @@ def str_random_generate (n):
     y = int (random.random() * 100)
     z = int (random.random() * 100)
 
-    for i in xrange(n):
+    for i in range(n):
         x = (171 * x) % 30269
         y = (172 * y) % 30307
         z = (170 * z) % 30323
@@ -46,7 +47,7 @@ def letters_random_generate (n):
     y = int (random.random() * 100)
     z = int (random.random() * 100)
 
-    for i in xrange(n):
+    for i in range(n):
         x = (171 * x) % 30269
         y = (172 * y) % 30307
         z = (170 * z) % 30323
@@ -119,7 +120,7 @@ def look_for_php():
             __php_ref = PHPCGI_PATH
             return __php_ref
 
-    dirs  = os.getenv("PATH").split(":")
+    dirs  = os.getenv("PATH", "").split(":")
     dirs += PHP_DIRS
 
     for p in dirs:
@@ -138,14 +139,18 @@ __python_ref = None
 def look_for_python():
     global __python_ref
 
-    if __python_ref != None:
+    if __python_ref is not None:
+        return __python_ref
+
+    if sys.executable:
+        __python_ref = sys.executable
         return __python_ref
 
     if PYTHON_PATH != "%pythonpath%":
         __python_ref = PYTHON_PATH
         return __python_ref
 
-    dirs  = os.getenv("PATH").split(":")
+    dirs  = os.getenv("PATH", "").split(":")
     dirs += PYTHON_DIRS
 
     for p in dirs:
@@ -160,14 +165,14 @@ def look_for_python():
 
 
 def look_for_exec_in_path (name):
-    for dir in os.getenv("PATH").split(":"):
+    for dir in os.getenv("PATH", "").split(":"):
         fp = os.path.join (dir, name)
         if os.path.exists (fp):
             return fp
 
 
 def print_key (key, val):
-    print "%10s: %s" % (key, val)
+    print("%10s: %s" % (key, val))
 
 
 __free_port = 5000
@@ -238,7 +243,7 @@ def cherokee_build_info_has (filter, module):
 def cherokee_has_plugin (module):
     # Check for the dynamic plug-in
     try:
-        mods = filter(lambda x: module in x, os.listdir(CHEROKEE_PLUGINDIR))
+        mods = [x for x in os.listdir(CHEROKEE_PLUGINDIR) if module in x]
         if len(mods) >= 1:
             return True
     except:
@@ -248,7 +253,7 @@ def cherokee_has_plugin (module):
 
 def print_sec (content):
     fcntl.flock (sys.stdout, fcntl.LOCK_EX)
-    print content
+    print(content)
     fcntl.flock (sys.stdout, fcntl.LOCK_UN)
 
 def ip_is_private(ip):
@@ -271,10 +276,10 @@ def figure_public_ip():
             return  1
 
         # Default
-        return cmp(x,y)
+        return (x > y) - (x < y)
 
     ips = socket.gethostbyname_ex (socket.gethostname())[2]
-    ips.sort(ip_cmp)
+    ips.sort(key=functools.cmp_to_key(ip_cmp))
     return ips[0]
 
 
@@ -298,16 +303,3 @@ def chunk_encode (txt, size=None, pieces=None):
 
     out += '0\r\n'
     return out
-
-
-# Workarounds Python's BUG #1515:
-# "deepcopy doesn't copy instance methods"
-#
-# http://bugs.python.org/issue1515
-#
-import copy
-import types
-
-def _deepcopy_method(x, memo):
-    return type(x)(x.im_func, copy.deepcopy(x.im_self, memo), x.im_class)
-copy._deepcopy_dispatch[types.MethodType] = _deepcopy_method

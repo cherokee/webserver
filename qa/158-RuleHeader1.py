@@ -4,7 +4,7 @@ DIR       = "header_test1_referer_match"
 REFERER   = "example.158ext"
 MAGIC     = "Dealing with rule based headers.."
 
-CONF = """
+CONF = r"""
 vserver!1!rule!1580!match = header
 vserver!1!rule!1580!match!header = Referer
 vserver!1!rule!1580!match!match = .+\.158ext
@@ -32,4 +32,4 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
-        f = self.WriteFile (d, 'test', 0755, CGI)
+        f = self.WriteFile (d, 'test', 0o755, CGI)

@@ -1,5 +1,5 @@
 from base import *
-from base64 import encodestring
+from base64 import b64encode
 
 DIR     = 'authlist2'
 LOGIN1  = "fake"
@@ -26,7 +26,7 @@ class Test (TestBase):
         self.name             = "AuthList basic: match 2"
         self.request          = "GET /%s/ HTTP/1.0\r\n" % (DIR) + \
                                 "Authorization: Basic %s\r\n" % (
-                                    encodestring ("%s:%s"%(LOGIN1,PASSWD1))[:-1])
+                                    b64encode(("%s:%s"%(LOGIN1,PASSWD1)).encode("utf-8")).decode("ascii"))
         self.expected_error   = 200
         self.conf             = CONF
 

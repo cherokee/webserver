@@ -1,6 +1,6 @@
 from base import *
 
-CONF = """
+CONF = r"""
 vserver!1!rule!840!match = directory
 vserver!1!rule!840!match!directory = /redirparam2
 vserver!1!rule!840!handler = redir

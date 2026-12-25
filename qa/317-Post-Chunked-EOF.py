@@ -41,6 +41,10 @@ class Test (TestBase):
         self.name = "POST Chunked: client closes mid-chunk"
         self.conf = CONF
 
+    def Precondition (self):
+        # Raw half-close/EOF checks are only meaningful on a plain socket.
+        return not self.is_ssl
+
     def Prepare (self, www):
         self.Mkdir (www, "cgi-bin317")
         self.WriteFile (www, "cgi-bin317/test", 0o755, CGI_BASE)
@@ -49,8 +53,7 @@ class Test (TestBase):
         # A client that closes before completing the chunked body must
         # not hang or take the worker down.
         for body in (b"5\r\nhel", b"5", b""):
-            s = socket.create_connection((host, port), 5)
-            s.settimeout(5)
+            s = self.OpenSocket(host, port, 5)
             s.sendall(REQUEST + body)
             try:
                 s.shutdown(socket.SHUT_WR)
@@ -60,8 +63,7 @@ class Test (TestBase):
             s.close()
 
         # The worker must still be serving requests.
-        s = socket.create_connection((host, port), 5)
-        s.settimeout(5)
+        s = self.OpenSocket(host, port, 5)
         s.sendall(b"GET /cgi-bin317/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
         reply = read_all(s)
         s.close()

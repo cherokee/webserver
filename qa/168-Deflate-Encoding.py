@@ -1,7 +1,6 @@
 from base import *
 from util import *
 
-from cStringIO import StringIO
 import zlib
 
 PRE    = "Random text follows"
@@ -28,16 +27,16 @@ class Test (TestBase):
 
     def CustomTest (self):
         # Get the server reply body
-        body_gz = self.reply[self.reply.find("\r\n\r\n")+4:]
+        body_gz = self.reply[self.reply.find(b"\r\n\r\n")+4:]
 
         # Decompress it
         body = zlib.decompress (body_gz, -zlib.MAX_WBITS)
 
-        if body != MAGIC:
+        if body != MAGIC.encode("utf-8"):
             return -1
         return 0
 
     def Prepare (self, www):
         self.Mkdir (www, "deflate1")
-        self.WriteFile (www, "deflate1/file.txt", 0444, MAGIC)
+        self.WriteFile (www, "deflate1/file.txt", 0o444, MAGIC)
 

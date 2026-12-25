@@ -1,7 +1,7 @@
 from base import *
 from util import *
 
-from cStringIO import StringIO
+from io import BytesIO
 from gzip import GzipFile
 
 
@@ -27,14 +27,14 @@ class Test (TestBase):
         self.forbidden_content = "Random text follows"
 
     def CustomTest (self):
-        body_gz = self.reply[self.reply.find("\r\n\r\n")+4:]
-        body = GzipFile('','r',0,StringIO(body_gz)).read()
+        body_gz = self.reply[self.reply.find(b"\r\n\r\n")+4:]
+        body = GzipFile(fileobj=BytesIO(body_gz), mode="r").read()
 
-        if body != MAGIC:
+        if body != MAGIC.encode("utf-8"):
             return -1
         return 0
 
     def Prepare (self, www):
         self.Mkdir (www, "gzip1")
-        self.WriteFile (www, "gzip1/file.txt", 0444, MAGIC)
+        self.WriteFile (www, "gzip1/file.txt", 0o444, MAGIC)
 

@@ -4,7 +4,7 @@ SERVER  = "hidden_params"
 REQUEST = "function"
 PARAMS  = "one=001&two=002"
 
-CONF = """
+CONF = r"""
 vserver!1350!nick = %s
 vserver!1350!document_root = %s
 

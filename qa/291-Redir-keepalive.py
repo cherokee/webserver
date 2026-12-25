@@ -23,17 +23,17 @@ class Test (TestBase):
 
     def CustomTest (self):
 
-        parts = self.reply.split ('HTTP/1.1 301')
+        parts = self.reply.split (b"HTTP/1.1 301")
         if len(parts) != 3:
             return -1
 
         first_response  = parts[1]
         second_response = parts[2]
 
-        if "close" in first_response.lower():
+        if b"close" in first_response.lower():
             return -1
 
-        if not "close" in second_response.lower():
+        if not b"close" in second_response.lower():
             return -1
 
         return 0

@@ -23,7 +23,7 @@ class Test (TestBase):
     def __init__ (self):
         TestBase.__init__ (self, __file__)
 
-        auth = base64.encodestring ("%s:%s" % (USER, PASSWD))[:-1]
+        auth = base64.b64encode(("%s:%s" % (USER, PASSWD)).encode("utf-8")).decode("ascii")
 
         self.name             = "Basic Auth, htpasswd: SHA1"
         self.expected_error   = 200
@@ -33,7 +33,7 @@ class Test (TestBase):
 
     def Prepare (self, www):
         tdir  = self.Mkdir (www, "htpasswd_sha1")
-        passf = self.WriteFile (tdir, "passwd", 0444, '%s:%s\n' %(USER, PASSWD_SHA1))
-        self.WriteFile (tdir, "file", 0444, MAGIC)
+        passf = self.WriteFile (tdir, "passwd", 0o444, '%s:%s\n' %(USER, PASSWD_SHA1))
+        self.WriteFile (tdir, "file", 0o444, MAGIC)
 
         self.conf = CONF % (REALM, passf)

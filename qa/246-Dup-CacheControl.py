@@ -32,15 +32,15 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
-        self.WriteFile (d, "%s.%s"%(FILE,EXT), 0666, MAGIC)
+        self.WriteFile (d, "%s.%s"%(FILE,EXT), 0o666, MAGIC)
 
     def CustomTest (self):
         body_low = self.reply.lower()
 
-        if body_low.count("cache-control") != 1:
+        if body_low.count(b"cache-control") != 1:
             return -1
 
-        if body_low.count("max-age=") != 1:
+        if body_low.count(b"max-age=") != 1:
             return -1
 
         return 0

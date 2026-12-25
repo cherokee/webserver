@@ -34,6 +34,10 @@ class Test (TestBase):
         self.name = "POST Chunked: oversized chunk size"
         self.conf = CONF
 
+    def Precondition (self):
+        # Raw half-close/EOF checks are only meaningful on a plain socket.
+        return not self.is_ssl
+
     def Prepare (self, www):
         self.Mkdir (www, "cgi-bin315")
         self.WriteFile (www, "cgi-bin315/test", 0o755, CGI_BASE)
@@ -47,8 +51,7 @@ class Test (TestBase):
             req += b"Transfer-Encoding: chunked\r\n\r\n"
             req += size + b"\r\nAAAA"
 
-            s = socket.create_connection((host, port), 5)
-            s.settimeout(5)
+            s = self.OpenSocket(host, port, 5)
             s.sendall(req)
             try:
                 s.shutdown(socket.SHUT_WR)
@@ -58,8 +61,7 @@ class Test (TestBase):
             s.close()
 
         # The worker must still be serving requests afterwards.
-        s = socket.create_connection((host, port), 5)
-        s.settimeout(5)
+        s = self.OpenSocket(host, port, 5)
         s.sendall(b"GET /cgi-bin315/test HTTP/1.0\r\nHost: localhost\r\n\r\n")
         reply = read_all(s)
         s.close()

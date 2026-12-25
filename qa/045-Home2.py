@@ -36,7 +36,7 @@ class Test (TestBase):
 
         # Read the /etc/passwd file
         f = open ("/etc/passwd", "r")
-        pwuser = filter(lambda x: x.find(self.user) == 0, f.readlines())
+        pwuser = list(filter(lambda x: x.find(self.user) == 0, f.readlines()))
         f.close()
 
         # Sanity check
@@ -44,7 +44,7 @@ class Test (TestBase):
             return False
 
         # Get the home directory
-        home = string.split (pwuser[0], ":")[5]
+        home = pwuser[0].split (":")[5]
         public_html = os.path.join (home, PUBLIC_HTML)
 
         # Look for the public_html directory

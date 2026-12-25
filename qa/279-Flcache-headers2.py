@@ -33,10 +33,10 @@ class Test (TestCollection):
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
-        self.WriteFile (d, FILE, 0444, CONTENT)
+        self.WriteFile (d, FILE, 0o444, CONTENT)
 
         def CustomTest (self):
-            header = self.reply[:self.reply.find("\r\n\r\n")+2]
+            header = self.reply[:self.reply.find(b"\r\n\r\n")+2].decode ("latin-1")
 
             # Check for dupped headers
             for l in header.split('\n')[1:]:

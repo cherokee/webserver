@@ -61,9 +61,9 @@ def app (environ, start_response):
     if 'CONTENT_LENGTH' in environ:
         request_body_size = int(environ.get('CONTENT_LENGTH', 0))
         request_body = environ['wsgi.input'].read(request_body_size)
-        response += "Body: %%s\\n" %% request_body
+        response += "Body: %%s\\n" %% request_body.decode('utf-8', 'replace')
 
-    return [response]
+    return [response.encode('utf-8')]
 
 WSGIServer(app, bindAddress=("localhost",%d)).run()
 """ % (PORT)
@@ -101,7 +101,7 @@ class Test (TestCollection):
         self.name = "Method Request Body Handling"
 
     def Prepare (self, www):
-        fcgi_file = self.WriteFile (www, "fcgi_test_methods.cgi", 0444, SCRIPT)
+        fcgi_file = self.WriteFile (www, "fcgi_test_methods.cgi", 0o444, SCRIPT)
         
         fcgi = os.path.join (www, 'fcgi.py')
         if not os.path.exists (fcgi):

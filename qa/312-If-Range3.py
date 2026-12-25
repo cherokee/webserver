@@ -49,9 +49,10 @@ class Test (TestBase):
         nested.Run(HOST, PORT)
 
         # Parse the ETag
-        pos1 = nested.reply.find ('ETag: "')
-        pos2 = nested.reply.find ('"\r', pos1)
-        etag = nested.reply[pos1+7:pos2]
+        reply = nested.reply.decode ('latin-1')
+        pos1 = reply.find ('ETag: "')
+        pos2 = reply.find ('"\r', pos1)
+        etag = reply[pos1+7:pos2]
 
         self.request = "GET /if_range3/file HTTP/1.1\r\n"  + \
                        "Host: localhost\r\n"               + \
@@ -61,4 +62,4 @@ class Test (TestBase):
 
     def Prepare (self, www):
         d = self.Mkdir (www, "if_range3")
-        f = self.WriteFile (d, "file", 0444, DOCUMENTATION)
+        f = self.WriteFile (d, "file", 0o444, DOCUMENTATION)

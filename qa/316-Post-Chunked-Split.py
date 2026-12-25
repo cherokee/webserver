@@ -35,9 +35,8 @@ def read_all(sock):
         pass
     return b"".join(chunks)
 
-def send_fragments(host, port, parts, delay=0.2):
-    s = socket.create_connection((host, port), 5)
-    s.settimeout(5)
+def send_fragments(test, host, port, parts, delay=0.2):
+    s = test.OpenSocket(host, port, 5)
     for i, part in enumerate(parts):
         s.sendall(REQUEST + part if i == 0 else part)
         if i + 1 < len(parts):
@@ -56,6 +55,10 @@ class Test (TestBase):
         self.name = "POST Chunked: fragmented chunk header and data"
         self.conf = CONF
 
+    def Precondition (self):
+        # Raw half-close/EOF checks are only meaningful on a plain socket.
+        return not self.is_ssl
+
     def Prepare (self, www):
         self.Mkdir (www, "cgi-bin316")
         self.WriteFile (www, "cgi-bin316/test", 0o755, CGI_BASE)
@@ -71,7 +74,7 @@ class Test (TestBase):
         ]
 
         for parts, expected in cases:
-            reply = send_fragments(host, port, parts)
+            reply = send_fragments(self, host, port, parts)
             if (b"HTTP/1.0 200" not in reply) or (expected not in reply):
                 return -1
 
