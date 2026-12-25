@@ -784,6 +784,10 @@ class LocalServer:
         finally:
             self.stop ()
 
+    def _require_started (self):
+        if self.port is None:
+            raise RuntimeError ("LocalServer.start() must be called first")
+
     def _poll (self, attempt, timeout, interval):
         """Run `attempt()` until it returns without a transient connect error.
 
@@ -810,6 +814,8 @@ class LocalServer:
 
     def wait_ready (self, timeout=8):
         """Wait until the worker accepts TCP connections."""
+        self._require_started ()
+
         def attempt ():
             sock = socket.create_connection ((self.host, self.port), 0.5)
             sock.close ()
@@ -818,6 +824,8 @@ class LocalServer:
 
     def wait_tls (self, timeout=8):
         """Wait until the worker completes a TLS handshake."""
+        self._require_started ()
+
         def attempt ():
             sock = connect (self.host, self.port, timeout=0.5)
             sock.close ()
@@ -831,6 +839,7 @@ class LocalServer:
         as it stops raising connection errors.  Returns ``False`` when the
         worker exits, the timeout expires or `check` reports a TLS error.
         """
+        self._require_started ()
         return bool (self._poll (lambda: check (self.port), timeout, 0.1))
 
     def __enter__ (self):
