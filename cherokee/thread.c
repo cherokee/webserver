@@ -99,8 +99,6 @@ thread_routine (void *data)
 		cherokee_thread_step_MULTI_THREAD (thread, false);
 	}
 
-	thread->ended = true;
-	pthread_detach (thread->thread);
 	CHEROKEE_MUTEX_UNLOCK (&thread->starting_lock);
 	pthread_exit (NULL);
 }
@@ -120,11 +118,8 @@ cherokee_thread_unlock (cherokee_thread_t *thd)
 ret_t
 cherokee_thread_wait_end (cherokee_thread_t *thd)
 {
-	if (thd->ended)
-		return ret_ok;
-
-	/* Wait until the thread exits
-	 */
+	/* Wait until the thread exits. The thread must remain joinable so
+	 * the thread object is not released while it is still unwinding. */
 	CHEROKEE_THREAD_JOIN (thd->thread);
 	return ret_ok;
 }
@@ -152,7 +147,6 @@ cherokee_thread_new  (cherokee_thread_t      **thd,
 	INIT_LIST_HEAD (LIST(&n->polling_list));
 
 	n->exit                = false;
-	n->ended               = false;
 	n->is_full             = false;
 
 	n->server              = server;
