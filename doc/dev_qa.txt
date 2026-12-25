@@ -217,10 +217,12 @@ Client side:
   and reads until the server closes; `read_all(sock)` reads raw bytes.
 - `request_outcome(host, port, path=, host_header=, **connect_args)`
   connects, sends one GET and returns `None` on a complete reply or the
-  error text. Use it instead of a bare `connect()` whenever the server
-  can reject the client certificate: with TLS 1.3 the client finishes
-  its side of the handshake before the server validates the certificate,
-  so that rejection only arrives as an alert on the first read.
+  TLS error text; the `Host` header defaults to the SNI name. Use it
+  instead of a bare `connect()` whenever the server can reject the
+  client certificate: with TLS 1.3 the client finishes its side of the
+  handshake before the server validates the certificate, so that
+  rejection only arrives as an alert on the first read. Connection
+  problems are raised, not returned, exactly as in `verify_failure()`.
 - `s_client(host, port, args=(), input=, timeout=)` scripts
   `openssl s_client` and returns `(returncode, output)`; use it for
   interactive cases like `R` renegotiation (`329`).

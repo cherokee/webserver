@@ -17,13 +17,13 @@ LOGGER_ACCESS     = "access.log"
 LOGGER_ERROR      = "error.log"
 
 # TLS/SSL
-SSL_CERT_FILE          = "ssl-keys/set-1.pem"
-SSL_CERT_KEY_FILE      = "ssl-keys/set-1.key"
-SSL_CERT2_FILE         = "ssl-keys/set-2.pem"
-SSL_CERT2_KEY_FILE     = "ssl-keys/set-2.key"
-SSL_CA_FILE            = "ssl-keys/ca.pem"
-SSL_CLIENT_CERT_FILE   = "ssl-keys/client.pem"
-SSL_CLIENT_KEY_FILE    = "ssl-keys/client.key"
+SSL_CERT_FILE              = "ssl-keys/set-1.pem"
+SSL_CERT_KEY_FILE          = "ssl-keys/set-1.key"
+SSL_CERT2_FILE             = "ssl-keys/set-2.pem"
+SSL_CERT2_KEY_FILE         = "ssl-keys/set-2.key"
+SSL_CA_FILE                = "ssl-keys/ca.pem"
+SSL_CLIENT_CERT_FILE       = "ssl-keys/client.pem"
+SSL_CLIENT_KEY_FILE        = "ssl-keys/client.key"
 
 # Intermediate chain fixtures: the QA root CA signs the intermediate CA,
 # which signs the chain server and client certificates.
@@ -32,9 +32,9 @@ SSL_INT_CA_KEY_FILE        = "ssl-keys/int.key"
 SSL_CHAIN_CERT_FILE        = "ssl-keys/chain.pem"
 SSL_CHAIN_CERT_FULL_FILE   = "ssl-keys/chain-full.pem"
 SSL_CHAIN_CERT_KEY_FILE    = "ssl-keys/chain.key"
-SSL_INT_CLIENT_CERT_FILE   = "ssl-keys/int-client.pem"
+SSL_INT_CLIENT_CERT_FILE      = "ssl-keys/int-client.pem"
 SSL_INT_CLIENT_CERT_FULL_FILE = "ssl-keys/int-client-full.pem"
-SSL_INT_CLIENT_KEY_FILE    = "ssl-keys/int-client.key"
+SSL_INT_CLIENT_KEY_FILE       = "ssl-keys/int-client.key"
 
 # Validity boundary fixtures, both signed by the QA root CA so only the
 # dates are wrong.  Use with mismatch checks against the current time.

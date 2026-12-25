@@ -4,6 +4,16 @@ The QA runner starts one shared server for the whole suite.  Tests that
 need to inspect wire-level TLS behaviour or exercise a different
 server-wide configuration use the helpers here instead of duplicating
 socket, certificate and temporary-server plumbing in each file.
+
+Layout, top to bottom:
+
+- client connections: `client_context`, `connect`, `http_get`,
+  `read_all`, `request_outcome`, `verify_failure`, `s_client`
+- slow / paced client: `PacedClient`
+- raw records: `tls_record`, `client_hello`, `parse_records`,
+  `has_server_hello`, `has_alert`, `raw_exchange`, `fragment_records`
+- memory BIO clients: `memory_bio_client`, `memory_bio_handshake`
+- private workers: `free_port`, `LocalServer`
 """
 
 import errno
@@ -146,26 +156,33 @@ def verify_failure (host, port, **kwargs):
     return None
 
 
-def request_outcome (host, port, path="/", host_header="localhost",
-                     **kwargs):
-    """Connect, send one GET and read the reply; report any failure.
+def request_outcome (host, port, path="/", host_header=None, **kwargs):
+    """Connect, send one GET and read the reply; report any rejection.
 
     Returns ``None`` when a complete HTTP reply arrives, otherwise the
-    error text.  Unlike a bare `connect()`, this surfaces failures the
-    server reports *after* the handshake: with TLS 1.3 the client
+    TLS error text.  Unlike a bare `connect()`, this surfaces failures
+    the server reports *after* the handshake: with TLS 1.3 the client
     finishes its side before the server validates a presented client
     certificate, so a rejection arrives as an alert on the first read.
     Ragged EOFs count as failures, so a silent drop cannot pass for a
-    clean end of stream.  Extra keyword arguments go to `connect()`.
+    clean end of stream.
+
+    The `Host` header defaults to the SNI name (or ``localhost``).
+    Connection problems (refused, reset, timeout) are raised, not
+    returned: they say nothing about the certificate policy and must
+    not be read as a rejection.  Extra keyword arguments go to
+    `connect()`.
     """
     kwargs.setdefault ("suppress_ragged_eofs", False)
+    if host_header is None:
+        host_header = kwargs.get ("sni") or "localhost"
     try:
         sock = connect (host, port, **kwargs)
-    except (ssl.SSLError, OSError) as exc:
+    except ssl.SSLError as exc:
         return str (exc)
     try:
         reply = http_get (sock, host_header, path)
-    except (ssl.SSLError, OSError) as exc:
+    except ssl.SSLError as exc:
         return str (exc)
     finally:
         sock.close ()
