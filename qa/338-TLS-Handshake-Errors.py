@@ -3,6 +3,7 @@ from base import *
 from conf import SSL_CA_FILE, SSL_CERT_FILE, SSL_CERT_KEY_FILE
 from tls_helpers import (LocalServer, client_hello, connect, raw_exchange,
                          TLS10, TLS12)
+import ssl
 import time
 
 MODERN_CIPHERS = [0x009e, 0xc02f]
@@ -49,6 +50,19 @@ class Test (TestBase):
             raw_exchange ("127.0.0.1", srv.port,
                           b"GET / HTTP/1.0\r\nHost: localhost\r\n\r\n", timeout=2)
             if self._wait_count (srv, "protocol mismatch", 2) < 2:
+                return -1
+
+            # An ALPN offer without HTTP/1.1 has its own failure class.
+            try:
+                sock = connect ("127.0.0.1", srv.port, alpn=["h2"])
+                sock.close ()
+                return -1
+            except ssl.SSLError:
+                pass
+            if self._wait_count (srv, "ALPN negotiation failed", 1) < 1:
+                return -1
+            # The protocol mismatch class must not have picked it up.
+            if srv.output ().count ("protocol mismatch") != 2:
                 return -1
 
             raw_exchange ("127.0.0.1", srv.port, hello[:20],

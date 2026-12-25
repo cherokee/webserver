@@ -202,15 +202,18 @@ checks TLS 1.2 session-ID and TLS 1.3 ticket resumption with the Python
 client; `336` checks the `tls_*` custom log tokens (protocol, cipher,
 SNI, resumption, client certificate verify and subject, transport) and
 `337` the TLS fields of the server-info connection list. `338` drives
-the handshake failure classes (protocol mismatch, no shared cipher,
-connection closed, certificate verification failed) and their log rate
-limit. The upstream TLS tests use `qa/tls_backend.py` (a threaded TLS
-HTTP or SCGI back end that records SNI names and session resumption):
-`339` covers the verified proxy path over an IP source and a DNS source,
-`X-Forwarded-Proto` and TLS session resumption; `340` covers unknown
-issuer, host name mismatch, protocol policy, mutual TLS, `tls_verify = 0`
-and the startup validation errors; `341` drives an SCGI back end over
-TLS through the shared source connection path.
+the handshake failure classes (protocol mismatch, ALPN, no shared
+cipher, connection closed, certificate verification failed) and their
+log rate limit. The upstream TLS tests use `qa/tls_backend.py` (a
+threaded TLS HTTP or SCGI back end that records SNI names, the
+selected ALPN protocol and session resumption): `339` covers the
+verified proxy path over an IP source and a DNS source,
+`X-Forwarded-Proto`, the HTTP/1.1 ALPN offer and TLS session resumption;
+`340` covers unknown issuer, host name mismatch, protocol policy, mutual
+TLS, `tls_verify = 0` and the startup validation errors; `341` drives
+an SCGI back end over TLS through the shared source connection path;
+`342` covers server-side ALPN negotiation (no ALPN, `http/1.1`,
+`h2,http/1.1` and an `h2`-only offer over TLS 1.3 and TLS 1.2).
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.
@@ -218,12 +221,13 @@ raw ClientHello/TLS record construction and parsing, and the
 Client side:
 
 - `client_context(min_version=, max_version=, ciphers=, cert=, verify=,
-  ca_file=, check_hostname=)` builds the TLS client context used by the
-  helpers below. Verification is off by default; `check_hostname=True`
-  without `verify=True` raises ValueError instead of silently skipping
-  the hostname check.
+  ca_file=, check_hostname=, alpn=)` builds the TLS client context used
+  by the helpers below. Verification is off by default;
+  `check_hostname=True` without `verify=True` raises ValueError instead
+  of silently skipping the hostname check. `alpn` is the list of
+  protocols offered in the ALPN extension; left out, none is sent.
 - `connect(host, port, sni=, verify=, ca_file=, cert=, min_version=,
-  max_version=, ciphers=, timeout=)` opens a TLS client with that
+  max_version=, ciphers=, alpn=, timeout=)` opens a TLS client with that
   context instead of hand-rolled `SSLContext` code.
 - `verify_failure(host, port, sni=, ca_file=, ...)` returns `None` on a
   successful verified handshake or the OpenSSL verification message

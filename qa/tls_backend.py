@@ -2,9 +2,9 @@
 
 A backend listens on 127.0.0.1 on an ephemeral port in a daemon thread,
 wraps every accepted connection in TLS and answers either HTTP or SCGI
-requests.  It records the SNI names it saw, whether the TLS session was
-resumed and the request headers, so tests can assert on what Cherokee
-negotiated with the backend.
+requests.  It records the SNI names it saw, the ALPN protocol that was
+selected, whether the TLS session was resumed and the request headers,
+so tests can assert on what Cherokee negotiated with the backend.
 """
 
 import socket
@@ -27,6 +27,7 @@ class TLSBackend:
 
         self.port    = None
         self.sni     = []
+        self.alpn    = []
         self.resumed = []
         self.requests = []
 
@@ -49,6 +50,8 @@ class TLSBackend:
             ctx.maximum_version = self.max_version
 
         ctx.set_servername_callback (lambda sock, name, context: self.sni.append (name))
+        # Prefer h2 so a client that wrongly advertises it is caught.
+        ctx.set_alpn_protocols (["h2", "http/1.1"])
         return ctx
 
     def start (self):
@@ -89,6 +92,7 @@ class TLSBackend:
             return
 
         try:
+            self.alpn.append (conn.selected_alpn_protocol ())
             self.resumed.append (conn.session_reused)
             if self.protocol == "http":
                 self._serve_http (conn)

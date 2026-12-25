@@ -82,6 +82,15 @@
 # define CRYPTOR_CLIENT_SESSION_CACHE 0
 #endif
 
+/* ALPN (RFC 7301) exists since OpenSSL 1.0.2 and in LibreSSL. */
+#if !defined(OPENSSL_NO_TLSEXT) && \
+    (OPENSSL_VERSION_NUMBER >= 0x10002000L) && \
+    defined(TLSEXT_TYPE_application_layer_protocol_negotiation)
+# define CRYPTOR_HAS_ALPN 1
+#else
+# define CRYPTOR_HAS_ALPN 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -527,6 +536,38 @@ verify_tolerate_cb(int preverify_ok, X509_STORE_CTX *x509_store)
 	return 1;
 }
 
+#if CRYPTOR_HAS_ALPN
+/* ALPN protocol list in wire format, shared by the client and server
+ * sides. Cherokee speaks only HTTP/1.1, so the list is fixed; offering
+ * "h2" has to wait for an HTTP/2 handler.
+ */
+static const unsigned char alpn_protos[] = {
+	8, 'h', 't', 't', 'p', '/', '1', '.', '1'
+};
+
+static int
+alpn_select_cb (SSL *ssl, const unsigned char **out, unsigned char *outlen,
+                const unsigned char *in, unsigned int inlen, void *arg)
+{
+	unsigned char *selected = NULL;
+
+	UNUSED(ssl);
+	UNUSED(arg);
+
+	if (SSL_select_next_proto (&selected, outlen,
+	                           alpn_protos, sizeof(alpn_protos),
+	                           in, inlen) == OPENSSL_NPN_NEGOTIATED) {
+		*out = selected;
+		return SSL_TLSEXT_ERR_OK;
+	}
+
+	/* The client offered ALPN without HTTP/1.1. Refuse the handshake
+	 * with no_application_protocol instead of answering in a protocol
+	 * it did not offer. */
+	return SSL_TLSEXT_ERR_ALERT_FATAL;
+}
+#endif
+
 static ret_t
 _vserver_new (cherokee_cryptor_t          *cryp,
               cherokee_virtual_server_t   *vsrv,
@@ -810,6 +851,13 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	}
 #endif /* OPENSSL_NO_TLSEXT */
 
+#if CRYPTOR_HAS_ALPN
+	/* Every virtual server context installs the same callback and
+	 * protocol list, so the SNI context switch cannot change the ALPN
+	 * outcome and there is no per-vserver setting. */
+	SSL_CTX_set_alpn_select_cb (n->context, alpn_select_cb, NULL);
+#endif
+
 	*cryp_vsrv = CRYPTOR_VSRV(n);
 	return ret_ok;
 
@@ -905,6 +953,7 @@ socket_initialize (cherokee_cryptor_socket_libssl_t *cryp,
 
 typedef enum {
 	handshake_fail_protocol = 0,
+	handshake_fail_alpn,
 	handshake_fail_cipher,
 	handshake_fail_certificate,
 	handshake_fail_eof,
@@ -920,6 +969,7 @@ typedef enum {
 
 static const char *handshake_fail_names[handshake_fail_NUM] = {
 	"protocol",
+	"alpn",
 	"cipher",
 	"certificate",
 	"eof",
@@ -989,6 +1039,14 @@ classify_handshake_reason (int reason)
 	case SSL_R_HTTPS_PROXY_REQUEST:
 #endif
 		return handshake_fail_protocol;
+
+#ifdef SSL_R_NO_APPLICATION_PROTOCOL
+	case SSL_R_NO_APPLICATION_PROTOCOL:
+#endif
+#ifdef SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL
+	case SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL:
+#endif
+		return handshake_fail_alpn;
 
 #ifdef SSL_R_NO_SHARED_CIPHER
 	case SSL_R_NO_SHARED_CIPHER:
@@ -1082,6 +1140,9 @@ handshake_log_failure (const char         *peer,
 	switch (category) {
 	case handshake_fail_protocol:
 		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_PROTOCOL, peer_str, detail);
+		break;
+	case handshake_fail_alpn:
+		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_ALPN, peer_str, detail);
 		break;
 	case handshake_fail_cipher:
 		LOG_ERROR (CHEROKEE_ERROR_SSL_HANDSHAKE_CIPHER, peer_str, detail);
@@ -1858,11 +1919,8 @@ _client_init (cherokee_cryptor_client_libssl_t       *cryp,
 		SSL_set_connect_state (ssl);
 
 		/* Offer HTTP/1.1 through ALPN; HTTP/2 is not implemented yet */
-#if (OPENSSL_VERSION_NUMBER >= 0x10002000L) && defined(TLSEXT_TYPE_application_layer_protocol_negotiation)
-		{
-			static const unsigned char alpn[] = { 8, 'h','t','t','p','/','1','.','1' };
-			SSL_set_alpn_protos (ssl, alpn, sizeof (alpn));
-		}
+#if CRYPTOR_HAS_ALPN
+		SSL_set_alpn_protos (ssl, alpn_protos, sizeof(alpn_protos));
 #endif
 
 		/* Peer identity: SNI for DNS names only, and host name or IP

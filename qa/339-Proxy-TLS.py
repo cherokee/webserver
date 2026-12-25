@@ -63,8 +63,11 @@ class Test (TestBase):
                     return -1
                 if "X-Forwarded-SSL: on" not in lines:
                     return -1
-                # No SNI for an IP literal, and the session was resumed.
+                # No SNI for an IP literal, HTTP/1.1 through ALPN and
+                # the session was resumed.
                 if backend.sni != [None, None]:
+                    return -1
+                if backend.alpn != ["http/1.1", "http/1.1"]:
                     return -1
                 if backend.resumed != [False, True]:
                     return -1
@@ -83,6 +86,8 @@ class Test (TestBase):
                 if b" 200 " not in reply.split (b"\r\n", 1)[0]:
                     return -1
                 if backend.sni != ["localhost"]:
+                    return -1
+                if backend.alpn != ["http/1.1"]:
                     return -1
         finally:
             backend.stop ()

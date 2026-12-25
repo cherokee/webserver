@@ -52,7 +52,7 @@ def pem_to_der (path):
 
 def client_context (min_version=None, max_version=None, ciphers=None,
                     cert=None, verify=False, ca_file=None,
-                    check_hostname=False):
+                    check_hostname=False, alpn=None):
     """Build an SSL client context for QA tests.
 
     Verification is off by default, since most tests probe protocol
@@ -60,6 +60,8 @@ def client_context (min_version=None, max_version=None, ciphers=None,
     chain, with `ca_file` to select the trust anchor.  Options that only
     make sense with verification (`ca_file`, `check_hostname`) are a
     ValueError without `verify=True` instead of being silently dropped.
+    `alpn` is a list of protocol names to offer in the ALPN extension;
+    left out, the ClientHello carries no ALPN extension.
     """
     if check_hostname and not verify:
         raise ValueError ("check_hostname requires verify=True")
@@ -76,6 +78,8 @@ def client_context (min_version=None, max_version=None, ciphers=None,
             ctx.load_default_certs ()
     if ciphers is not None:
         ctx.set_ciphers (ciphers)
+    if alpn is not None:
+        ctx.set_alpn_protocols (alpn)
     if min_version is not None:
         ctx.minimum_version = min_version
     if max_version is not None:
@@ -87,7 +91,8 @@ def client_context (min_version=None, max_version=None, ciphers=None,
 
 def connect (host, port, *, sni=None, ciphers=None, min_version=None,
              max_version=None, cert=None, ca_file=None, verify=False,
-             check_hostname=False, suppress_ragged_eofs=True, timeout=5):
+             check_hostname=False, alpn=None, suppress_ragged_eofs=True,
+             timeout=5):
     """Open a TLS client connection with configurable security settings.
 
     Thin wrapper around `client_context()` plus a TCP connect; see there
@@ -95,7 +100,8 @@ def connect (host, port, *, sni=None, ciphers=None, min_version=None,
     """
     ctx = client_context (min_version=min_version, max_version=max_version,
                           ciphers=ciphers, cert=cert, verify=verify,
-                          ca_file=ca_file, check_hostname=check_hostname)
+                          ca_file=ca_file, check_hostname=check_hostname,
+                          alpn=alpn)
 
     raw = socket.create_connection ((host, port), timeout)
     raw.settimeout (timeout)

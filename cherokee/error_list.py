@@ -1386,6 +1386,10 @@ e('SSL_HANDSHAKE_PROTOCOL',
   title = "TLS handshake failed, protocol mismatch (%s): %s",
   desc  = "The client and the server could not agree on a TLS version, or the client did not speak TLS on a TLS port. Protocol versions are a server-wide setting.")
 
+e('SSL_HANDSHAKE_ALPN',
+  title = "TLS handshake failed, ALPN negotiation failed (%s): %s",
+  desc  = "The peer did not accept HTTP/1.1 through ALPN. Cherokee advertises HTTP/1.1 only, both as a server and towards TLS upstream sources, so a client or upstream that offers only other protocols (for example h2) is refused.")
+
 e('SSL_HANDSHAKE_CIPHER',
   title = "TLS handshake failed, no shared cipher (%s): %s",
   desc  = "No cipher suite in common between the client and the server. Check the server-wide TLS 1.3 cipher suites and the per-virtual-server ssl_ciphers lists.")
