@@ -314,6 +314,15 @@ process_chunk (cherokee_post_t   *post,
 			p++;
 		}
 
+		/* A chunk size must have at least one hex digit. If the
+		 * buffer is empty, wait for more data.
+		 */
+		if (unlikely (p == begin)) {
+			if (p >= end)
+				break;
+			return ret_error;
+		}
+
 		/* Chunk sizes bigger than an unsigned long are not valid
 		 */
 		if (unlikely ((size_t)(p - begin) > (sizeof(unsigned long) * 2))) {

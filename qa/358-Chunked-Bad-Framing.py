@@ -94,6 +94,10 @@ class Test (TestBase):
         malformed = [
             size + b"\r\n" + PAYLOAD + b"\rX" + b"0\r\n\r\n",
             size + b"\r\n" + PAYLOAD + b"X\n" + b"0\r\n\r\n",
+            # An empty chunk-size line is not a valid terminal chunk,
+            # even though its size would parse as zero.
+            b"\r\n\r\n",
+            size + b"\r\n" + PAYLOAD + b"\r\n\r\n\r\n",
         ]
         for body in malformed:
             reply = send_chunked(self, host, port, [body])
