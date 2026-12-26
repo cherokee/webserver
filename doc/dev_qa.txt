@@ -39,9 +39,12 @@ Pass test file names to run a subset, and `-q` to print less:
 `./run-tests.py -h` lists every option. The ones used most often are
 `-s` (run over TLS), `-P host:port` (send everything through a proxy),
 `-e<PATH>` (server binary), `-p<NUM>` (port), `-t<NUM>` (client
-threads), `-T<NUM>` (server threads), `-a` (randomise the order), `-v`
+threads), `-T<NUM>` (server threads, shared and private workers), `-a`
+(randomise the order), `-v`
 (run the server under Valgrind), `-c` (keep the temporary files) and
-`-k` (leave the server running after the tests).
+`-k` (leave the server running after the tests).  The wrapper selected
+by `-v` applies to the shared server and to every private worker; see
+<<valgrind>>.
 
 The bench picks a temporary directory as the shared web root, generates
 a `cherokee.conf` for the whole run, starts the server with it, runs the
@@ -97,6 +100,7 @@ class Test (TestBase):
 |`forbidden_content`  |String, bytes or list that must not appear
 |`conf`               |Configuration fragment for this test
 |`disabled`           |Skip the test altogether
+|`wrapper_sensitive`  |Skip the test when a server wrapper such as Valgrind is active
 |=====================================================================
 
 The methods a test can override:
@@ -117,6 +121,11 @@ The methods a test can override:
   close. Keep the standard fields set so the output stays readable, and
   guard plain-socket assumptions with `Precondition`.
 * `JustBefore(www)` and `JustAfter(www)`: hooks around the request.
+
+Set `self.wrapper_sensitive = True` only for tests whose assertions are
+about wall-clock bounds, timeout order or other timing that a slow
+wrapper changes.  The runner reports these as `Skipped (wrapper)` and
+keeps running the rest of the suite under instrumentation.
 
 [[shared_conf]]
 == Rules for the shared configuration
@@ -395,8 +404,57 @@ A few tests are skipped in this mode, the ones involving the
 `X-Real-IP` header for example.
 
 [[valgrind]]
-== Valgrind
+== Wrappers and Valgrind
 
-`-v` starts the server under Valgrind; `-vhel`, `-vcac` and `-vcal`
-select specific cache modes. This is slow, so run it on a subset of
-tests.
+`-v` runs the server under Valgrind memcheck; `-vhel`, `-vdrd`,
+`-vcac` and `-vcal` select Helgrind, DRD, Cachegrind or Callgrind.
+Wrappers are handled by `qa/wrappers.py` and apply to both the shared
+server and private workers started by `LocalServer` and
+`LocalSupervisor`.  Valgrind resolves libtool wrapper scripts to the
+real `.libs` binary and sets the matching library search path, so the
+server itself is instrumented rather than the shell wrapper.
+
+Each worker gets its own log file under its temporary directory.  For
+memcheck, Helgrind and DRD the harness checks the log when the server
+stops and raises a test failure for Valgrind errors or definite or
+indirect leaks; the temporary directory is kept and named in the error
+when this happens.  Cachegrind and Callgrind keep their profiling
+behaviour and do not fail tests.
+
+Tests with wall-clock assertions set `wrapper_sensitive` and are
+skipped with a visible reason in wrapper mode.  Startup and readiness
+timeouts are scaled for wrapper overhead.  This is slow, so run it on a
+subset of tests.
+
+Helgrind and DRD do not model the compiler atomic builtins used for the
+worker lifecycle flags, and they flag the intentionally lock-free
+`cherokee_bogonow_*` time reads.  Use ThreadSanitizer with a small
+`-T` value for race validation, and reserve Helgrind/DRD for targeted
+inspection.
+
+[[stability]]
+== Stability scenarios
+
+`qa/tools/stability.py` is an opt-in reliability tool, kept separate
+from the numbered tests.  It runs private workers and supports static
+HTTP and keep-alive load, chunked uploads, TLS handshakes and failed
+handshakes, malformed requests, graceful reloads, and verified upstream
+TLS through the proxy and SCGI handlers:
+
+----
+cd qa
+./tools/stability.py --scenarios http --duration 30
+./tools/stability.py --scenarios all --duration 300
+./tools/stability.py --scenarios tls --wrapper memcheck --duration 10
+----
+
+`--scenarios` accepts a comma-separated list or `all`, `--concurrency`
+sets the client worker count and `--seed` makes the workload
+deterministic.  `--report FILE` writes a JSON summary.  On Linux the
+tool samples RSS, file descriptors and threads of the worker process
+tree after a warm-up and fails when growth exceeds the configured
+thresholds; elsewhere it reports resource metrics as unavailable.
+Scenarios that use TLS need the QA SSL fixtures.  When OpenSSL is
+built, `make stress` generates them and runs all scenarios; without
+OpenSSL it selects the non-TLS scenarios.  `make test` does not run the
+long stability scenarios; it only runs the short smoke test `351`.
