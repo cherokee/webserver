@@ -291,7 +291,7 @@ parse_netmask (char *netmask, subnet_item_t *n)
 		if (num == 0)
 			n->mask.ip4.s_addr = (in_addr_t) 0;
 		else
-			n->mask.ip4.s_addr = (in_addr_t) htonl(~0L << (32 - num));
+			n->mask.ip4.s_addr = htonl (~((in_addr_t) 0) << (32 - num));
 
 	return ret_ok;
 }
