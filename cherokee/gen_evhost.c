@@ -160,10 +160,13 @@ add_domain_md5 (cherokee_template_t       *template,
 	if (unlikely (ret != ret_ok)) return ret;
 
 	ret = cherokee_buffer_encode_md5_digest (md5);
-	if (unlikely (ret != ret_ok)) return ret;
+	if (unlikely (ret != ret_ok)) {
+		cherokee_buffer_free (md5);
+		return ret;
+	}
 
 	ret = cherokee_buffer_add_buffer (output, md5);
-	cherokee_buffer_mrproper (md5);
+	cherokee_buffer_free (md5);
 
 	return ret;
 }
