@@ -274,14 +274,6 @@ cherokee_server_free (cherokee_server_t *srv)
 		CHEROKEE_ATOMIC_STORE (&THREAD(i)->exit, true);
 	}
 
-	/* Kill the child processes
-	 */
-	cherokee_avl_mrproper (AVL_GENERIC(&srv->sources), (cherokee_func_free_t)cherokee_source_free);
-
-	/* Services mechanism
-	 */
-	cherokee_services_client_free();
-
 	/* Threads
 	 */
 	list_for_each_safe (i, j, &srv->thread_list) {
@@ -291,6 +283,15 @@ cherokee_server_free (cherokee_server_t *srv)
 
 	TRACE(ENTRIES, "Destroying main_thread %p\n", srv->main_thread);
 	cherokee_thread_free (srv->main_thread);
+
+	/* Kill the child processes and release source TLS contexts after
+	 * threads have released their connections and handlers.
+	 */
+	cherokee_avl_mrproper (AVL_GENERIC(&srv->sources), (cherokee_func_free_t)cherokee_source_free);
+
+	/* Services mechanism
+	 */
+	cherokee_services_client_free();
 
 	/* File descriptors
 	 */
