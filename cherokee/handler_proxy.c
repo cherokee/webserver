@@ -471,11 +471,18 @@ build_request (cherokee_handler_proxy_t *hdl,
 		hdl->pconn->keepalive_in = false;
 	}
 
-	/* Add header "Content-Length:" */
+	/* Add header "Content-Length:", or forward a chunked body
+	 * with its chunks so the back-end can tell where it ends.
+	 */
 	if (conn->post.has_info) {
-		cherokee_buffer_add_str      (buf, "Content-Length: ");
-		cherokee_buffer_add_ullong10 (buf, conn->post.len);
-		cherokee_buffer_add_str      (buf, CRLF);
+		if (conn->post.encoding == post_enc_chunked) {
+			cherokee_buffer_add_str (buf, "Transfer-Encoding: chunked" CRLF);
+			conn->post.chunked.retransmit = true;
+		} else {
+			cherokee_buffer_add_str      (buf, "Content-Length: ");
+			cherokee_buffer_add_ullong10 (buf, conn->post.len);
+			cherokee_buffer_add_str      (buf, CRLF);
+		}
 	}
 
 	/* Headers

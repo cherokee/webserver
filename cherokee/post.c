@@ -393,7 +393,7 @@ process_chunk (cherokee_post_t   *post,
 			TRACE(ENTRIES, "Last chunk: %s\n", "exiting");
 
 			if (post->chunked.retransmit) {
-				ret = cherokee_buffer_add_str (out, "0" CRLF);
+				ret = cherokee_buffer_add_str (out, "0" CRLF CRLF);
 				if (unlikely (ret != ret_ok))
 					return ret;
 			}
