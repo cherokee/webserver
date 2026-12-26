@@ -304,10 +304,18 @@ cherokee_handler_cgi_add_env_pair (cherokee_handler_cgi_base_t *cgi_base,
 	if (entry == NULL)
 		return;
 
-	memcpy (entry, name, name_len);
+	if (name_len > 0) {
+		memcpy (entry, name, name_len);
+	}
 	entry[name_len] = '=';
 
-	memcpy (entry + name_len + 1, content, content_len);
+	if (content_len > 0) {
+		if (content == NULL) {
+			free (entry);
+			return;
+		}
+		memcpy (entry + name_len + 1, content, content_len);
+	}
 
 	entry[name_len+content_len+1] = '\0';
 
