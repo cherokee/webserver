@@ -1048,20 +1048,21 @@ endif
 
 
 #
+# Shared file validator helpers.  Dynamic plugins carry their own
+# copy; static builds include the helpers once in the server library.
+#
+validator_file_file = validator_file.h validator_file.c
+
+#
 # Validator htpasswd
 #
-if !STATIC_VALIDATOR_HTPASSWD
-validator_file_file = validator_file.h validator_file.c
-endif
-
 if USE_CRYPT
 validator_htpasswd = \
-$(validator_file_file) \
 validator_htpasswd.c \
 validator_htpasswd.h
 
 libplugin_htpasswd_la_LDFLAGS = $(module_ldflags)
-libplugin_htpasswd_la_SOURCES = $(validator_htpasswd)
+libplugin_htpasswd_la_SOURCES = $(validator_file_file) $(validator_htpasswd)
 libplugin_htpasswd_la_LIBADD  = $(CRYPT_LIBS)
 libplugin_htpasswd_la_CFLAGS  = $(CRYPT_CFLAGS)
 
@@ -1077,17 +1078,12 @@ endif
 #
 # Validator plain text
 #
-if !STATIC_VALIDATOR_PLAIN
-validator_file_file = validator_file.h validator_file.c
-endif
-
 validator_plain = \
-$(validator_file_file) \
 validator_plain.c \
 validator_plain.h
 
 libplugin_plain_la_LDFLAGS = $(module_ldflags)
-libplugin_plain_la_SOURCES = $(validator_plain)
+libplugin_plain_la_SOURCES = $(validator_file_file) $(validator_plain)
 
 if STATIC_VALIDATOR_PLAIN
 static_validator_plain_src = $(validator_plain)
@@ -1099,17 +1095,12 @@ endif
 #
 # Validator htdigest
 #
-if !STATIC_VALIDATOR_HTDIGEST
-validator_file_file = validator_file.h validator_file.c
-endif
-
 validator_htdigest =   \
-$(validator_file_file) \
 validator_htdigest.c   \
 validator_htdigest.h
 
 libplugin_htdigest_la_LDFLAGS = $(module_ldflags)
-libplugin_htdigest_la_SOURCES = $(validator_htdigest)
+libplugin_htdigest_la_SOURCES = $(validator_file_file) $(validator_htdigest)
 
 if STATIC_VALIDATOR_HTDIGEST
 static_validator_htdigest_src = $(validator_htdigest)
@@ -1438,17 +1429,7 @@ if STATIC_HANDLER_UWSGI
 	     	 handler_cgi_base.c
 endif
 
-if STATIC_VALIDATOR_PLAIN
-   common_val_file = validator_file.h \
-				 validator_file.c
-endif
-
-if STATIC_VALIDATOR_HTPASSWD
-   common_val_file = validator_file.h \
-				 validator_file.c
-endif
-
-if STATIC_VALIDATOR_HTDIGEST
+if STATIC_VALIDATOR_FILE
    common_val_file = validator_file.h \
 				 validator_file.c
 endif
