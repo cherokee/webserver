@@ -102,6 +102,16 @@ are meant to preserve a previous hop (`X-Forwarded-For`,
 `X-Forwarded-Host`). Back ends can use them to learn whether the client
 connection to Cherokee was HTTPS.
 
+Request bodies are forwarded with the framing the client used. A
+chunked request body is sent to the back end with
+`Transfer-Encoding: chunked` and its chunk frames, without a
+`Content-Length` header. A body that carries a `Content-Length` keeps
+using the `Content-Length` header. The client's own `Transfer-Encoding`
+and `Content-Length` header lines are not copied as-is, so the
+forwarded request carries exactly one framing header. The virtual
+server's `post_max_len` upload limit still applies to the request
+body.
+
 
 [[backend]]
 == Back-end Servers

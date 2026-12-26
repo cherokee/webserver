@@ -73,6 +73,94 @@ interchangeable: do not assume 32-bit and 64-bit builds behave the same.
 A test that passes on a 64-bit machine can miss a wraparound that only
 happens on 32-bit.
 
+[[request_invariants]]
+== Request handling invariants
+
+These rules are easy to break when changing request decoding, handlers
+or validators, and the failure usually shows up as a hang, a
+desynchronized connection or escaped output.
+
+* **Chunked request decoding** (`post.c:process_chunk()`): the chunk
+  size line is a bounded hexadecimal field with at least one digit (at
+  most twice `sizeof(unsigned long)` digits) that must be followed by
+  CRLF; reject an empty field before `strtoul()`, because a zero-digit
+  parse returns 0 with `errno` unchanged on glibc but `EINVAL` on
+  macOS/BSD. Chunk data must be followed by CRLF; check the bounds
+  first (`remaining >= 2` and `content_size <= remaining - 2`) so both
+  terminator bytes are inside the read buffer, and return `ret_error`
+  for wrong bytes. A zero-size chunk has no payload, but its own
+  two-byte CRLF terminator must be buffered and valid before
+  `post->chunked.last` is set. When the size line, chunk data or
+  terminator is incomplete, leave the unprocessed tail in
+  `post->chunked.buffer` and wait for the next read (move only the
+  processed prefix; never advance past unread bytes). Count decoded
+  payload in `post->chunked.processed`, enforce `post->max_len` before
+  copying a chunk, and set `post->too_large` on the declared-size limit
+  check. For retransmission copy the raw chunk frames and emit exactly
+  `0\r\n\r\n` for the terminal chunk. Reset `chunked.last`, `processed`
+  and `retransmit` in both `cherokee_post_init()` and
+  `cherokee_post_clean()`.
+
+* **Proxy chunked forwarding** (`handler_proxy.c:build_request()`): when
+  `conn->post.has_info` is set, a `post_enc_chunked` body is forwarded
+  with a single `Transfer-Encoding: chunked` header and
+  `conn->post.chunked.retransmit = true`; any other body uses
+  `Content-Length: <post->len>`. The client header copy loop skips the
+  client's own `Transfer-Encoding:` and `Content-Length:` lines, so the
+  forwarded request never has duplicate or conflicting framing headers.
+  `post->too_large` must be mapped to 413 before the retry/reconnect
+  path in `send_post()` handling. Only a buffered body (`do_buf_sent`)
+  can be replayed after an upstream failure; bodies promoted to
+  non-buffered mode make the retry fail with 502.
+
+* **Redirect `Location` escaping** (`connection.c`):
+  `build_response_header_location()` writes the `Location:` header from
+  `conn->redirect`, percent-encoding every control byte (`c < 0x20` or
+  `c == 0x7f`) as uppercase `%XX`, leaving all other bytes unchanged and
+  ending with CRLF. Server-generated redirects (HSTS/only-secure,
+  dirlist trailing slash, userdir and redir rules) populate
+  `conn->redirect`; do not add another raw write of that header. The
+  proxy's `out_rewrite_request` rewrites an upstream `Location:` header
+  line separately.
+
+* **Dirlist output** (`handler_dirlist.c`): `build_public_path()` builds
+  the raw public path in a local `CHEROKEE_BUF_INIT` buffer and inserts
+  it into the theme with `cherokee_buffer_add_escape_html()`; handle an
+  empty raw path before the escape helper (it rejects an unallocated
+  buffer), check every `cherokee_buffer_add*` result and clean the local
+  buffer on every return. In `cherokee_handler_dirlist_step()`, advance
+  `dhdl->phase` after a successful header render and before any
+  size-based early return, so a header larger than `DEFAULT_READ_SIZE`
+  is emitted once and the next call continues with the parent-directory
+  phase. Do not advance the phase on a render error.
+
+* **EVHost** (`gen_evhost.c`): `_render_document_root()` returns
+  `ret_not_found` when `conn->host` is empty, before rendering
+  host-based template tokens; the caller
+  (`cherokee_connection_build_local_directory()`) then cleans
+  `conn->local_directory` and falls back to the virtual server's default
+  document root. `add_domain_md5()` releases the duplicated host buffer
+  with `cherokee_buffer_free()` on both the MD5 error and success paths
+  and propagates `cherokee_buffer_add_buffer()` errors.
+
+* **LDAP validator** (`validator_ldap.c`): every `ldap_init()` handle is
+  unbound exactly once. `init_ldap_connection()` keeps its handle in
+  `ldap->conn`, which `cherokee_validator_ldap_check()` clears
+  immediately after `ldap_unbind_s()` (before checking its result) so
+  `cherokee_validator_ldap_free()` cannot unbind it again. The temporary
+  handle in `validate_dn()` is unbound on success and error, and the DN
+  returned by `ldap_get_dn()` is freed with `ldap_memfree()` on both
+  outcomes. `cherokee_validator_ldap_free()` also calls
+  `cherokee_validator_free_base()`.
+
+* **Digest header parser** (`validator.c:cherokee_validator_parse_digest()`):
+  every loop path either breaks or advances past the comma that follows
+  the current entry; never evaluate `comma + 1` when `comma` is NULL. A
+  known key without `=` restores the saved comma and advances (or ends
+  the parse), and the temporary NUL-termination is restored before the
+  buffer is reused. Buffer allocation failures propagate through the
+  cleanup path.
+
 [[tls]]
 == TLS/SSL
 

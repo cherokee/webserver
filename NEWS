@@ -12,6 +12,25 @@ Request handling
   hardened, truncated chunked bodies are handled cleanly, and the
   configured upload limit (vserver!N!post_max_len) is now enforced on
   chunked payloads too, with a 413 response when exceeded.
+- Chunked request framing is validated strictly: chunk data must end
+  with CRLF and a zero-size final chunk must be followed by its own
+  CRLF terminator before the body is accepted.
+- The HTTP reverse proxy forwards chunked request bodies with
+  Transfer-Encoding: chunked instead of de-chunking them behind a
+  Content-Length header.
+- Malformed Digest Authorization headers are rejected instead of
+  looping the parser indefinitely.
+- LDAP authentication releases its connection handles and distinguished
+  names exactly once.
+- Directory listings HTML-escape the public directory path shown in
+  themes.
+- Directory listings whose rendered header exceeds the response read
+  size complete instead of repeating the header.
+- Redirect responses percent-encode control characters in the Location
+  header.
+- EVHost requests without a usable Host header fall back to the
+  virtual server's default document root, and the domain_md5 template
+  value no longer leaks memory on each request.
 - Buffer size arithmetic is hardened against integer overflow in the
   decode and encode helpers.
 - HTTP/1.1 Range requests are handled correctly.

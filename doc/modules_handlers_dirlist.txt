@@ -57,6 +57,11 @@ It is also possible to create a new one::
 Simply create a new directory in the above mentioned path containing
 the listed files and  you'll be able to select it in `cherokee-admin`.
 
+The public directory path shown by a listing is HTML-escaped when it
+is substituted for `%public_dir%` in the theme files, so markup in the
+request path is rendered as text rather than interpreted by the
+browser.
+
 [[examples]]
 == Examples
 

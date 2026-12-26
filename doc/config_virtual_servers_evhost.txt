@@ -27,6 +27,17 @@ request to the `alo.users.example.com` domain for the examples:
 |===================================================================
 
 
+[[host_header]]
+== Host header requirement
+
+The template variables are derived from the request's `Host` header. A
+request without a usable host name, such as an HTTP/1.0 request with no
+`Host` header or an empty `Host` value, cannot be mapped to a host-based
+document root, so the virtual server falls back to its regular default
+document root. An HTTP/1.1 request without a non-empty `Host` header is
+rejected with 400 Bad Request before the document root is built.
+
+
 [[slicing]]
 == Slicing
 The template subsystem is sophisticated enough to provide slicing

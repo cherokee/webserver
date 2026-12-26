@@ -101,6 +101,7 @@ class Test (TestBase):
 |`conf`               |Configuration fragment for this test
 |`disabled`           |Skip the test altogether
 |`wrapper_sensitive`  |Skip the test when a server wrapper such as Valgrind is active
+|`proxy_suitable`     |Set to False to skip the test when the bench runs through a QA proxy (`-P`)
 |=====================================================================
 
 The methods a test can override:
@@ -119,7 +120,9 @@ The methods a test can override:
   Reserve this for protocol cases the base class cannot express:
   fragmented writes, truncated bodies, malformed framing, connection
   close. Keep the standard fields set so the output stays readable, and
-  guard plain-socket assumptions with `Precondition`.
+  guard plain-socket assumptions with `Precondition`. Raw protocol
+  tests that must exercise the origin's parser or headers also set
+  `proxy_suitable = False`, so the QA proxy cannot hide the result.
 * `JustBefore(www)` and `JustAfter(www)`: hooks around the request.
 
 Set `self.wrapper_sensitive = True` only for tests whose assertions are
@@ -147,12 +150,13 @@ plan to use before you add a test.
 [[coverage]]
 == What the bench covers
 
-More than 330 numbered tests cover the request path: protocol versions
+More than 350 numbered tests cover the request path: protocol versions
 and error codes (001 onwards), CGI, virtual hosts, authentication,
 encoders, headers, range requests, caching, the chunked request decoder
 (315 onwards), TLS behaviour (322 onwards) and HSTS/only-secure redirects
-(292, 333, 334). Each new test file has to be listed in `qa/Makefile.am`
-under `EXTRA_DIST`, otherwise it is not packaged.
+(292, 333, 334). Each new test file, and any new helper module imported
+by tests, has to be listed in `qa/Makefile.am` under `EXTRA_DIST`,
+otherwise it is not packaged.
 
 Fixtures are produced on the fly: shell CGI scripts written by
 `Prepare`, and small Python CGI, SCGI or FastCGI servers launched with
@@ -271,6 +275,19 @@ test `357` uses it to check chunked forwarding with upstream keep-alive
 reuse, fragmented and empty bodies, conflicting client Content-Length
 handling, regular POST forwarding, retries, the upload limit and a
 follow-up request.
+
+The request-path regression tests at the end of the range cover
+malformed Digest headers that must terminate the parser (`351`), a
+dirlist whose rendered header exceeds the response read size (`352`),
+HTML escaping of the dirlist public path (`353`), control-character
+escaping in the `Location` header (`354`), repeated EVHost
+`${domain_md5}` template requests (`355`), EVHost fallback to the
+default document root when the request has no usable `Host` header
+(`356`), chunked request forwarding through the proxy (`357`, above) and
+strict chunked framing, including empty chunk-size lines and malformed
+chunk-data and final terminators (`358`). Tests `351`, `352`, `354`,
+`356`, `357` and `358` set `proxy_suitable = False` so the QA proxy
+cannot mask the origin.
 
 Client side:
 
@@ -406,8 +423,14 @@ and press Enter to let the tests run:
 cherokee -C /tmp/tmprV6k4Hcherokee_proxy_cfg
 ----
 
-A few tests are skipped in this mode, the ones involving the
-`X-Real-IP` header for example.
+Tests that cannot produce a meaningful result through an intermediate
+proxy set `self.proxy_suitable = False` and are skipped in this mode.
+That includes tests inspecting origin-side request data such as
+`X-Real-IP`, raw protocol tests that send malformed framing or
+half-close the socket, and tests asserting on a header the origin emits
+such as `Location`. The QA proxy runs its own parser and rewrites
+headers, so letting those tests run through it could hide a failure in
+the origin server.
 
 [[valgrind]]
 == Wrappers and Valgrind

@@ -16,6 +16,25 @@ is, and no upgrade script or admin pass is needed.
   will start rejecting oversized chunked uploads with a 413. Leaving
   the key unset keeps the limit disabled, which is the default.
 
+* Chunked request framing is validated strictly. A chunk-size line
+  without a hexadecimal size, a chunk whose data is not followed by
+  CRLF, or a final zero-size chunk without its CRLF terminator is now
+  rejected instead of being accepted or forwarded.
+
+* Chunked request bodies relayed by the HTTP reverse proxy handler are
+  forwarded to the back end with `Transfer-Encoding: chunked` and their
+  original chunk frames instead of being de-chunked behind a
+  `Content-Length` header. Back ends now see the framing the client
+  sent, and a keep-alive upstream connection stays in sync after a
+  chunked POST.
+
+* EVHost builds its document root from the request's `Host` header.
+  A request without a usable host name (an HTTP/1.0 request with no
+  `Host` header or an empty `Host` value) now falls back to the
+  virtual server's default document root instead of failing. An
+  HTTP/1.1 request without a non-empty `Host` header is still rejected
+  as a bad request before the document root is resolved.
+
 * SSLv2 and SSLv3 are always refused and TLS 1.0 and TLS 1.1 are
   disabled by default. TLS 1.2 and TLS 1.3 are enabled. The server-wide
   protocol policy is configured in `cherokee.conf` with
