@@ -60,6 +60,7 @@ class Test (TestBase):
     def __init__ (self):
         TestBase.__init__ (self, __file__)
         self.name = "POST Chunked: chunk data and final terminator framing"
+        self.proxy_suitable = False
         self.conf = CONF
 
     def Precondition (self):
