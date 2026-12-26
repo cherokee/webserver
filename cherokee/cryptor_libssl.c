@@ -2625,8 +2625,20 @@ _client_ctx_new (cherokee_cryptor_t                    *cryp,
 	}
 #endif
 
-	/* Remember sessions so later connections can resume them */
+	/* Cherokee keeps one resumable session per source in ctx->session.
+	 * On OpenSSL 1.1.1+ disable the redundant internal per-context cache,
+	 * which would otherwise retain a large number of completed handshakes
+	 * (up to OpenSSL's 20480-entry default).  Older OpenSSL and LibreSSL
+	 * builds lack the manual session copy helpers and keep using the
+	 * internal client cache for resumption.
+	 */
+#if CRYPTOR_CLIENT_SESSION_CACHE
+	SSL_CTX_set_session_cache_mode (n->context,
+	                                SSL_SESS_CACHE_CLIENT |
+	                                SSL_SESS_CACHE_NO_INTERNAL_STORE);
+#else
 	SSL_CTX_set_session_cache_mode (n->context, SSL_SESS_CACHE_CLIENT);
+#endif
 
 	/* An encrypted private key is refused instead of prompting */
 	SSL_CTX_set_default_passwd_cb (n->context, no_passphrase_cb);
