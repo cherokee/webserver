@@ -377,6 +377,7 @@ run-tests.py \
 354-Location-Escape.py \
 355-EVHost-MD5.py \
 356-EVHost-No-Host.py \
+358-Chunked-Bad-Framing.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \

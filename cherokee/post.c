@@ -360,10 +360,19 @@ process_chunk (cherokee_post_t   *post,
 		if (content_size == 0) {
 			post->chunked.last = true;
 
-		} else if ((remaining < 2) || (content_size > remaining - 2)) {
-			TRACE (ENTRIES, "Unfinished chunk(len="FMT_OFFSET"), has=%d, out->len="FMT_OFFSET"\n",
-			                content_size, (int)(end-p), out->len);
-			break;
+		} else {
+			if (unlikely ((remaining < 2) || (content_size > remaining - 2))) {
+				TRACE (ENTRIES, "Unfinished chunk(len="FMT_OFFSET"), has=%d, out->len="FMT_OFFSET"\n",
+				                content_size, (int)(end-p), out->len);
+				break;
+			}
+
+			/* Check the CRLF after the chunk data
+			*/
+			if (unlikely ((p[content_size] != CHR_CR) ||
+			              (p[content_size + 1] != CHR_LF))) {
+				return ret_error;
+			}
 		}
 
 		/* Last block check
