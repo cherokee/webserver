@@ -536,6 +536,9 @@ cat
         bodies = (b"7fffffff\r\nAAAA",
                   b"ffffffff\r\nAAAA",
                   b"5\r\nhel",
+                  b"5\r\nhelloXX0\r\n\r\n",
+                  b"5\r\nhello\r\n0\r\nXX",
+                  b"5\r\nhello\r\n0\r\n",
                   b"")
         wire = self.HEAD + rng.choice (bodies)
         try:
@@ -654,6 +657,12 @@ class FailuresScenario (_BaseScenario):
         b"Transfer-Encoding: chunked\r\n\r\nffffffff\r\nAAAA",
         b"POST / HTTP/1.0\r\nHost: localhost\r\n"
         b"Transfer-Encoding: chunked\r\n\r\n5\r\nhel",
+        b"POST / HTTP/1.0\r\nHost: localhost\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n5\r\nhelloXX0\r\n\r\n",
+        b"POST / HTTP/1.0\r\nHost: localhost\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nXX",
+        b"POST / HTTP/1.0\r\nHost: localhost\r\n"
+        b"Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n",
         b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: -1\r\n\r\n",
         b"\x00\x01\x02\x03\r\n\r\n",
     )
