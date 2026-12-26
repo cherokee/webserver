@@ -36,6 +36,34 @@ concatenate the server certificate and the intermediate chain there. The
 
 image::media/images/admin_vserver_security_ssl.png[Virtual Server - Security]
 
+.Encrypted keys and rotation
+
+If the private key is encrypted, set the virtual server key
+`ssl_certificate_key_password_file` to a single-line file holding the
+passphrase. The file must be a regular file accessible only by its
+owner (`chmod 0600` or stricter); Cherokee reads it at startup before
+chroot and setuid, loads the key and wipes the passphrase. An encrypted
+key without that setting fails startup with a clear error instead of
+prompting on a terminal. Never put the passphrase directly in the
+configuration or on a command line.
+
+Cherokee logs startup warnings for private key files that are group or
+world readable, certificates that are expired or not yet valid
+(including intermediate certificates), a leaf certificate expiring
+within 30 days, and certificate files that contain only the leaf of a
+CA-issued certificate without intermediates. Keep private keys at
+mode 0600 and append intermediates to the certificate file to keep
+startup quiet.
+These are warnings: the server still starts so the misconfiguration
+can be diagnosed.
+
+To rotate a certificate, key or CA list, replace the files and restart
+gracefully (SIGHUP to the `cherokee` launcher). A new worker reads the
+new TLS files before chroot and setuid while the old worker finishes
+its in-flight connections with the old ones. Check that a new key
+matches its certificate before reloading, since a worker that fails to
+start cannot serve.
+
 
 [[general]]
 == General questions
@@ -303,12 +331,12 @@ First some terminology:
 
 .Does the startup between a non-SSL and an SSL-aware web server differ?
 
-Yes. Although in essence it is exactly the same, if you have a
-passphrase on your SSL private key file, a startup dialog will asks
-you to enter it. This can be problematic if the web server needs to be
-started automatically. In this case, the link:#passphrase[passphrase]
-can be removed from your private key at the cost of erasing a security
-layer, which brings additional security risks.
+Only when the private key is encrypted. Cherokee never asks for a
+passphrase on a terminal: set `ssl_certificate_key_password_file` to
+an owner-only (0600) single-line file holding the passphrase, or the
+worker refuses to start. If the key cannot be encrypted at rest, the
+link:#passphrase[passphrase] can be removed from the private key at
+the cost of erasing that security layer.
 
 .Does Cherokee offer any help for Certificate Generation?
 
@@ -480,9 +508,12 @@ a secure location.
 [[passphrase]]
 == Pass-phrase issues
 
-As noted above, if you have a pass-phrase on your SSL private key file,
-the web-server start up will remain on hold until you enter it. Here
-is the information needed to change it or even remove it, but bare in
+Cherokee never prompts for a passphrase when it starts. With an
+encrypted private key, configure `ssl_certificate_key_password_file`
+with the path to a single-line file readable only by its owner (mode
+0600 or stricter); the passphrase is read before chroot and setuid,
+used to load the key and then wiped from memory. Here is the
+information needed to change the passphrase or remove it, but bear in
 mind the security implications.
 
 .How to change the pass-phrase on a private key file?

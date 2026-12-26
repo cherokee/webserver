@@ -79,6 +79,7 @@ typedef struct {
 	cuint_t                      verify_depth;
 	cherokee_buffer_t            server_cert;
 	cherokee_buffer_t            server_key;
+	cherokee_buffer_t            server_key_password_file;
 	cherokee_buffer_t            certs_ca;
 	cherokee_req_client_cert_t   req_client_certs;
 	cherokee_buffer_t            ciphers;

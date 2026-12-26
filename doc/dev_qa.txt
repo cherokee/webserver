@@ -175,11 +175,13 @@ tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
   portable `openssl x509` invocation cannot backdate a certificate.
 - `encrypted` - `set-1.key` encrypted with AES-256, passphrase
   `SSL_KEY_PASSPHRASE` (also hard-coded in the `qa/Makefile.am` rule).
+  Used by `347` through an owner-only `ssl_certificate_key_password_file`.
 - `corrupt` - PEM-shaped file whose body is not base64: the invalid input
   for certificate, key, CA-list and DH-parameter startup failures.
 
 A mismatched cert/key pair needs no file of its own: pairing `set-1.pem`
-with `set-2.key` makes the server fail startup, as does `encrypted.key`.
+with `set-2.key` makes the server fail startup. `encrypted.key` fails
+startup without a password file and is usable with one (`347`).
 
 The TLS tests at 322 onward cover default protocol/cipher negotiation
 (`322`), SNI certificate and per-vserver cipher selection (`323`),
@@ -235,9 +237,25 @@ timeouts) and that `cherokee-worker -t` creates no key file. The key
 length differs per TLS library (48 bytes up to OpenSSL 3.1 and in
 LibreSSL, 80 from OpenSSL 3.2), so `tls_helpers.ticket_key_length()`
 asks the worker for it via the error message of a one-byte probe file.
+`347` covers encrypted private keys through
+`ssl_certificate_key_password_file`: a 0600 file (and a 0400 CRLF one)
+unlocks the key, an encrypted key without a password file fails with
+the specific error, wrong passphrases and malformed files fail without
+the passphrase appearing in the log, group/other permission bits,
+missing files, empty/multiline/NUL/oversized contents, directories and
+FIFOs are rejected, and an unencrypted key still works with a password
+file configured. `348` covers the startup diagnostics: the loose
+private key permission warning (server and upstream client keys),
+expired/not-yet-valid/expiring-soon leaf warnings, the missing-chain
+warning, and expired/not-yet-valid intermediate chain warnings, all
+without aborting startup. `349` uses `LocalSupervisor` to check that a
+supervisor SIGHUP reloads a rotated certificate and then a changed
+client-certificate policy and CA list, while an established keep-alive
+connection to the old worker keeps serving with the old certificate.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
-`LocalServer` temporary-worker context manager.
+`LocalServer` temporary-worker and `LocalSupervisor` temporary-supervisor
+context managers.
 
 Client side:
 
@@ -320,7 +338,9 @@ that. The two modes are exclusive: a private-server test must not set
 - `start()` plus `wait_ready()` or `wait_tls()` runs a worker that is
   expected to come up (the wait helpers raise if `start()` was never
   called); `try_check(callable)` retries the callable while the
-  connection is refused and returns its result.
+  connection is refused and returns its result; `wait_for(callable)`
+  polls until it returns true, ignoring connection errors during a
+  restart.
 - `expect_failure()` runs the worker to completion and returns
   `(returncode, output)` for startup-validation tests (`325`).
 - `output()` returns the captured worker log, before or after stop.
@@ -330,11 +350,18 @@ that. The two modes are exclusive: a private-server test must not set
 - `graceful_stop()` sends SIGHUP and waits: a standalone
   `cherokee-worker` has no supervisor, so its graceful restart request
   ends the process instead of reloading in place.
+- `LocalSupervisor` is a `LocalServer` subclass that runs the
+  `cherokee` launcher instead of the worker directly; `reload()` sends
+  SIGHUP to the supervisor, which starts a new worker that re-reads the
+  configuration and TLS files while the old worker drains its
+  connections. `restart()` and `graceful_stop()` raise there (rewrite
+  the config and call `reload()`), and `stop()` kills the whole
+  supervisor process group.
 - `free_port()` never returns the same port twice in a process or the
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.
 
-Tests `325` and `328` through `341` use these helpers. For
+Tests `325` and `328` through `349` use these helpers. For
 TLS-only virtual servers defined in the shared configuration, set
 `self.conf` inside `Prepare` and guard the test with a `Precondition()`
 that returns `self.is_ssl` so the non-TLS run does not contribute

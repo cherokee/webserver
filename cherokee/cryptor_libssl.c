@@ -114,6 +114,11 @@
 # define CRYPTOR_HAS_TICKET_KEYS 0
 #endif
 
+/* Maximum passphrase length accepted from a password file.  TLS
+ * libraries pass a 1024-byte buffer to the PEM password callback, which
+ * must also hold the terminating NUL; 512 leaves ample margin. */
+#define CRYPTOR_KEY_PASSWORD_MAX 512
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -863,6 +868,457 @@ ocsp_status_cb (SSL *ssl, void *arg)
 }
 #endif
 
+typedef struct {
+	const char *password;
+	size_t      length;
+} key_password_t;
+
+/* The default callback of a server or client context: never wait for a
+ * terminal prompt. An encrypted key without an explicit passphrase is
+ * an error, not an interactive question.
+ */
+static int
+no_passphrase_cb (char *buf, int size, int rwflag, void *userdata)
+{
+	UNUSED (buf);
+	UNUSED (size);
+	UNUSED (rwflag);
+	UNUSED (userdata);
+
+	return 0;
+}
+
+static int
+key_password_cb (char *buf, int size, int rwflag, void *userdata)
+{
+	key_password_t *pw = (key_password_t *) userdata;
+
+	UNUSED (rwflag);
+
+	if ((pw == NULL) || (pw->password == NULL) || (size <= 0) ||
+	    (pw->length >= (size_t) size)) {
+		return 0;
+	}
+
+	memcpy (buf, pw->password, pw->length);
+	buf[pw->length] = '\0';
+	return (int) pw->length;
+}
+
+/* Read a single-line passphrase file.  The file must be private to its
+ * owner, regular and free of NUL bytes; one trailing CR/LF pair is
+ * ignored.  The caller wipes `buf` after loading the key.  Error
+ * messages never include file contents.
+ */
+static ret_t
+read_key_password_file (const char *path, char *buf, size_t buf_size,
+                        size_t *out_len, char *err, size_t err_size)
+{
+	struct stat  st;
+	char         raw[CRYPTOR_KEY_PASSWORD_MAX + 2];
+	const size_t raw_size = sizeof (raw);
+	int          fd = -1;
+	ssize_t      n;
+	size_t       done = 0;
+	size_t       len;
+	ret_t        ret = ret_error;
+
+	/* O_NONBLOCK so a FIFO cannot hang startup before S_ISREG rejects it. */
+	fd = open (path, O_RDONLY | O_NONBLOCK);
+	if (fd < 0) {
+		snprintf (err, err_size, "%s", strerror (errno));
+		goto out;
+	}
+
+	if (fstat (fd, &st) != 0) {
+		snprintf (err, err_size, "%s", strerror (errno));
+		goto out;
+	}
+
+	if (! S_ISREG (st.st_mode)) {
+		snprintf (err, err_size, "not a regular file");
+		goto out;
+	}
+
+	if ((st.st_mode & 0077) != 0) {
+		snprintf (err, err_size, "permissions %04o are too open (must be owner-only)",
+		          (unsigned int) (st.st_mode & 0777));
+		goto out;
+	}
+
+	if (st.st_size <= 0) {
+		snprintf (err, err_size, "the file is empty");
+		goto out;
+	}
+
+	if ((cullong_t) st.st_size > (cullong_t) raw_size) {
+		snprintf (err, err_size, "the passphrase is longer than %d bytes",
+		          CRYPTOR_KEY_PASSWORD_MAX);
+		goto out;
+	}
+
+	while (done < raw_size) {
+		n = read (fd, raw + done, raw_size - done);
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			snprintf (err, err_size, "%s", strerror (errno));
+			goto out;
+		}
+		if (n == 0)
+			break;
+		done += (size_t) n;
+	}
+
+	/* Catch a file that grew past the limit after fstat(). */
+	if (done == raw_size) {
+		char extra;
+
+		do {
+			n = read (fd, &extra, 1);
+		} while ((n < 0) && (errno == EINTR));
+		if (n != 0) {
+			if (n > 0) {
+				snprintf (err, err_size, "the passphrase is longer than %d bytes",
+				          CRYPTOR_KEY_PASSWORD_MAX);
+			} else {
+				snprintf (err, err_size, "%s", strerror (errno));
+			}
+			goto out;
+		}
+	}
+
+	/* One trailing newline (LF or CRLF) is optional. */
+	len = done;
+	if ((len > 0) && (raw[len - 1] == '\n')) {
+		len--;
+		if ((len > 0) && (raw[len - 1] == '\r'))
+			len--;
+	}
+
+	if (len == 0) {
+		snprintf (err, err_size, "the file is empty");
+		goto out;
+	}
+
+	{
+		size_t i;
+
+		for (i = 0; i < len; i++) {
+			if ((raw[i] == '\0') || (raw[i] == '\r') || (raw[i] == '\n')) {
+				snprintf (err, err_size, "the passphrase must be a single line without NUL bytes");
+				goto out;
+			}
+		}
+	}
+
+	if (len >= buf_size) {
+		snprintf (err, err_size, "the passphrase is longer than %d bytes",
+		          CRYPTOR_KEY_PASSWORD_MAX);
+		goto out;
+	}
+
+	memcpy (buf, raw, len);
+	buf[len] = '\0';
+	*out_len = len;
+	ret = ret_ok;
+
+out:
+	if (fd >= 0)
+		close (fd);
+	OPENSSL_cleanse (raw, sizeof (raw));
+	return ret;
+}
+
+static void
+warn_key_file_permissions (const char *path)
+{
+	struct stat st;
+
+	if ((path == NULL) || (path[0] == '\0'))
+		return;
+
+	if ((stat (path, &st) == 0) && S_ISREG (st.st_mode) &&
+	    ((st.st_mode & 0077) != 0)) {
+		LOG_WARNING (CHEROKEE_ERROR_SSL_KEY_PERMS, path);
+	}
+}
+
+/* Best-effort check used only after loading a key failed without a
+ * configured passphrase, to tell an encrypted key apart from a corrupt
+ * one.  Never logs or alters the file.
+ */
+static cherokee_boolean_t
+key_file_looks_encrypted (const char *path)
+{
+	char    buf[4096];
+	ssize_t n;
+	int     fd;
+	cherokee_boolean_t encrypted = false;
+
+	fd = open (path, O_RDONLY | O_NONBLOCK);
+	if (fd < 0)
+		return false;
+
+	do {
+		n = read (fd, buf, sizeof (buf) - 1);
+	} while ((n < 0) && (errno == EINTR));
+
+	if (n > 0) {
+		buf[n] = '\0';
+		encrypted = (strstr (buf, "BEGIN ENCRYPTED PRIVATE KEY") != NULL) ||
+		            (strstr (buf, "Proc-Type:") != NULL &&
+		             strstr (buf, "ENCRYPTED") != NULL);
+	}
+
+	close (fd);
+	return encrypted;
+}
+
+static void
+copy_bio_text (BIO *bio, char *buf, size_t size)
+{
+	char *ptr;
+	long  len;
+
+	buf[0] = '\0';
+	len = BIO_get_mem_data (bio, &ptr);
+	if (len > 0) {
+		size_t copy = (size_t) len;
+
+		if (copy >= size)
+			copy = size - 1;
+		memcpy (buf, ptr, copy);
+		buf[copy] = '\0';
+	}
+}
+
+static void
+format_x509_name (X509_NAME *name, char *buf, size_t size)
+{
+	BIO *bio;
+
+	buf[0] = '\0';
+	if ((name == NULL) || (size < 2))
+		return;
+
+	bio = BIO_new (BIO_s_mem ());
+	if (bio == NULL)
+		return;
+
+	if (X509_NAME_print_ex (bio, name, 0, XN_FLAG_ONELINE) >= 0)
+		copy_bio_text (bio, buf, size);
+
+	BIO_free (bio);
+}
+
+static void
+format_asn1_time (const ASN1_TIME *value, char *buf, size_t size)
+{
+	BIO *bio;
+
+	buf[0] = '\0';
+	if ((value == NULL) || (size < 2))
+		return;
+
+	bio = BIO_new (BIO_s_mem ());
+	if (bio == NULL)
+		return;
+
+	if (ASN1_TIME_print (bio, value) == 1)
+		copy_bio_text (bio, buf, size);
+
+	BIO_free (bio);
+}
+
+static void
+log_certificate_time_warnings (const char       *vserver_name,
+                               const char       *subject,
+                               const ASN1_TIME  *not_before,
+                               const ASN1_TIME  *not_after,
+                               cherokee_boolean_t chain)
+{
+	char   after[80];
+	char   before[80];
+	time_t soon;
+	int    cmp = 0;
+
+	format_asn1_time (not_after, after, sizeof (after));
+	format_asn1_time (not_before, before, sizeof (before));
+
+	if (not_after != NULL) {
+		cmp = X509_cmp_current_time (not_after);
+		if (cmp < 0) {
+			if (chain) {
+				LOG_WARNING (CHEROKEE_ERROR_SSL_CHAIN_CERT_EXPIRED,
+				             vserver_name, subject, after);
+			} else {
+				LOG_WARNING (CHEROKEE_ERROR_SSL_CERT_EXPIRED,
+				             vserver_name, subject, after);
+			}
+			return;
+		}
+	}
+
+	if ((not_before != NULL) && (X509_cmp_current_time (not_before) > 0)) {
+		if (chain) {
+			LOG_WARNING (CHEROKEE_ERROR_SSL_CHAIN_CERT_NOT_YET_VALID,
+			             vserver_name, subject, before);
+		} else {
+			LOG_WARNING (CHEROKEE_ERROR_SSL_CERT_NOT_YET_VALID,
+			             vserver_name, subject, before);
+		}
+		return;
+	}
+
+	if ((! chain) && (not_after != NULL) && (cmp >= 0)) {
+		soon = time (NULL) + (30 * 24 * 60 * 60);
+		if (X509_cmp_time (not_after, &soon) < 0) {
+			LOG_WARNING (CHEROKEE_ERROR_SSL_CERT_EXPIRING,
+			             vserver_name, subject, after);
+		}
+	}
+}
+
+/* Report certificate problems at startup without failing the server:
+ * an expired certificate must still be diagnosable through the logs.
+ */
+static void
+log_vserver_certificate_warnings (cherokee_virtual_server_t *vsrv)
+{
+	const char *vserver_name;
+	BIO        *bio;
+	X509       *leaf;
+	X509       *cert;
+	cuint_t     chain_len = 0;
+	char        subject[256];
+	char        issuer[256];
+
+	if (cherokee_buffer_is_empty (&vsrv->server_cert))
+		return;
+
+	vserver_name = cherokee_buffer_is_empty (&vsrv->name) ?
+		"unknown" : vsrv->name.buf;
+
+	bio = BIO_new_file (vsrv->server_cert.buf, "r");
+	if (bio == NULL) {
+		CLEAR_LIBSSL_ERRORS;
+		return;
+	}
+
+	leaf = PEM_read_bio_X509 (bio, NULL, NULL, NULL);
+	if (leaf == NULL) {
+		CLEAR_LIBSSL_ERRORS;
+		BIO_free (bio);
+		return;
+	}
+
+	format_x509_name (X509_get_subject_name (leaf), subject, sizeof (subject));
+	format_x509_name (X509_get_issuer_name (leaf), issuer, sizeof (issuer));
+
+	log_certificate_time_warnings (vserver_name, subject,
+	                               X509_get_notBefore (leaf),
+	                               X509_get_notAfter (leaf),
+	                               false);
+
+	while ((cert = PEM_read_bio_X509 (bio, NULL, NULL, NULL)) != NULL) {
+		char csubject[256];
+
+		format_x509_name (X509_get_subject_name (cert), csubject, sizeof (csubject));
+		log_certificate_time_warnings (vserver_name, csubject,
+		                               X509_get_notBefore (cert),
+		                               X509_get_notAfter (cert),
+		                               true);
+		chain_len++;
+		X509_free (cert);
+	}
+
+	/* Reaching the end of the PEM stream queues a harmless error. */
+	CLEAR_LIBSSL_ERRORS;
+	BIO_free (bio);
+
+	if ((chain_len == 0) &&
+	    (X509_NAME_cmp (X509_get_subject_name (leaf),
+	                    X509_get_issuer_name (leaf)) != 0)) {
+		LOG_WARNING (CHEROKEE_ERROR_SSL_CERT_NO_CHAIN,
+		             vserver_name, subject, issuer);
+	}
+
+	X509_free (leaf);
+}
+
+/* Load the server private key.  An encrypted key needs a passphrase
+ * file, which is resolved on the stack and wiped as soon as OpenSSL has
+ * read the key; the context never retains the passphrase.
+ */
+static ret_t
+load_private_key (cherokee_cryptor_vserver_libssl_t *cryptor_vsrv,
+                  cherokee_virtual_server_t          *vsrv,
+                  char                               *error,
+                  size_t                              error_size)
+{
+	char               key_password[CRYPTOR_KEY_PASSWORD_MAX + 1];
+	key_password_t     password;
+	cherokee_boolean_t has_password = false;
+	int                rc;
+	ret_t              ret;
+
+	warn_key_file_permissions (vsrv->server_key.buf);
+
+	TRACE(ENTRIES, "Vserver '%s'. Reading key file '%s'\n",
+	      vsrv->name.buf, vsrv->server_key.buf);
+
+	key_password[0] = '\0';
+	password.password = NULL;
+	password.length   = 0;
+
+	if (! cherokee_buffer_is_empty (&vsrv->server_key_password_file)) {
+		char   perr[256];
+		size_t plen = 0;
+
+		ret = read_key_password_file (vsrv->server_key_password_file.buf,
+		                              key_password, sizeof (key_password),
+		                              &plen, perr, sizeof (perr));
+		if (ret != ret_ok) {
+			OPENSSL_cleanse (key_password, sizeof (key_password));
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_KEY_PASSWORD_FILE,
+			              vsrv->server_key_password_file.buf, perr);
+			return ret_error;
+		}
+
+		password.password = key_password;
+		password.length   = plen;
+		has_password      = true;
+
+		SSL_CTX_set_default_passwd_cb (cryptor_vsrv->context, key_password_cb);
+		SSL_CTX_set_default_passwd_cb_userdata (cryptor_vsrv->context, &password);
+	}
+
+	rc = SSL_CTX_use_PrivateKey_file (cryptor_vsrv->context,
+	                                  vsrv->server_key.buf, SSL_FILETYPE_PEM);
+
+	/* The passphrase is only needed while loading the key: stop
+	 * exposing it to the context and wipe the local copy. */
+	SSL_CTX_set_default_passwd_cb (cryptor_vsrv->context, no_passphrase_cb);
+	SSL_CTX_set_default_passwd_cb_userdata (cryptor_vsrv->context, NULL);
+	OPENSSL_cleanse (key_password, sizeof (key_password));
+
+	if (rc != 1) {
+		OPENSSL_LAST_ERROR (error, error_size);
+		if (! has_password &&
+		    key_file_looks_encrypted (vsrv->server_key.buf)) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_KEY_PASSWORD_NEEDED,
+			              vsrv->server_key.buf);
+		} else {
+			LOG_ERROR (CHEROKEE_ERROR_SSL_KEY,
+			           vsrv->server_key.buf, error);
+		}
+		return ret_error;
+	}
+
+	return ret_ok;
+}
+
 static ret_t
 _vserver_new (cherokee_cryptor_t          *cryp,
               cherokee_virtual_server_t   *vsrv,
@@ -897,6 +1353,10 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		LOG_ERROR_S(CHEROKEE_ERROR_SSL_ALLOCATE_CTX);
 		goto error;
 	}
+
+	/* Never fall back to an interactive passphrase prompt. */
+	SSL_CTX_set_default_passwd_cb (n->context, no_passphrase_cb);
+	SSL_CTX_set_default_passwd_cb_userdata (n->context, NULL);
 
 	/* Setup DH parameters. Modern OpenSSL selects RFC 7919 groups when
 	 * no explicit length is configured. The legacy callback path is
@@ -1024,15 +1484,8 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 
 	/* Private key
 	 */
-	TRACE(ENTRIES, "Vserver '%s'. Reading key file '%s'\n",
-	      vsrv->name.buf, vsrv->server_key.buf);
-
-	rc = SSL_CTX_use_PrivateKey_file (n->context, vsrv->server_key.buf, SSL_FILETYPE_PEM);
-	if (rc != 1) {
-		OPENSSL_LAST_ERROR(error, sizeof(error));
-		LOG_ERROR(CHEROKEE_ERROR_SSL_KEY, vsrv->server_key.buf, error);
+	if (load_private_key (n, vsrv, error, sizeof (error)) != ret_ok)
 		goto error;
-	}
 
 	/* Check private key
 	 */
@@ -1041,6 +1494,8 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		LOG_ERROR_S(CHEROKEE_ERROR_SSL_KEY_MATCH);
 		goto error;
 	}
+
+	log_vserver_certificate_warnings (vsrv);
 
 	if (vsrv->req_client_certs != req_client_cert_skip) {
 		STACK_OF(X509_NAME) *X509_clients;
@@ -2003,19 +2458,6 @@ _socket_new (cherokee_cryptor_libssl_t         *cryp,
 }
 
 static int
-client_no_passphrase_cb (char *buf, int size, int rwflag, void *userdata)
-{
-	UNUSED (buf);
-	UNUSED (size);
-	UNUSED (rwflag);
-	UNUSED (userdata);
-
-	/* Never wait for a terminal prompt: an encrypted key is an error */
-	return 0;
-}
-
-
-static int
 client_name_is_ip (const char *name)
 {
 	struct in_addr  addr4;
@@ -2187,7 +2629,7 @@ _client_ctx_new (cherokee_cryptor_t                    *cryp,
 	SSL_CTX_set_session_cache_mode (n->context, SSL_SESS_CACHE_CLIENT);
 
 	/* An encrypted private key is refused instead of prompting */
-	SSL_CTX_set_default_passwd_cb (n->context, client_no_passphrase_cb);
+	SSL_CTX_set_default_passwd_cb (n->context, no_passphrase_cb);
 
 	if (props->verify) {
 #if OPENSSL_VERSION_NUMBER >= 0x10002000L
@@ -2220,6 +2662,8 @@ _client_ctx_new (cherokee_cryptor_t                    *cryp,
 			LOG_CRITICAL (CHEROKEE_ERROR_SSL_CLIENT_CERT, props->client_cert, error);
 			goto error;
 		}
+
+		warn_key_file_permissions (props->client_key);
 
 		rc = SSL_CTX_use_PrivateKey_file (n->context, props->client_key, SSL_FILETYPE_PEM);
 		if (rc != 1) {

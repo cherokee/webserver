@@ -13,7 +13,7 @@ Layout, top to bottom:
 - raw records: `tls_record`, `client_hello`, `parse_records`,
   `has_server_hello`, `has_alert`, `raw_exchange`, `fragment_records`
 - memory BIO clients: `memory_bio_client`, `memory_bio_handshake`
-- private workers: `free_port`, `LocalServer`
+- private workers: `free_port`, `LocalServer`, `LocalSupervisor`
 """
 
 import errno
@@ -866,6 +866,33 @@ class LocalServer:
         self._require_started ()
         return bool (self._poll (lambda: check (self.port), timeout, 0.1))
 
+    def wait_for (self, check, timeout=8, interval=0.1):
+        """Poll `check(port)` until it returns true.
+
+        Connection-level errors while the server is restarting are
+        ignored and retried.  Returns False if the process exits or the
+        timeout expires.
+        """
+        self._require_started ()
+        deadline = time.time () + timeout
+        while time.time () < deadline:
+            if (self.proc is None) or (self.proc.poll () is not None):
+                return False
+            try:
+                if check (self.port):
+                    return True
+            except ssl.SSLError:
+                pass
+            except (ConnectionRefusedError, ConnectionResetError,
+                    BrokenPipeError, socket.timeout, TimeoutError):
+                pass
+            except OSError as e:
+                if e.errno not in (errno.ECONNREFUSED, errno.EAGAIN,
+                                   errno.ECONNRESET):
+                    return False
+            time.sleep (interval)
+        return False
+
     def __enter__ (self):
         self.start ()
         return self
@@ -873,6 +900,68 @@ class LocalServer:
     def __exit__ (self, exc_type, exc_value, traceback):
         self.stop ()
         return False
+
+
+class LocalSupervisor (LocalServer):
+    """Run a private cherokee-worker under the `cherokee` launcher.
+
+    The launcher supervises the worker.  A graceful restart (SIGHUP to
+    the supervisor) starts a new worker that re-reads the configuration
+    and TLS material from disk while the old worker drains its
+    connections; `reload()` triggers that sequence.  `stop()` ends the
+    supervisor and its worker process group.
+
+    `restart()` and `graceful_stop()` describe standalone-worker
+    lifecycle and are not available here; rewrite the configuration and
+    call `reload()` instead.
+    """
+
+    def _launcher (self):
+        worker = CHEROKEE_PATH
+        if worker.endswith ("-worker"):
+            worker = worker[:-len ("-worker")]
+        return os.path.abspath (worker)
+
+    def _launch (self, cfg):
+        # Append so output() keeps everything across a reload().
+        self.log_path = os.path.join (self.tempdir, "worker.log")
+        self._log = open (self.log_path, "ab")
+        self.proc = subprocess.Popen (
+            [self._launcher (), "-C", cfg],
+            stdout=self._log, stderr=subprocess.STDOUT,
+            start_new_session=True)
+
+    def _terminate (self):
+        if self.proc is not None:
+            if self.proc.poll () is None:
+                try:
+                    os.killpg (self.proc.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    self.proc.wait (timeout=3)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg (self.proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    self.proc.wait ()
+            self.proc = None
+        if self._log is not None:
+            self._log.close ()
+            self._log = None
+
+    def reload (self):
+        """Trigger a graceful restart through the supervisor (SIGHUP)."""
+        self.signal (signal.SIGHUP)
+
+    def graceful_stop (self, timeout=8):
+        raise RuntimeError ("LocalSupervisor: use reload() or stop()")
+
+    def restart (self, timeout=8):
+        raise RuntimeError (
+            "LocalSupervisor: rewrite the config and call reload()")
+
 
 # ---------------------------------------------------------------------------
 # Ticket key helpers

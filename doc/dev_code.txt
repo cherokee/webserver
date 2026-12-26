@@ -120,6 +120,45 @@ Policy notes that are easy to get wrong:
   session timeout from `s->session_ctx`, which `SSL_set_SSL_CTX()`
   (SNI) does not change. Key bytes are cleansed on free and never
   logged.
+* Certificate and key lifecycle lives in `_vserver_new()` and its
+  `load_private_key()` helper (`cryptor_libssl.c`), which run during
+  `cherokee_server_initialize()` before chroot and setuid. Server
+  contexts install `no_passphrase_cb` immediately so OpenSSL can never
+  prompt on a terminal. An encrypted certificate key requires
+  `vserver!N!ssl_certificate_key_password_file`: a single-line regular
+  file with no group or other permission bits (opened `O_NONBLOCK` then
+  `fstat`/`S_ISREG`), bounded by `CRYPTOR_KEY_PASSWORD_MAX`, with no NUL
+  or embedded newlines and one optional trailing CR/LF. The passphrase
+  is read into a stack buffer, exposed to OpenSSL only through
+  `key_password_cb` for the `SSL_CTX_use_PrivateKey_file()` call, then
+  the callback is reset to `no_passphrase_cb` and the buffer cleansed;
+  it is never stored in the vserver or context and never logged. Error
+  messages carry the path and reason only. Without a configured file, a
+  key that fails to load and looks encrypted (`key_file_looks_encrypted()`
+  recognizes PKCS#8 and traditional PEM encrypted-key headers only
+  after the failure) logs `SSL_KEY_PASSWORD_NEEDED` instead of the
+  generic key error. Upstream
+  client keys have no password source and keep refusing encrypted keys.
+  **Invariants:** do not keep the passphrase after key load, never add
+  an environment or command-line source without revisiting the threat
+  model, and never install a callback that can prompt.
+* Certificate reload is worker replacement, not an in-place `SSL_CTX`
+  swap: SIGHUP to the `cherokee` launcher starts a new worker that
+  re-reads configuration, certificates, keys, CA lists and ticket keys
+  before chroot/setuid while the old worker drains its connections on
+  the old `SSL_CTX` objects. A standalone `cherokee-worker` exits on
+  SIGHUP and relies on its supervisor (systemd, `cherokee` launcher) to
+  start it again. There is no in-place context swap and none should be
+  added ad hoc in the plugin.
+* Trust settings and key permissions are diagnostics only: stat-based
+  `warn_key_file_permissions()` logs `SSL_KEY_PERMS` for group/world
+  readable server and client key files; `log_vserver_certificate_warnings()`
+  parses the PEM chain with `BIO_new_file()`/`PEM_read_bio_X509()` after
+  the key loads and logs `SSL_CERT_*`/`SSL_CHAIN_CERT_*` warnings for
+  expired, not-yet-valid, leaf expiring soon (30 days) and
+  leaf-without-chain certificates. None of these warnings abort
+  startup; clear the expected EOF error left by the PEM loop with
+  `CLEAR_LIBSSL_ERRORS`.
 * ALPN (RFC 7301) is installed on every TLS context
   (`SSL_CTX_set_alpn_select_cb()` in `_vserver_new()`): the server
   offers only `http/1.1` and refuses an offer without it with the fatal

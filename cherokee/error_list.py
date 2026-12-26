@@ -1314,6 +1314,30 @@ e('SSL_CERTIFICATE',
   title = "OpenSSL: cannot use certificate file '%s':  %s",
   desc  = "An error occured while trying to load a certificate into the SSL context structure. Most likely the certificate file is wrong or has been corrupted.")
 
+e('SSL_CERT_EXPIRED',
+  title = "TLS certificate for virtual server '%s' has expired (subject '%s', not after %s)",
+  desc  = "Clients will reject the certificate until it is replaced. The server keeps starting so an old certificate can still be diagnosed; rotate it and reload the configuration.")
+
+e('SSL_CERT_NOT_YET_VALID',
+  title = "TLS certificate for virtual server '%s' is not valid yet (subject '%s', not before %s)",
+  desc  = "The certificate validity period starts in the future, so clients will reject it until then. Check the system clock and the certificate dates.")
+
+e('SSL_CERT_EXPIRING',
+  title = "TLS certificate for virtual server '%s' expires soon (subject '%s', not after %s)",
+  desc  = "The certificate is valid for fewer than 30 days. Replace it and restart gracefully before it expires.")
+
+e('SSL_CERT_NO_CHAIN',
+  title = "TLS certificate file for virtual server '%s' contains no intermediate certificates (subject '%s', issuer '%s')",
+  desc  = "The configured certificate is not self-signed and the file holds only the leaf certificate. Clients that do not fetch intermediates themselves will fail to build the chain. Append the intermediate certificates to the same PEM file.")
+
+e('SSL_CHAIN_CERT_EXPIRED',
+  title = "TLS certificate chain for virtual server '%s' contains an expired certificate (subject '%s', not after %s)",
+  desc  = "A certificate loaded as part of the configured chain is no longer valid, so clients that build the chain to a root through it will reject the certificate.")
+
+e('SSL_CHAIN_CERT_NOT_YET_VALID',
+  title = "TLS certificate chain for virtual server '%s' contains a certificate that is not valid yet (subject '%s', not before %s)",
+  desc  = "A certificate loaded as part of the configured chain is not valid until a future date. Check the system clock and the certificate dates.")
+
 e('SSL_KEY',
   title = "OpenSSL: cannot use private key file '%s': %s",
   desc  = "An error occured while trying to load a private key the SSL context structure. Most likely the file is wrong or has been corrupted.")
@@ -1321,6 +1345,18 @@ e('SSL_KEY',
 e('SSL_KEY_MATCH',
   title = "OpenSSL: Private key does not match the certificate public key",
   desc  = "The private key must agree with the corresponding public key in the certificate associated with a specific SSL context. Double check both private key and certificate.")
+
+e('SSL_KEY_PERMS',
+  title = "Private key file '%s' is accessible by group or others",
+  desc  = "Anyone who can read the private key can impersonate the server or the upstream client it authenticates. Restrict the file to its owner with chmod 0600. The server still starts.")
+
+e('SSL_KEY_PASSWORD_FILE',
+  title = "Cannot read the TLS private key password file '%s': %s",
+  desc  = "The file configured with ssl_certificate_key_password_file must be a regular single-line file without group or other permissions (0600 or stricter), readable by the user running the server. The passphrase is read before chroot and setuid, used only to load the key and wiped afterwards.")
+
+e('SSL_KEY_PASSWORD_NEEDED',
+  title = "Private key file '%s' is encrypted and no password file is configured",
+  desc  = "Set ssl_certificate_key_password_file on the virtual server to the path of a file (0600) holding the passphrase. Cherokee never prompts on a terminal.")
 
 e('SSL_CA_READ',
   title = "OpenSSL: cannot read trusted CA list '%s': %s",

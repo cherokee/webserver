@@ -68,9 +68,20 @@ Rotating the key is replacing the file and restarting gracefully; old
 tickets stop resuming at that point. Stateful TLS 1.2 session IDs are
 kept per worker process and do not carry over.
 Per-virtual-server TLS settings (`ssl_ciphers` for TLS 1.2 and older,
-client certificate verification, certificate/key files and DH
-parameters) are described in
+client certificate verification, certificate/key files, encrypted key
+password files and DH parameters) are described in
 link:config_virtual_servers.html#security[Virtual Servers].
+
+TLS material is loaded when a worker process starts, before chroot and
+setuid. A graceful restart (SIGHUP to `cherokee`, `cherokee-tweak
+restart` or `systemctl reload`, depending on how the server is
+supervised) starts a new worker that reads the configuration,
+certificates, keys, CA lists and ticket keys again while the old
+worker finishes its connections with the TLS state they negotiated.
+That is how certificates are rotated: replace the files and restart
+gracefully. A standalone `cherokee-worker` has no supervisor; its
+graceful restart request drains connections and exits, so it relies on
+its service manager to start it again.
 
 Optional PEM files with custom DH parameters can be set with
 `server!tls!dh_param2048` and `server!tls!dh_param4096`. These are used

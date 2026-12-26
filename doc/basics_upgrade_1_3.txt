@@ -24,6 +24,14 @@ is, and no upgrade script or admin pass is needed.
   includes 3DES, RC4, CBC-SHA1 or static RSA suites, and TLS 1.3 cipher
   suites can be set with `server!tls!ciphersuites`.
 
+* Encrypted TLS private keys are no longer prompted for at startup.
+  Configure `vserver!N!ssl_certificate_key_password_file` with an
+  owner-only (0600) single-line password file; an encrypted key without
+  one now fails startup instead of waiting for a terminal. Startup also
+  logs warnings for group or world readable key files and for expired,
+  not yet valid, expiring-soon or chain-incomplete certificates; the
+  server still starts for those warnings.
+
 * On BSD and macOS the kqueue poller no longer re-activates idle
   connections on stale readiness events, so connection timeouts work
   as configured again.

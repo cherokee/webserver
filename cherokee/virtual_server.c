@@ -93,6 +93,7 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 	n->verify_depth = 1;
 	cherokee_buffer_init (&n->server_cert);
 	cherokee_buffer_init (&n->server_key);
+	cherokee_buffer_init (&n->server_key_password_file);
 	cherokee_buffer_init (&n->certs_ca);
 	cherokee_buffer_init (&n->ssl_ocsp_responder);
 
@@ -123,6 +124,7 @@ cherokee_virtual_server_free (cherokee_virtual_server_t *vserver)
 {
 	cherokee_buffer_mrproper (&vserver->server_cert);
 	cherokee_buffer_mrproper (&vserver->server_key);
+	cherokee_buffer_mrproper (&vserver->server_key_password_file);
 	cherokee_buffer_mrproper (&vserver->certs_ca);
 	cherokee_buffer_mrproper (&vserver->ssl_ocsp_responder);
 	cherokee_buffer_mrproper (&vserver->ciphers);
@@ -1196,6 +1198,10 @@ configure_virtual_server_property (cherokee_config_node_t *conf, void *data)
 
 	} else if (equal_buf_str (&conf->key, "ssl_certificate_key_file")) {
 		cherokee_buffer_add_buffer (&vserver->server_key, &conf->val);
+
+	} else if (equal_buf_str (&conf->key, "ssl_certificate_key_password_file")) {
+		cherokee_buffer_clean      (&vserver->server_key_password_file);
+		cherokee_buffer_add_buffer (&vserver->server_key_password_file, &conf->val);
 
 	} else if (equal_buf_str (&conf->key, "ssl_ca_list_file")) {
 		cherokee_buffer_add_buffer (&vserver->certs_ca, &conf->val);

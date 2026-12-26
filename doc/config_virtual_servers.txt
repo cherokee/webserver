@@ -505,15 +505,29 @@ image::media/images/admin_vserver_security.png[Certificates]
 If you want HTTPS to work, you must remember this:
 
 . Providing the PEM-encoded `Certificate` and `Certificate key` files
-  is mandatory. The `CA List` is a single file with the trusted CA
-  certificates concatenated, used to verify client certificates. It is
-  required when client certificates are validated (`accept` or
-  `require`) and optional for `tolerate` (which requests a certificate
-  but accepts any result). The `Client Certs. Request` field selects
-  `skip`, `tolerate`, `accept` or `require`; startup fails if `accept`
-  or `require` is configured without a `CA List`. You can read more
-  about link:cookbook_ssl.html#ssl-support[enabling SSL support] on the
+  is mandatory. If the private key is encrypted, configure
+  `ssl_certificate_key_password_file` with the path to a single-line
+  password file; the file must be regular and accessible only by its
+  owner (mode 0600 or stricter) and is read before chroot and setuid.
+  An encrypted key without a password file fails startup; Cherokee
+  never prompts on a terminal. The `CA List` is a single file with the
+  trusted CA certificates concatenated, used to verify client
+  certificates. It is required when client certificates are validated
+  (`accept` or `require`) and optional for `tolerate` (which requests a
+  certificate but accepts any result). The `Client Certs. Request`
+  field selects `skip`, `tolerate`, `accept` or `require`; startup fails
+  if `accept` or `require` is configured without a `CA List`. You can
+  read more about
+  link:cookbook_ssl.html#ssl-support[enabling SSL support] on the
   SSL/TLS section of the documentation.
+
+. At startup Cherokee warns when the private key or a certificate chain
+  has problems that would otherwise only show up as client handshake
+  failures: group or world readable key files, expired or not yet valid
+  certificates (leaf or intermediate), a leaf certificate expiring within
+  30 days, and a certificate file that contains only the leaf of a
+  CA-issued certificate with no intermediates. These are log warnings;
+  the server still starts.
 
 . If you have several virtual servers, the `Security` section must be
   configured for the `default` virtual server besides any other
@@ -539,6 +553,7 @@ server-wide; see link:config_general.html#tls_policy[TLS policy].
 [cols="32%,68%",options="header"]
 |====================================================================
 |Setting                |Key and meaning
+|Key password file      |`ssl_certificate_key_password_file`: path to a single-line file holding the passphrase of an encrypted `ssl_certificate_key_file`. The file must be a regular file without group or other permissions (mode 0600 or stricter) and is read at startup before chroot and setuid; the passphrase is wiped after loading the key and never logged. Without this setting, an encrypted key fails startup instead of prompting.
 |Ciphers                |`ssl_ciphers`: OpenSSL cipher list for TLS 1.2 and older. The default list contains ECDHE/AEAD suites with forward secrecy and no 3DES, RC4, CBC-SHA1 or static RSA suites. An empty value also uses this secure default. TLS 1.3 suites are configured server-wide with `server!tls!ciphersuites`.
 |Server Preference      |`ssl_cipher_server_preference`: when on, the server's cipher order wins over the client's. Default on.
 |Client Certs. Request  |`ssl_client_certs`: `skip` (default), `tolerate`, `accept` or `require` client certificates. `tolerate` requests a certificate but accepts any result; `accept` validates a certificate if one is presented; `require` demands a valid certificate. `accept` and `require` require `ssl_ca_list_file`.

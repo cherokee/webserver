@@ -367,6 +367,9 @@ run-tests.py \
 344-TLS-OCSP-Failures.py \
 345-TLS-Ticket-Keys.py \
 346-TLS-Ticket-Key-Errors.py \
+347-TLS-Key-Password.py \
+348-TLS-Certificate-Diagnostics.py \
+349-TLS-Graceful-Reload.py \
 tls_helpers.py \
 ocsp_helpers.py \
 openssl.cnf \

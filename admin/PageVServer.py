@@ -44,6 +44,7 @@ URL_APPLY = '/vserver/content/apply'
 NOTE_NICKNAME         = N_('Nickname for the virtual server.')
 NOTE_CERT             = N_('This directive points to the PEM-encoded Certificate file for the server (Full path to the file)')
 NOTE_CERT_KEY         = N_('PEM-encoded Private Key file for the server (Full path to the file)')
+NOTE_CERT_KEY_PASSWORD = N_('Password file for an encrypted Certificate key (Full path to the file). It must be a regular single-line file readable only by its owner (mode 0600 or stricter). The passphrase is read at startup and never prompted for.')
 NOTE_CA_LIST          = N_('File containing the trusted CA certificates used to verify client certificates (Full path to the file). Required by the Accept and Require modes.')
 NOTE_CIPHERS          = N_('OpenSSL cipher list for TLS 1.2 and older. An empty value uses the built-in default: ECDHE/AEAD suites with forward secrecy and no 3DES, RC4, CBC-SHA1 or static RSA suites. TLS 1.3 cipher suites are configured server-wide in the Advanced section. <a target="_blank" href="https://docs.openssl.org/master/man1/openssl-ciphers/">Reference</a>.')
 NOTE_CIPHER_SERVER_PREFERENCE = N_('The cipher sequence that is specified by the server should have preference over the client preference. (Default: True).')
@@ -132,12 +133,26 @@ def validation_ca_list (text):
     text = validations.is_local_file_exists (text)
     return text
 
+def validation_key_password_file (text):
+    "Empty or an owner-only local file"
+    if not text:
+        return text
+    text = validations.is_local_file_exists (text)
+    try:
+        mode = os.stat (text).st_mode
+    except OSError:
+        raise ValueError, _('Path does not exist')
+    if mode & 0o077:
+        raise ValueError, _('The private key password file must be accessible only by its owner (chmod 0600)')
+    return text
+
 VALIDATIONS = [
     ("vserver![\d]+!user_dir",                   validations.is_safe_id),
     ("vserver![\d]+!document_root",              validations.is_dev_null_or_local_dir_exists),
     ("vserver![\d]+!post_max_len",               validations.is_positive_int),
     ("vserver![\d]+!ssl_certificate_file",       validations.is_local_file_exists),
     ("vserver![\d]+!ssl_certificate_key_file",   validations.is_valid_certkey),
+    ("vserver![\d]+!ssl_certificate_key_password_file", validation_key_password_file),
     ("vserver![\d]+!ssl_ca_list_file",           validation_ca_list),
     ("vserver![\d]+!ssl_verify_depth",           validations.is_positive_int),
     ("vserver![\d]+!ssl_ocsp_stapling_timeout",  validations.is_number_gt_0),
@@ -666,6 +681,7 @@ class SecutiryWidgetContent (CTK.Container):
         table = CTK.PropsTable()
         table.Add (_('Certificate'),     CTK.TextCfg ('%s!ssl_certificate_file'%(pre), True), _(NOTE_CERT))
         table.Add (_('Certificate key'), CTK.TextCfg ('%s!ssl_certificate_key_file'%(pre), True), _(NOTE_CERT_KEY))
+        table.Add (_('Certificate key password'), CTK.TextCfg ('%s!ssl_certificate_key_password_file'%(pre), False), _(NOTE_CERT_KEY_PASSWORD))
 
         submit = CTK.Submitter (url_apply)
         submit += table

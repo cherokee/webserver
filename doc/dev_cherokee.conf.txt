@@ -149,6 +149,7 @@ repeated priorities, since the behavior in these cases is undefined.
 |vserver!1!error_writer!type        |String   |Error log writer: file, exec, syslog or stderr
 |vserver!1!ssl_certificate_file     |Path     |TLS/SSL certificate file
 |vserver!1!ssl_certificate_key_file |Path     |TLS/SSL certificate key file
+|vserver!1!ssl_certificate_key_password_file |Path |Owner-only (0600) single-line password file for an encrypted certificate key
 |vserver!1!ssl_ca_list_file         |Path     |Trusted CA list for client certificate verification (required for accept/require)
 |vserver!1!ssl_client_certs         |String   |Client certificates: skip, tolerate, accept or require
 |vserver!1!ssl_ciphers              |String   |OpenSSL cipher list for TLS 1.2 and older (empty: secure default list)

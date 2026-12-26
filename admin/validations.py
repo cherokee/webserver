@@ -447,10 +447,6 @@ def has_no_double_quotes (value):
 
 def is_valid_certkey(value):
     is_local_file_exists(value)
-
-    cert_data = open(value, 'r').read()
-    if "ENCRYPTED" in cert_data:
-        raise UserWarning, (_('The private key contains a passphrase which has to be entered manually after launching the webserver.'), value)
     return value
 
 CIPHERSUITES_RE = re.compile (r'^TLS_[A-Z0-9_]+$')
