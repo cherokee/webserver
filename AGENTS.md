@@ -90,3 +90,35 @@ Key areas inside `cherokee/`:
 - `cherokee_bogonow_now`/`cherokee_bogonow_msec` are deliberately plain `volatile` time approximations; ThreadSanitizer flags their lock-free reads, but protecting them is not worth the request-path cost.  Time structs and strings remain under the bogotime rwlock.
 - Do not assume 32-bit/64-bit equivalence for pointer arithmetic, `size_t`, `unsigned long` (`strtoul` width) or struct field truncation. Use explicit casts and range checks.
 - Security-sensitive changes: keep commits focused with neutral messages, avoid confidential report details in repository history until coordinated publication allows it, and add regression tests for every changed behavior (or state clearly why a branch cannot be tested automatically, e.g. allocation-failure injection).
+
+## Commit messages
+
+A complete commit message is a hard requirement for every commit, including small fixes and documentation updates. Subject-only commits are not acceptable.
+
+- The subject line is one imperative sentence, at most 72 characters, with no trailing period.
+- Leave a blank line, then write one or more body paragraphs wrapped near 72 columns.
+- The body must explain, in this order or equivalently:
+  - the observed problem, failure mode, or motivation;
+  - the root cause if one was identified;
+  - what changed, why this design or behaviour was chosen, and any tradeoffs or limits;
+  - how the change was validated, including tests run and any branches that could not be tested automatically.
+- Keep one logical change per commit. Fold review refinements into the original commit instead of appending one-line follow-ups.
+- Credit contributors with standard git trailers in a final trailer
+  block separated from the body by a blank line, one trailer per line:
+  - `Reported-by: Name <email>` for people who reported the issue or
+    supplied reproduction and analysis. Include a requested GitHub
+    handle in parentheses, for example
+    `Reported-by: Weicheng Lin (@ct5ctl) <lin1079314004@gmail.com>`,
+    and keep the order requested by the reporters. Omit the email form
+    only when no address is known.
+  - `Co-authored-by: Name <email>` for authors of a ported or adapted
+    patch. Prefer a full name and email; when only a GitHub handle is
+    known, use `Co-authored-by: Name (https://github.com/handle)`.
+  - `Helped-by: Name <email>` for disclosure coordination when a report
+    names a coordinator.
+  - Do not use ad-hoc `Credit:` trailers; standard trailers are parsed
+    by git and preserved by tooling.
+- Do not put confidential advisory or coordination details, CVE
+  identifiers or trigger details in repository history before
+  publication is allowed. Add reporter or coordinator credit trailers
+  only after the owner approves them.
