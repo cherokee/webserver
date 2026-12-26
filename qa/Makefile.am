@@ -380,6 +380,7 @@ run-tests.py \
 357-Proxy-Chunked.py \
 358-Chunked-Bad-Framing.py \
 http_backend.py \
+tls_backend.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
