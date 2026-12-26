@@ -692,6 +692,9 @@ send_post_reset (cherokee_handler_proxy_t *hdl)
 	if (! hdl->pconn->post.do_buf_sent) {
 		/* The post information is not buffered. Thus, there
 		 * is no way to resend it to the back-end server.
+		 * Bodies are promoted to this mode by send_post()
+		 * after DEFAULT_READ_SIZE * 3 bytes have been
+		 * accumulated; a retry then fails with 502.
 		 */
 		TRACE (ENTRIES, "POST could not be recovered: %s\n", "fail");
 		return ret_not_found;

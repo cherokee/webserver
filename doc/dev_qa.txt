@@ -264,7 +264,13 @@ connection to the old worker keeps serving with the old certificate.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker and `LocalSupervisor` temporary-supervisor
-context managers.
+context managers.  Its plaintext counterpart `qa/http_backend.py` is a
+threaded HTTP back end that records each request's headers and raw or
+decoded body and can keep connections alive or drop early connections;
+test `357` uses it to check chunked forwarding with upstream keep-alive
+reuse, fragmented and empty bodies, conflicting client Content-Length
+handling, regular POST forwarding, retries, the upload limit and a
+follow-up request.
 
 Client side:
 
