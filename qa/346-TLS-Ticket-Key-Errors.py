@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
-                  SSL_CERT_FILE, SSL_CERT_KEY_FILE)
+                  CHEROKEE_THEMES, SSL_CERT_FILE, SSL_CERT_KEY_FILE)
 
 
 class Test (TestBase):
@@ -99,6 +99,7 @@ class Test (TestBase):
                          "server!pid_file = %s\n"
                          "server!module_dir = %s\n"
                          "server!module_deps = %s\n"
+                         "server!themes_dir = %s\n"
                          "server!tls = libssl\n"
                          "server!tls!ticket_key_file = %s\n"
                          "server!tls!ticket_key_generate = 1\n"
@@ -111,6 +112,7 @@ class Test (TestBase):
                          % (os.path.join (workdir, "pid"),
                             os.path.abspath (CHEROKEE_MODS),
                             os.path.abspath (CHEROKEE_DEPS),
+                            os.path.abspath (CHEROKEE_THEMES),
                             probe, workdir, SSL_CERT_FILE, SSL_CERT_KEY_FILE))
 
             # A worker in test mode exits with EXIT_OK_ONCE (2).
