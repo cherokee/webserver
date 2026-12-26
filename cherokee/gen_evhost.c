@@ -83,6 +83,15 @@ _render_document_root (cherokee_generic_evhost_t *evhost,
 {
 	ret_t ret;
 
+	/* The template variables are derived from the host name, so a
+	 * request without one (a missing or empty Host header) cannot be
+	 * mapped. Use the default document root instead.
+	 */
+	if (unlikely (cherokee_buffer_is_empty (&conn->host))) {
+		TRACE(ENTRIES, "No host name, using the default document root\n");
+		return ret_not_found;
+	}
+
 	/* Render the document root
 	 */
 	ret = cherokee_template_render (&evhost->tpl_document_root,

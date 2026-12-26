@@ -376,6 +376,7 @@ run-tests.py \
 353-Dirlist-Path-Escape.py \
 354-Location-Escape.py \
 355-EVHost-MD5.py \
+356-EVHost-No-Host.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
