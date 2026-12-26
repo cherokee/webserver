@@ -183,7 +183,8 @@ cherokee_flcache_req_get_cached (cherokee_flcache_t    *flcache,
 	ret_t                        ret;
 	cherokee_avl_flcache_node_t *entry = NULL;
 
-	/* Check the cache
+	/* Prefer a matching encoded variant and fall back to an identity
+	 * entry in the same tree traversal when no encoded match exists.
 	 */
 	ret = cherokee_avl_flcache_get (&flcache->request_map, conn, &entry);
 	if ((ret != ret_ok) || (entry == NULL)) {

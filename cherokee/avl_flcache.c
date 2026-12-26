@@ -73,10 +73,10 @@ node_new (cherokee_avl_flcache_node_t **node,
 
 	n->conn_ref    = NULL;
 	n->status      = flcache_status_undef;
-	n->ref_count   = 0;
-	n->file_size   = 0;
-	n->valid_until = TIME_MAX;
-	n->created_at  = cherokee_bogonow_now;
+	n->ref_count     = 0;
+	n->file_size     = 0;
+	n->valid_until   = TIME_MAX;
+	n->created_at    = cherokee_bogonow_now;
 
 	conn_to_node (conn, n);
 
@@ -184,7 +184,8 @@ cmp_query_string (cherokee_avl_flcache_node_t *A,
 
 static int
 cmp_encoding (cherokee_avl_flcache_node_t *A,
-              cherokee_avl_flcache_node_t *B)
+              cherokee_avl_flcache_node_t *B,
+              cherokee_boolean_t           skip_identity)
 {
 	ret_t                        ret;
 	int                          re;
@@ -203,8 +204,8 @@ cmp_encoding (cherokee_avl_flcache_node_t *A,
 			node   = B;
 			invert = false;
 		} else {
-			conn = B->conn_ref;
-			node = A;
+			conn   = B->conn_ref;
+			node   = A;
 			invert = true;
 		}
 
@@ -258,9 +259,14 @@ cmp_encoding (cherokee_avl_flcache_node_t *A,
 			}
 		}
 
-		/* Node isn't encoded
+		/* Node isn't encoded.  Reject it during the preference pass
+		 * so an encoded variant is tried first; the lookup records it
+		 * as the identity fallback if no encoded variant matches.
 		 */
 		if (cherokee_buffer_is_empty (&node->content_encoding)) {
+			if (skip_identity) {
+				return (invert) ? -1 : 1;
+			}
 			return 0;
 		}
 
@@ -272,6 +278,20 @@ cmp_encoding (cherokee_avl_flcache_node_t *A,
 	/* Comparing two nodes
 	 */
 	return cherokee_buffer_case_cmp_buf (&A->content_encoding, &B->content_encoding);
+}
+
+static int
+cmp_request_query (cherokee_avl_flcache_node_t *A,
+                   cherokee_avl_flcache_node_t *B)
+{
+	int re;
+
+	re = cmp_request (A, B);
+	if (re != 0) {
+		return re;
+	}
+
+	return cmp_query_string (A, B);
 }
 
 static int
@@ -288,23 +308,16 @@ node_cmp (cherokee_avl_flcache_node_t *A,
 	if (A == B)
 		return 0;
 
-	/* 1.- Request
+	/* 1.- Request and query string
 	 */
-	re = cmp_request (A, B);
+	re = cmp_request_query (A, B);
 	if (re != 0) {
 		return re;
 	}
 
-	/* 2.- Query String
+	/* 2.- Encoding
 	 */
-	re = cmp_query_string (A, B);
-	if (re != 0) {
-		return re;
-	}
-
-	/* 3.- Encoding
-	 */
-	re = cmp_encoding (A, B);
+	re = cmp_encoding (A, B, false);
 	if (re != 0) {
 		return re;
 	}
@@ -385,15 +398,62 @@ cherokee_avl_flcache_get (cherokee_avl_flcache_t       *avl,
                           cherokee_connection_t        *conn,
                           cherokee_avl_flcache_node_t **node)
 {
-	ret_t                       ret;
-	cherokee_avl_flcache_node_t tmp;
+	ret_t                        ret;
+	cherokee_avl_flcache_node_t  tmp;
+	cherokee_avl_flcache_node_t *fallback = NULL;
+	cherokee_avl_generic_node_t *cur;
 
 	tmp.conn_ref = conn;
+	ret = ret_not_found;
 
 	CHEROKEE_RWLOCK_READER (&avl->base_rwlock);
-	ret = cherokee_avl_generic_get (AVL_GENERIC(avl), AVL_GENERIC_NODE(&tmp), (void **)node);
-	CHEROKEE_RWLOCK_UNLOCK (&avl->base_rwlock);
 
+	/* Walk the tree once.  A strict encoding comparison rejects
+	 * unencoded nodes while searching for an encoded variant, but
+	 * remembers the first matching identity node as a fallback.
+	 */
+	cur = AVL_GENERIC(avl)->root;
+	while (cur != NULL) {
+		cherokee_avl_flcache_node_t *cand = AVL_FLCACHE_NODE(cur);
+		int                          re;
+
+		re = cmp_request_query (&tmp, cand);
+		if (re == 0) {
+			re = cmp_encoding (&tmp, cand, true);
+			if (re == 0) {
+				if (node != NULL) {
+					*node = cand;
+				}
+				ret = ret_ok;
+				break;
+			}
+			if ((fallback == NULL) &&
+			    cherokee_buffer_is_empty (&cand->content_encoding)) {
+				fallback = cand;
+			}
+		}
+
+		if (re < 0) {
+			if (! cur->left_child) {
+				break;
+			}
+			cur = cur->left;
+		} else {
+			if (! cur->right_child) {
+				break;
+			}
+			cur = cur->right;
+		}
+	}
+
+	if ((ret != ret_ok) && (fallback != NULL)) {
+		if (node != NULL) {
+			*node = fallback;
+		}
+		ret = ret_ok;
+	}
+
+	CHEROKEE_RWLOCK_UNLOCK (&avl->base_rwlock);
 	return ret;
 }
 
