@@ -292,6 +292,7 @@ validate_dn (cherokee_validator_ldap_props_t *props, char *dn, char *password)
 	if (re != LDAP_SUCCESS)
 		goto error;
 
+	ldap_unbind_s (conn);
 	return ret_ok;
 
 error:
@@ -389,12 +390,15 @@ cherokee_validator_ldap_check (cherokee_validator_ldap_t *ldap,
 	/* Check that it's right
 	 */
 	ret = validate_dn (props, dn, conn->validator->passwd.buf);
+	ldap_memfree (dn);
 	if (ret != ret_ok)
 		return ret;
 
-	/* Disconnect from the LDAP server
+	/* Disconnect from the LDAP server. The handle is released
+	 * even if the unbind fails, so it must not be used again.
 	 */
 	re = ldap_unbind_s (ldap->conn);
+	ldap->conn = NULL;
 	if (re != LDAP_SUCCESS)
 		return ret_error;
 
