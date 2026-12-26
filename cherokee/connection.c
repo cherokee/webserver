@@ -830,6 +830,43 @@ cherokee_connection_add_expiration_header (cherokee_connection_t *conn,
 
 
 static void
+build_response_header_location (cherokee_connection_t *conn,
+                                cherokee_buffer_t     *buffer)
+{
+	static const char  hex_chars[] = "0123456789ABCDEF";
+	const char        *p;
+	const char        *end;
+	const char        *chunk;
+	unsigned char      c;
+
+	/* The redirection address may be built from the unescaped request,
+	 * so control characters must be escaped to keep them out of the
+	 * response header.
+	 */
+	cherokee_buffer_add_str (buffer, "Location: ");
+
+	chunk = conn->redirect.buf;
+	end   = conn->redirect.buf + conn->redirect.len;
+
+	for (p = chunk; p < end; p++) {
+		c = (unsigned char) *p;
+		if (likely ((c >= 0x20) && (c != 0x7f))) {
+			continue;
+		}
+
+		cherokee_buffer_add      (buffer, chunk, (size_t)(p - chunk));
+		cherokee_buffer_add_char (buffer, '%');
+		cherokee_buffer_add_char (buffer, hex_chars[c >> 4]);
+		cherokee_buffer_add_char (buffer, hex_chars[c & 0x0f]);
+		chunk = p + 1;
+	}
+
+	cherokee_buffer_add     (buffer, chunk, (size_t)(end - chunk));
+	cherokee_buffer_add_str (buffer, CRLF);
+}
+
+
+static void
 build_response_header (cherokee_connection_t *conn,
                        cherokee_buffer_t     *buffer)
 {
@@ -915,9 +952,7 @@ build_response_header (cherokee_connection_t *conn,
 	/* Redirected connections
 	 */
 	if (conn->redirect.len >= 1) {
-		cherokee_buffer_add_str (buffer, "Location: ");
-		cherokee_buffer_add_buffer (buffer, &conn->redirect);
-		cherokee_buffer_add_str (buffer, CRLF);
+		build_response_header_location (conn, buffer);
 	}
 
 	/* Encoder headers
