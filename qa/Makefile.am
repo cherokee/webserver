@@ -373,6 +373,7 @@ run-tests.py \
 350-Wrapper-Support.py \
 351-Digest-Malformed.py \
 352-Dirlist-Large-Header.py \
+353-Dirlist-Path-Escape.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \

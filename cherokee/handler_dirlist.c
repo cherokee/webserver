@@ -871,20 +871,42 @@ static ret_t
 build_public_path (cherokee_handler_dirlist_t *dhdl, cherokee_buffer_t *buf)
 {
 	cherokee_connection_t *conn = HANDLER_CONN(dhdl);
+	cherokee_buffer_t       raw  = CHEROKEE_BUF_INIT;
+	ret_t                   ret  = ret_ok;
 
 	if (!cherokee_buffer_is_empty (&conn->userdir)) {
 		/* ~user local dir request
 		 */
-		cherokee_buffer_add_str (buf, "/~");
-		cherokee_buffer_add_buffer (buf, &conn->userdir);
+		ret = cherokee_buffer_add_str (&raw, "/~");
+		if (unlikely (ret != ret_ok))
+			goto out;
+
+		ret = cherokee_buffer_add_buffer (&raw, &conn->userdir);
+		if (unlikely (ret != ret_ok))
+			goto out;
 	}
 
 	if (cherokee_buffer_is_empty (&conn->request_original))
-		cherokee_buffer_add_buffer (buf, &conn->request);
+		ret = cherokee_buffer_add_buffer (&raw, &conn->request);
 	else
-		cherokee_buffer_add_buffer (buf, &conn->request_original);
+		ret = cherokee_buffer_add_buffer (&raw, &conn->request_original);
 
-	return ret_ok;
+	if (unlikely (ret != ret_ok))
+		goto out;
+
+	/* An empty raw path leaves the public directory empty. The HTML
+	 * helper rejects a buffer that was never allocated.
+	 */
+	if (cherokee_buffer_is_empty (&raw))
+		goto out;
+
+	/* The path is inserted into the HTML of the theme
+	 */
+	ret = cherokee_buffer_add_escape_html (buf, &raw);
+
+out:
+	cherokee_buffer_mrproper (&raw);
+	return ret;
 }
 
 
