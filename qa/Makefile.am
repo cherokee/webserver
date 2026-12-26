@@ -370,8 +370,12 @@ run-tests.py \
 347-TLS-Key-Password.py \
 348-TLS-Certificate-Diagnostics.py \
 349-TLS-Graceful-Reload.py \
+350-Wrapper-Support.py \
+351-Stability-Smoke.py \
 tls_helpers.py \
 ocsp_helpers.py \
+wrappers.py \
+tools/stability.py \
 openssl.cnf \
 ca-sign.cnf \
 int.ext \
@@ -464,6 +468,10 @@ test-ssl: $(QA_SSL_FIXTURES)
 	$(PYTHON) ./run-tests.py -s
 test: test-non-ssl test-ssl
 
+.PHONY: stress
+stress: $(QA_SSL_FIXTURES)
+	$(PYTHON) ./tools/stability.py
+
 DISTCLEANFILES += ssl-keys/set-1.pem ssl-keys/set-1.key ssl-keys/set-2.pem ssl-keys/set-2.key ssl-keys/ca.pem ssl-keys/ca.key ssl-keys/client.pem ssl-keys/client.key ssl-keys/client.csr
 DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
 	ssl-keys/chain.pem ssl-keys/chain-full.pem ssl-keys/chain.key ssl-keys/chain.csr \
@@ -475,6 +483,10 @@ DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
 
 else
 test: test-non-ssl
+
+.PHONY: stress
+stress:
+	$(PYTHON) ./tools/stability.py --scenarios http,chunked,failures
 endif
 
 test-non-ssl:
