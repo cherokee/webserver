@@ -597,6 +597,15 @@ vserver!1!ssl_certificate_key_file = %(key)s
 
 
 _DEFAULT_WRAPPER = object ()
+_default_server_threads = None
+
+
+def set_default_server_threads (threads):
+    """Set the default server thread count for private workers."""
+    global _default_server_threads
+    if threads is not None and threads < 1:
+        raise ValueError ("server threads must be at least 1")
+    _default_server_threads = threads
 
 
 class LocalServer:
@@ -665,6 +674,11 @@ class LocalServer:
         return "\n".join (lines)
 
     def _config (self):
+        extra_server = self.extra_server
+        if (_default_server_threads is not None and
+            "server!thread_number" not in extra_server):
+            extra_server = ("server!thread_number = %d\n%s"
+                            % (_default_server_threads, extra_server))
         lines = {
             "binds":         self._bind_lines (),
             "timeout":       self.timeout,
@@ -672,7 +686,7 @@ class LocalServer:
             "mods":          os.path.abspath (CHEROKEE_MODS),
             "deps":          os.path.abspath (CHEROKEE_DEPS),
             "themes":        os.path.abspath (CHEROKEE_THEMES),
-            "extra_server":  self.extra_server,
+            "extra_server":  extra_server,
             "www":           os.path.join (self.tempdir, "www"),
             "extra_vserver": self.extra_vserver,
             "cert":          os.path.abspath (SSL_CERT_FILE),

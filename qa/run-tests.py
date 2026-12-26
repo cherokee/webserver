@@ -22,6 +22,7 @@ import tempfile
 
 from base import *
 from help import *
+import tls_helpers
 import wrappers
 
 try:
@@ -137,6 +138,9 @@ if valgrind is not None:
         sys.exit(1)
     wrappers.set_active_wrapper (active_wrapper)
     delay += active_wrapper.startup_delay
+
+if srv_thds:
+    tls_helpers.set_default_server_threads (srv_thds)
 
 # Check the interpreters
 php_interpreter    = look_for_php()
