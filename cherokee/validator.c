@@ -178,12 +178,16 @@ cherokee_validator_parse_digest (cherokee_validator_t *validator,
 
 	/* Copy authentication string
 	 */
-	cherokee_buffer_add (&auth, str, str_len);
+	if (unlikely (cherokee_buffer_add (&auth, str, str_len) != ret_ok))
+		goto error;
 
 	entry = auth.buf;
 	end   = auth.buf + auth.len;
 
-	do {
+	/* Parse comma-separated entries. Every path either breaks or moves
+	 * entry past the current entry's following comma.
+	 */
+	for (;;) {
 		/* Skip some chars
 		 */
 		while ((*entry == CHR_SP) ||
@@ -216,6 +220,9 @@ cherokee_validator_parse_digest (cherokee_validator_t *validator,
 		} else if (equal_str (entry, "algorithm")) {
 			entry_buf = &validator->algorithm;
 		} else {
+			if (comma == NULL)
+				break;
+
 			entry = comma + 1;
 			continue;
 		}
@@ -226,7 +233,12 @@ cherokee_validator_parse_digest (cherokee_validator_t *validator,
 
 		equal = strchr (entry, '=');
 		if (equal == NULL) {
-			if (comma) *comma = ',';  /* [1] */
+			/* No value: skip the entry */
+			if (comma == NULL)
+				break;
+
+			*comma = ',';  /* [1] */
+			entry = comma + 1;
 			continue;
 		}
 
@@ -244,15 +256,17 @@ cherokee_validator_parse_digest (cherokee_validator_t *validator,
 
 		/* Copy the entry value
 		 */
-		cherokee_buffer_add (entry_buf, equal, len);
+		if (unlikely (cherokee_buffer_add (entry_buf, equal, len) != ret_ok))
+			goto error;
 
-		/* Resore [1], and prepare next loop
+		/* Restore [1], and prepare next loop
 		 */
-		if (comma)
-			*comma = ',';
-		entry = comma + 1;
+		if (comma == NULL)
+			break;
 
-	} while (comma != NULL);
+		*comma = ',';
+		entry = comma + 1;
+	}
 
 #if 0
 	printf ("nc           %s\n", validator->nc.buf);

@@ -371,6 +371,7 @@ run-tests.py \
 348-TLS-Certificate-Diagnostics.py \
 349-TLS-Graceful-Reload.py \
 350-Wrapper-Support.py \
+351-Digest-Malformed.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
