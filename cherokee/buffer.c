@@ -994,6 +994,9 @@ cherokee_buffer_cmp_buf (cherokee_buffer_t *A, cherokee_buffer_t *B)
 	else if (B->len > A->len)
 		return - (B->len - A->len);
 
+	if (B->len == 0)
+		return 0;
+
 	return strncmp (A->buf, B->buf, B->len);
 }
 
@@ -1013,6 +1016,9 @@ cherokee_buffer_case_cmp_buf (cherokee_buffer_t *A, cherokee_buffer_t *B)
 		return A->len - B->len;
 	else if (B->len > A->len)
 		return - (B->len - A->len);
+
+	if (B->len == 0)
+		return 0;
 
 	return strncasecmp (A->buf, B->buf, B->len);
 }
@@ -1423,7 +1429,7 @@ escape_with_table (cherokee_buffer_t *buffer,
 		if ((s_next - s) == 1) {
 
 			/* Check whether it has to be escaped */
-			if (is_char_escaped[*s >> 5] & (1 << (*s & 0x1f))) {
+			if (is_char_escaped[*s >> 5] & (1U << (*s & 0x1f))) {
 				n_escape++;
 			}
 		}
@@ -1457,7 +1463,7 @@ escape_with_table (cherokee_buffer_t *buffer,
 
 		/* Single-byte character */
 		} else {
-			if (is_char_escaped[*s >> 5] & (1 << (*s & 0x1f))) {
+			if (is_char_escaped[*s >> 5] & (1U << (*s & 0x1f))) {
 				*t++ = '%';
 				*t++ = hex_chars[*s >> 4];
 				*t++ = hex_chars[*s & 0xf];
@@ -1473,7 +1479,7 @@ escape_with_table (cherokee_buffer_t *buffer,
 
 #if 0
 	for (i=0; i<src->len; i++) {
-		if (is_char_escaped[*s >> 5] & (1 << (*s & 0x1f))) {
+		if (is_char_escaped[*s >> 5] & (1U << (*s & 0x1f))) {
 			*t++ = '%';
 			*t++ = hex_chars[*s >> 4];
 			*t++ = hex_chars[*s & 0xf];
