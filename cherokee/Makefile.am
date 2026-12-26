@@ -1153,7 +1153,8 @@ endif
 #
 cryptor_libssl = \
 cryptor_libssl.c \
-cryptor_libssl.h
+cryptor_libssl.h \
+cryptor_libssl_compat.h
 
 cryptor_libssl_dist = \
 cryptor_libssl_dh_2048.c \
@@ -1739,6 +1740,11 @@ CLEANFILES = \
 config.h
 
 EXTRA_DIST = \
+admin_request.c \
+admin_request.h \
+cherokee_show.c \
+fastcgi.deps \
+logger-protected.h \
 pcre/LICENCE \
 errors.py \
 error_list.py \

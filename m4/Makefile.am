@@ -5,6 +5,7 @@ po.m4
 
 EXTRA_DIST = \
 $(GETTEXT) \
+pkg.m4 \
 libwww.m4 \
 network.m4 \
 sendfile_samba.m4 \

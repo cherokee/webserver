@@ -15,23 +15,14 @@ PY_PRE = \
 configured.py.pre
 
 
-if INSTALL_ADMIN
 gen_data = $(PY_PRE:.py.pre=.py)
-endif
 
 generateddir = "$(datadir)/cherokee/admin"
-generated_DATA = $(gen_data)
 
-
-if INSTALL_ADMIN
 admin_scripts = server.py upgrade_config.py
-endif
 
 adminpydir = "$(datadir)/cherokee/admin"
-adminpy_SCRIPTS = $(admin_scripts)
 
-
-if INSTALL_ADMIN
 admin_data = \
 About.py \
 Auth.py \
@@ -69,7 +60,6 @@ SystemStatsWidgets.py \
 Wizard.py \
 XMLServerDigest.py \
 config_version.py \
-configured.py \
 consts.py \
 util.py \
 popen.py \
@@ -81,16 +71,16 @@ exception.html \
 help.html \
 theme.html
 
-endif
-
-adminpy_DATA = $(admin_data) $(html_data)
-
-if INSTALL_ADMIN
 template_data =
-endif
 
 adminhelpdir = "$(datadir)/cherokee/admin"
+
+if INSTALL_ADMIN
+generated_DATA = $(gen_data)
+adminpy_SCRIPTS = $(admin_scripts)
+adminpy_DATA = $(admin_data) $(html_data)
 adminhelp_DATA = $(template_data)
+endif
 
 EXTRA_DIST = \
 $(PY_PRE) \

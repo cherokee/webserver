@@ -291,7 +291,15 @@ $(doc_DATA) \
 $(doc_DATA:.html=.txt) \
 $(docmediacss_DATA) \
 $(docmediaimages_DATA) \
+media/js/toc.js \
+media/images/README.txt \
 test_docs.py
+
+dist-hook:
+	cd $(srcdir) && find build -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print | while read file; do \
+		$(MKDIR_P) "$(distdir)/$$(dirname $$file)" || exit 1; \
+		cp -p "$$file" "$(distdir)/$$file" || exit 1; \
+	done
 
 serve:
 	../cherokee/cherokee -r .

@@ -68,7 +68,12 @@ debian_testing_chroot.sh
 
 
 EXTRA_DIST =                    \
+README.rst                      \
+autogen.sh                      \
+censor-artwork.py               \
 contributing.md                 \
+mods-admin.sample               \
+pam.samba.m4                    \
 SECURITY.md                     \
 http-cherokee.xml               \
 cherokee.spec                   \
