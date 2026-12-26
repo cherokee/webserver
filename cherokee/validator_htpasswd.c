@@ -169,9 +169,10 @@ static ret_t
 validate_crypt (cherokee_connection_t *conn, const char *crypted)
 {
 	ret_t ret;
-	char  salt[CRYPT_SALT_LENGTH];
+	char  salt[CRYPT_SALT_LENGTH + 1];
 
 	memcpy (salt, crypted, CRYPT_SALT_LENGTH);
+	salt[CRYPT_SALT_LENGTH] = '\0';
 	ret = check_crypt (conn->validator->passwd.buf, salt, crypted);
 
 	return ret;
