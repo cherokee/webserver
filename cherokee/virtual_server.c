@@ -90,7 +90,8 @@ cherokee_virtual_server_new (cherokee_virtual_server_t **vserver, void *server)
 
 	/* TLS related
 	 */
-	n->verify_depth = 1;
+	n->verify_depth      = 1;
+	n->req_client_certs  = req_client_cert_skip;
 	cherokee_buffer_init (&n->server_cert);
 	cherokee_buffer_init (&n->server_key);
 	cherokee_buffer_init (&n->server_key_password_file);
