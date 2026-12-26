@@ -215,14 +215,26 @@ an SCGI back end over TLS through the shared source connection path;
 `342` covers server-side ALPN negotiation (no ALPN, `http/1.1`,
 `h2,http/1.1` and an `h2`-only offer over TLS 1.3 and TLS 1.2). `343`
 covers OCSP stapling (staple fetched from the certificate AIA URI,
-from an `ssl_ocsp_responder` override and per virtual server under SNI); `344` covers the failure
-modes (responder down fails open and is logged, late responder
-recovery, a hung responder not delaying other requests and timing out,
-a response signed by an unrelated certificate rejected, an https
-responder URL disabling stapling). `qa/ocsp_helpers.py` builds the
+from an `ssl_ocsp_responder` override and per virtual server under
+SNI); `344` covers the failure modes (responder down fails open and is
+logged, late responder recovery, a hung responder not delaying other
+requests and timing out, a response signed by an unrelated certificate
+rejected, an https responder URL disabling stapling).
+`qa/ocsp_helpers.py` builds the
 throwaway CA/leaf PKI and runs `openssl ocsp` as the local responder;
 it probes readiness with a real OCSP request because `openssl ocsp`
-exits on an empty connection.
+exits on an empty connection. `345` covers shared TLS ticket keys
+(`server!tls!ticket_key_file`) across `LocalServer.restart()` for TLS
+1.2 and TLS 1.3, rotation by replacing the file, the per-worker default
+without a key file, `ticket_key_generate` (mode 0600, exact library
+length, never overwritten), the loose-permission warning and
+`server!tls!session_timeout` (ticket lifetime hint). `346` covers the
+configuration errors (missing, wrong size, directory, FIFO, generate
+without a file, generate never overwriting a broken file, invalid
+timeouts) and that `cherokee-worker -t` creates no key file. The key
+length differs per TLS library (48 bytes up to OpenSSL 3.1 and in
+LibreSSL, 80 from OpenSSL 3.2), so `tls_helpers.ticket_key_length()`
+asks the worker for it via the error message of a one-byte probe file.
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker context manager.

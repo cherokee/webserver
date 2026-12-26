@@ -46,6 +46,11 @@
 #include "util.h"
 #include "server-protected.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #define ENTRIES "crypto,ssl"
 
 /* OpenSSL 1.1.0 and later perform automatic initialization and use
@@ -98,6 +103,17 @@
 # define CRYPTOR_HAS_OCSP 0
 #endif
 
+/* Static ticket keys are used by OpenSSL for TLS 1.2 and TLS 1.3
+ * stateless session tickets.  The expected length is queried from the
+ * library (48 bytes up to OpenSSL 3.1 and in LibreSSL, 80 from 3.2). */
+#if !defined(OPENSSL_NO_TLSEXT) && \
+    defined(SSL_CTRL_SET_TLSEXT_TICKET_KEYS) && \
+    defined(SSL_CTRL_GET_TLSEXT_TICKET_KEYS)
+# define CRYPTOR_HAS_TICKET_KEYS 1
+#else
+# define CRYPTOR_HAS_TICKET_KEYS 0
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -139,6 +155,9 @@ _free (cherokee_cryptor_libssl_t *cryp)
 		DH_free (dh_param_4096);
 		dh_param_4096 = NULL;
 	}
+
+	OPENSSL_cleanse (cryp->ticket_keys, sizeof (cryp->ticket_keys));
+	cherokee_buffer_mrproper (&cryp->ticket_key_file);
 
 #if !CRYPTOR_OPENSSL_MODERN
 	/* Release the legacy OpenSSL threading callback state.
@@ -246,14 +265,225 @@ ensure_dh_params (void)
 #endif
 
 
+#if CRYPTOR_HAS_TICKET_KEYS
+/* Read a static ticket key file.  `key_len` is the length the TLS
+ * library expects.  Returns ret_file_not_found when the file does not
+ * exist so callers can tell it apart from an unreadable or malformed
+ * file.
+ */
+static ret_t
+read_ticket_key_file (const char *path, unsigned char *keys, cuint_t key_len,
+                      char *err, size_t err_size)
+{
+	struct stat st;
+	int         fd;
+	ssize_t     n;
+	cuint_t     done;
+
+	/* O_NONBLOCK so a FIFO cannot block the startup before the
+	 * regular-file check below rejects it. */
+	fd = open (path, O_RDONLY | O_NONBLOCK);
+	if (fd < 0) {
+		if (errno == ENOENT) {
+			snprintf (err, err_size, "the file does not exist");
+			return ret_file_not_found;
+		}
+		snprintf (err, err_size, "%s", strerror (errno));
+		return ret_error;
+	}
+
+	if (fstat (fd, &st) != 0) {
+		snprintf (err, err_size, "%s", strerror (errno));
+		close (fd);
+		return ret_error;
+	}
+
+	if (! S_ISREG (st.st_mode)) {
+		close (fd);
+		snprintf (err, err_size, "not a regular file");
+		return ret_error;
+	}
+
+	if ((st.st_size < 0) || ((cullong_t) st.st_size != (cullong_t) key_len)) {
+		snprintf (err, err_size, "expected %d bytes, found %ld",
+		          (int) key_len, (long) st.st_size);
+		close (fd);
+		return ret_error;
+	}
+
+	done = 0;
+	while (done < key_len) {
+		n = read (fd, keys + done, (size_t) (key_len - done));
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			snprintf (err, err_size, "%s", strerror (errno));
+			close (fd);
+			return ret_error;
+		}
+		if (n == 0)
+			break;
+		done += (cuint_t) n;
+	}
+	close (fd);
+
+	if (done != key_len) {
+		snprintf (err, err_size, "short read: %d of %d bytes",
+		          (int) done, (int) key_len);
+		return ret_error;
+	}
+
+	if ((st.st_mode & 0077) != 0)
+		LOG_WARNING (CHEROKEE_ERROR_SSL_TICKET_KEY_PERMS, path);
+
+	return ret_ok;
+}
+
+/* Create the configured ticket key file when it is missing.  The key is
+ * written to a temporary file in the same directory and linked into
+ * place, so readers never see a partial key and an existing file (for
+ * example one created by a racing worker) is never replaced.
+ */
+static ret_t
+create_ticket_key_file (const char *path, unsigned char *keys, cuint_t key_len,
+                        char *err, size_t err_size)
+{
+	cherokee_buffer_t tmp = CHEROKEE_BUF_INIT;
+	int               fd;
+	ssize_t           n;
+	cuint_t           done;
+	ret_t             ret = ret_error;
+
+	if (RAND_bytes (keys, (int) key_len) != 1) {
+		snprintf (err, err_size, "cannot generate random key bytes");
+		return ret_error;
+	}
+
+	if (cherokee_buffer_add_va (&tmp, "%s.tmp.%ld", path, (long) getpid ()) != ret_ok) {
+		cherokee_buffer_mrproper (&tmp);
+		snprintf (err, err_size, "out of memory");
+		return ret_error;
+	}
+
+	fd = open (tmp.buf, O_WRONLY | O_CREAT | O_EXCL, 0600);
+	if (fd < 0) {
+		snprintf (err, err_size, "cannot create '%s': %s", tmp.buf, strerror (errno));
+		goto out;
+	}
+
+	/* The mode passed to open() is masked by the umask; the key file
+	 * must stay private to its owner. */
+	if (fchmod (fd, 0600) != 0) {
+		snprintf (err, err_size, "cannot set the mode of '%s': %s",
+		          tmp.buf, strerror (errno));
+		close (fd);
+		unlink (tmp.buf);
+		goto out;
+	}
+
+	done = 0;
+	while (done < key_len) {
+		n = write (fd, keys + done, (size_t) (key_len - done));
+		if (n <= 0) {
+			if ((n < 0) && (errno == EINTR))
+				continue;
+			snprintf (err, err_size, "cannot write '%s': %s",
+			          tmp.buf, (n < 0) ? strerror (errno) : "short write");
+			close (fd);
+			unlink (tmp.buf);
+			goto out;
+		}
+		done += (cuint_t) n;
+	}
+
+	if (close (fd) != 0) {
+		snprintf (err, err_size, "cannot write '%s': %s", tmp.buf, strerror (errno));
+		unlink (tmp.buf);
+		goto out;
+	}
+
+	if (link (tmp.buf, path) == 0) {
+		unlink (tmp.buf);
+		ret = ret_ok;
+		goto out;
+	}
+
+	if (errno == EEXIST) {
+		/* Another worker created the file first; use its key. */
+		unlink (tmp.buf);
+		ret = read_ticket_key_file (path, keys, key_len, err, err_size);
+		goto out;
+	}
+
+	snprintf (err, err_size, "cannot link '%s' to '%s': %s",
+	          tmp.buf, path, strerror (errno));
+	unlink (tmp.buf);
+
+out:
+	cherokee_buffer_mrproper (&tmp);
+	return ret;
+}
+
+/* Load (or create) the configured ticket key once per worker, on the
+ * first TLS virtual server.  With no file configured the library keeps
+ * its own random per-context keys.
+ */
+static ret_t
+ensure_ticket_keys (cherokee_cryptor_libssl_t *cryp, cuint_t key_len)
+{
+	char  err[256];
+	ret_t ret;
+
+	if (cryp->ticket_keys_loaded) {
+		if (cryp->ticket_keys_len != key_len) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_CONFIG,
+			              "inconsistent ticket key length between TLS contexts");
+			return ret_error;
+		}
+		return ret_ok;
+	}
+
+	ret = read_ticket_key_file (cryp->ticket_key_file.buf, cryp->ticket_keys,
+	                            key_len, err, sizeof (err));
+	if ((ret == ret_file_not_found) && cryp->ticket_key_generate) {
+		TRACE (ENTRIES, "Creating ticket key file '%s'\n", cryp->ticket_key_file.buf);
+		ret = create_ticket_key_file (cryp->ticket_key_file.buf, cryp->ticket_keys,
+		                              key_len, err, sizeof (err));
+		if (ret != ret_ok) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_CREATE,
+			              cryp->ticket_key_file.buf, err);
+			return ret_error;
+		}
+		cryp->ticket_keys_len    = key_len;
+		cryp->ticket_keys_loaded = true;
+		return ret_ok;
+	}
+
+	if (ret != ret_ok) {
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_READ,
+		              cryp->ticket_key_file.buf, err);
+		return ret_error;
+	}
+
+	TRACE (ENTRIES, "Loaded ticket key file '%s'\n", cryp->ticket_key_file.buf);
+	cryp->ticket_keys_len    = key_len;
+	cryp->ticket_keys_loaded = true;
+	return ret_ok;
+}
+#endif /* CRYPTOR_HAS_TICKET_KEYS */
+
+
 static ret_t
 _configure (cherokee_cryptor_t     *cryp,
             cherokee_config_node_t *conf,
             cherokee_server_t      *srv)
 {
-	ret_t ret;
+	cherokee_cryptor_libssl_t *cryp_ssl = CRYPTOR_SSL(cryp);
+	cherokee_buffer_t         *buf;
+	cherokee_boolean_t         bval;
+	int                        ival;
+	ret_t                      ret;
 
-	UNUSED(cryp);
 	UNUSED(srv);
 
 	ret = try_read_dh_param (conf, &dh_param_2048, 2048);
@@ -263,6 +493,51 @@ _configure (cherokee_cryptor_t     *cryp,
 	ret = try_read_dh_param (conf, &dh_param_4096, 4096);
 	if (ret != ret_ok)
 		return ret;
+
+	/* Shared session ticket keys and session timeout.  Only the
+	 * settings are read here; the key file is loaded (or created) on
+	 * the first TLS virtual server, after daemonizing and before
+	 * chroot/setuid, so testing the configuration has no side effects.
+	 */
+	if (cherokee_config_node_read (conf, "ticket_key_file", &buf) == ret_ok) {
+		cherokee_buffer_clean (&cryp_ssl->ticket_key_file);
+		if (! cherokee_buffer_is_empty (buf))
+			cherokee_buffer_add_buffer (&cryp_ssl->ticket_key_file, buf);
+	}
+
+	ret = cherokee_config_node_read_bool (conf, "ticket_key_generate", &bval);
+	if (ret == ret_ok) {
+		cryp_ssl->ticket_key_generate = bval;
+	} else if (ret == ret_error) {
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_CONFIG,
+		              "ticket_key_generate must be 0 or 1");
+		return ret_error;
+	}
+
+	if (cryp_ssl->ticket_key_generate && cherokee_buffer_is_empty (&cryp_ssl->ticket_key_file)) {
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_CONFIG,
+		              "ticket_key_generate requires ticket_key_file");
+		return ret_error;
+	}
+
+#if !CRYPTOR_HAS_TICKET_KEYS
+	if ((! cherokee_buffer_is_empty (&cryp_ssl->ticket_key_file)) ||
+	    cryp_ssl->ticket_key_generate)
+	{
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_TICKET_KEY_CONFIG,
+		              "this TLS library does not support static ticket keys");
+		return ret_error;
+	}
+#endif
+
+	if (cherokee_config_node_read (conf, "session_timeout", &buf) == ret_ok) {
+		ret = cherokee_atoi (buf->buf, &ival);
+		if ((ret != ret_ok) || (ival <= 0)) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_SESSION_TIMEOUT, buf->buf);
+			return ret_error;
+		}
+		cryp_ssl->session_timeout = (cuint_t) ival;
+	}
 
 	/* The legacy temporary-DH callback only reads these pointers during
 	 * handshakes, so prepare them once before worker threads start. On
@@ -853,7 +1128,44 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	 * megabytes at most per virtual server.
 	 */
 	SSL_CTX_sess_set_cache_size (n->context, 2048);
-	SSL_CTX_set_timeout (n->context, 300);
+
+	/* Ticket keys and the session timeout are server-wide: OpenSSL
+	 * builds and reads TLS 1.3 tickets and takes the session timeout
+	 * from session_ctx, which SSL_set_SSL_CTX() (SNI) does not change,
+	 * so a per-virtual-server value could not take effect. */
+	{
+		cherokee_cryptor_libssl_t *cryp_ssl = CRYPTOR_SSL(cryp);
+
+		SSL_CTX_set_timeout (n->context, (long) cryp_ssl->session_timeout);
+
+#if CRYPTOR_HAS_TICKET_KEYS
+		if (! cherokee_buffer_is_empty (&cryp_ssl->ticket_key_file)) {
+			long key_len;
+
+			key_len = SSL_CTX_get_tlsext_ticket_keys (n->context, NULL, 0);
+			if ((key_len <= 0) ||
+			    (key_len > (long) sizeof (cryp_ssl->ticket_keys)))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_SSL_TICKET_KEY_CONFIG,
+				           "the TLS library reported an unsupported ticket key length");
+				goto error;
+			}
+
+			if (ensure_ticket_keys (cryp_ssl, (cuint_t) key_len) != ret_ok)
+				goto error;
+
+			if (SSL_CTX_set_tlsext_ticket_keys (n->context, cryp_ssl->ticket_keys,
+			                                    (int) cryp_ssl->ticket_keys_len) != 1)
+			{
+				OPENSSL_LAST_ERROR (error, sizeof (error));
+				LOG_ERROR (CHEROKEE_ERROR_SSL_TICKET_KEY_READ,
+				           cryp_ssl->ticket_key_file.buf,
+				           "cannot install the ticket keys in the TLS context");
+				goto error;
+			}
+		}
+#endif
+	}
 
 
 #ifndef OPENSSL_NO_TLSEXT
@@ -2144,6 +2456,11 @@ cherokee_cryptor_libssl_new (cherokee_cryptor_libssl_t **cryp)
 	ret = cherokee_cryptor_init_base (CRYPTOR(n), PLUGIN_INFO_PTR(libssl));
 	if (ret != ret_ok)
 		return ret;
+
+	cherokee_buffer_init (&n->ticket_key_file);
+	n->ticket_key_generate = false;
+	n->session_timeout     = CRYPTOR_SESSION_TIMEOUT_DEFAULT;
+	n->ticket_keys_loaded  = false;
 
 	MODULE(n)->free         = (module_func_free_t) _free;
 	CRYPTOR(n)->configure   = (cryptor_func_configure_t) _configure;

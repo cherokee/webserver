@@ -1422,6 +1422,26 @@ e('SSL_OCSP_NO_TLS',
   title = "OCSP stapling is enabled for vserver '%s' but it has no TLS certificate configured",
   desc  = "ssl_ocsp_stapling has no effect on virtual servers that do not serve TLS. Configure ssl_certificate_file and ssl_certificate_key_file or disable ssl_ocsp_stapling.")
 
+e('SSL_TICKET_KEY_CONFIG',
+  title = "TLS ticket key configuration error: %s",
+  desc  = "Check the server!tls!ticket_key_file and server!tls!ticket_key_generate settings. A configured ticket key file must exist, be a regular file holding exactly the number of random bytes the TLS library expects (48 for OpenSSL 1.x, 3.0 and LibreSSL; 80 for OpenSSL 3.2 and newer) and be usable by a TLS library that supports static ticket keys.")
+
+e('SSL_TICKET_KEY_READ',
+  title = "Cannot read the TLS ticket key file '%s': %s",
+  desc  = "The file configured with server!tls!ticket_key_file must be a regular file holding exactly the random bytes the TLS library expects (for example the output of 'openssl rand 48', or 80 bytes on OpenSSL 3.2 and newer), readable by the user running the server. Set server!tls!ticket_key_generate to 1 to create it automatically when it is missing.")
+
+e('SSL_TICKET_KEY_CREATE',
+  title = "Cannot create the TLS ticket key file '%s': %s",
+  desc  = "server!tls!ticket_key_generate creates the configured file with mode 0600 when it is missing. The file could not be created or linked into place; check that the directory exists and is writable by the user running the server.")
+
+e('SSL_TICKET_KEY_PERMS',
+  title = "TLS ticket key file '%s' is accessible by group or others",
+  desc  = "Anyone who can read the ticket key can decrypt and forge session tickets. Restrict the file to its owner with chmod 0600.")
+
+e('SSL_SESSION_TIMEOUT',
+  title = "Invalid TLS session timeout '%s': it must be a positive number of seconds",
+  desc  = "server!tls!session_timeout sets the session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3. The default is 300.")
+
 e('SSL_SW_DEFAULT',
   title = "SSL_write: unknown errno: ${errno}",
   desc  = SYSTEM_ISSUE)

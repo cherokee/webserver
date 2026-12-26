@@ -56,6 +56,7 @@
 #include <openssl/x509v3.h>
 #include <openssl/rand.h>
 #include <openssl/conf.h>
+#include <openssl/crypto.h>
 
 #ifndef OPENSSL_NO_TLSEXT
 # ifndef SSL_CTRL_SET_TLSEXT_HOSTNAME
@@ -65,8 +66,23 @@
 
 /* Data types
  */
+
+/* Static ticket key material: the TLS library reports its length at
+ * runtime (48 bytes on OpenSSL 1.x, 3.0 and LibreSSL; 80 on OpenSSL 3.2
+ * and newer).  This is the largest layout we accept. */
+#define CRYPTOR_TICKET_KEY_MAX          128
+
+/* Matches OpenSSL's own default session timeout in seconds. */
+#define CRYPTOR_SESSION_TIMEOUT_DEFAULT 300
+
 typedef struct {
 	cherokee_cryptor_t          base;
+	cherokee_buffer_t           ticket_key_file;
+	cherokee_boolean_t          ticket_key_generate;
+	cuint_t                     session_timeout;
+	cherokee_boolean_t          ticket_keys_loaded;
+	cuint_t                     ticket_keys_len;
+	unsigned char               ticket_keys[CRYPTOR_TICKET_KEY_MAX];
 } cherokee_cryptor_libssl_t;
 
 typedef struct {

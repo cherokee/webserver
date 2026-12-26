@@ -215,6 +215,17 @@ ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM
     values are unsupported and fall back to automatic selection with a
     warning.
 
+  . Session resumption across a graceful restart needs a static ticket
+    key file (`server!tls!ticket_key_file`): each worker process
+    otherwise generates its own random keys, so tickets issued by the
+    old worker are not accepted by the new one. The file holds the raw
+    key bytes the TLS library expects (48 up to OpenSSL 3.1 and in
+    LibreSSL, 80 from OpenSSL 3.2; for example the output of
+    `openssl rand 48` or `openssl rand 80`), mode 0600.
+    `server!tls!ticket_key_generate` creates it when missing. The
+    ticket lifetime is `server!tls!session_timeout` seconds (default
+    300); both settings are server-wide, not per virtual server.
+
   . OCSP stapling (`ssl_ocsp_stapling = 1`, off by default) makes the
     server fetch an OCSP response for its certificate and staple it to
     the TLS handshake, so clients do not have to contact the CA

@@ -35,13 +35,38 @@ Protocol versions and TLS 1.3 cipher suites are configured server-wide:
 |`server!tls!protocol!TLSv1_3`    |Allow TLS 1.3 (default: on)
 |`server!tls!ciphersuites`        |OpenSSL TLS 1.3 cipher-suite list. Default: `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`
 |`server!tls!timeout_handshake`   |TLS handshake timeout in seconds (default 15; 0 disables the dedicated timeout)
+|`server!tls!session_timeout`     |Session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3 (default 300)
+|`server!tls!ticket_key_file`     |Optional file with the static session ticket key shared by worker processes (see below)
+|`server!tls!ticket_key_generate` |Create `ticket_key_file` (mode 0600) when it is missing (default: off; an existing file is never overwritten)
 |====================================================================
 
 SSLv2 and SSLv3 are always disabled; the old `protocol!SSLv2` and
 `protocol!SSLv3` keys are ignored. By default Cherokee accepts only
 TLS 1.2 and TLS 1.3. Protocol settings and TLS 1.3 cipher suites are
 server-wide because OpenSSL selects the protocol version and TLS 1.3
-cipher suite before SNI switches to a virtual server context.
+cipher suite before SNI switches to a virtual server context. Session
+timeouts and ticket keys are server-wide too: OpenSSL takes them from
+the TLS context the connection was created on, which the SNI switch
+does not replace.
+
+Cherokee runs one worker process at a time, with the old and the new
+worker overlapping during a graceful restart. Session resumption
+through TLS 1.2 tickets and TLS 1.3 tickets normally stays within one
+worker process, because each worker generates its own random ticket
+keys. Setting `server!tls!ticket_key_file` to a file of static key
+material makes every worker use the same keys, so sessions resume
+across a restart until the ticket lifetime (`server!tls!session_timeout`)
+expires. The file must hold exactly the random bytes the TLS library
+expects: 48 bytes (16 name + 16 HMAC + 16 AES) up to OpenSSL 3.1 and
+in LibreSSL, 80 bytes from OpenSSL 3.2. It is read before chroot and
+before privileges are dropped, like the certificates, and should be
+readable only by the server user (mode 0600; a warning is logged
+otherwise). With `server!tls!ticket_key_generate` on, a missing file is
+created atomically with random bytes and mode 0600. An unreadable or
+malformed configured key file stops server startup with an error.
+Rotating the key is replacing the file and restarting gracefully; old
+tickets stop resuming at that point. Stateful TLS 1.2 session IDs are
+kept per worker process and do not carry over.
 Per-virtual-server TLS settings (`ssl_ciphers` for TLS 1.2 and older,
 client certificate verification, certificate/key files and DH
 parameters) are described in

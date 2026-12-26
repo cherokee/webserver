@@ -159,6 +159,24 @@ image::media/images/admin_advanced4.png[Cherokee Admin interface]
   that select the matching `ssl_dh_length`. The old 512/1024-bit
   parameters are unsupported: when configured they are ignored with a
   warning and automatic selection is used.
+* Session timeout:
+  Session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3
+  (`server!tls!session_timeout`, default 300). Applies server-wide:
+  OpenSSL takes the timeout from the context a connection starts on,
+  which SNI does not change.
+* Ticket key file:
+  Optional path to a file with static session ticket keys shared by
+  worker processes, so sessions resume across a graceful restart. The
+  file is read before chroot and must contain exactly the random bytes
+  the TLS library expects (48 bytes up to OpenSSL 3.1 and in LibreSSL,
+  80 bytes from OpenSSL 3.2), with mode 0600. Leave it empty for
+  per-worker random keys. See link:config_general.html#tls_policy[TLS
+  policy].
+* Generate ticket key:
+  When enabled (`server!tls!ticket_key_generate`), create the configured
+  ticket key file with mode 0600 if it is missing. An existing file is
+  never overwritten, and an unreadable or malformed file stops startup
+  with an error.
 
 .TLS
 image::media/images/admin_advanced5.png[Cherokee Admin interface]

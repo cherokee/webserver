@@ -98,6 +98,28 @@ Policy notes that are easy to get wrong:
   `SSL_set_SSL_CTX()` does not copy context options, verify mode or
   verify depth. `client_CA`/cipher selection are updated for the new
   context as well.
+* Session tickets: `server!tls!ticket_key_file` (with optional
+  `server!tls!ticket_key_generate`) installs one static ticket key on
+  every vserver `SSL_CTX` through `SSL_CTX_set_tlsext_ticket_keys()`,
+  so tickets survive a worker replacement (graceful restart starts a
+  new `cherokee-worker` while the old one drains). Only settings are
+  parsed in `_configure()`; the key file is read (or atomically
+  created: temp file 0600 + `link()`, never overwriting) once on the
+  first `_vserver_new()`, which runs after daemonizing and before
+  chroot/setuid, and `cherokee-worker -t` never touches it. The key
+  length is queried from the library with
+  `SSL_CTX_get_tlsext_ticket_keys(ctx, NULL, 0)` because it changed
+  from 48 bytes (OpenSSL <= 3.1, LibreSSL) to 80 (OpenSSL >= 3.2).
+  A configured file that is missing, not a regular file (`S_ISREG`;
+  opened with `O_NONBLOCK` so a FIFO cannot hang startup), unreadable
+  or the wrong size fails startup; loose permission bits only log a
+  warning. Unset means OpenSSL's per-context random keys (resumption
+  stays per worker). Ticket keys and `server!tls!session_timeout`
+  (default 300, replacing the hard-coded `SSL_CTX_set_timeout`) are
+  server-wide because OpenSSL builds TLS 1.3 tickets and takes the
+  session timeout from `s->session_ctx`, which `SSL_set_SSL_CTX()`
+  (SNI) does not change. Key bytes are cleansed on free and never
+  logged.
 * ALPN (RFC 7301) is installed on every TLS context
   (`SSL_CTX_set_alpn_select_cb()` in `_vserver_new()`): the server
   offers only `http/1.1` and refuses an offer without it with the fatal

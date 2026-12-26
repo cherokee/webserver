@@ -61,6 +61,8 @@ VALIDATIONS = [
     ("server!tls!timeout_handshake",  validations.is_positive_int),
     ("server!tls!dh_param2048",       validations.is_local_file_exists),
     ("server!tls!dh_param4096",       validations.is_local_file_exists),
+    ("server!tls!session_timeout",    validations.is_number_gt_0),
+    ("server!tls!ticket_key_generate", validations.is_boolean),
 ]
 
 WARNING = N_("""<p><b>WARNING</b>: This section contains advanced
@@ -96,6 +98,9 @@ NOTE_TLS_TLSv1_1  = N_('Allow clients to use TLS version 1.1 (Default: No)')
 NOTE_TLS_TLSv1_2  = N_('Allow clients to use TLS version 1.2 (Default: Yes)')
 NOTE_TLS_TLSv1_3  = N_('Allow clients to use TLS version 1.3 (Default: Yes)')
 NOTE_TLS_CIPHERSUITES = N_('Colon-separated OpenSSL list of TLS 1.3 cipher suites. Leave empty for the default AES-GCM and ChaCha20-Poly1305 suites. TLS 1.3 suites are negotiated before the virtual server is known, so they are server-wide and cannot be set per virtual server.')
+NOTE_TLS_SESSION_TIMEOUT = N_('TLS session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3. Default: 300. A longer value lets clients resume sessions for longer, at the cost of a longer resumption window.')
+NOTE_TLS_TICKET_KEY_FILE = N_('Optional path to a file with the static session ticket key shared by worker processes, so sessions resume across restarts. The file must contain the random key bytes the TLS library expects (48 bytes up to OpenSSL 3.1 and in LibreSSL, 80 from OpenSSL 3.2) and be readable only by the server user (0600). Leave empty for per-worker random keys.')
+NOTE_TLS_TICKET_KEY_GENERATE = N_('When enabled, create the configured ticket key file with mode 0600 if it does not exist. An existing file is never overwritten.')
 
 HELPS = [('config_advanced', N_('Advanced'))]
 
@@ -184,6 +189,9 @@ class TLSWidget (CTK.Container):
         table.Add (_('Handshake Timeout'),        CTK.TextCfg('server!tls!timeout_handshake', True), _(NOTE_TLS_TIMEOUT))
         table.Add (_('DH parameters: 2048 bits'), CTK.TextCfg('server!tls!dh_param2048', True), _(NOTE_DH2048))
         table.Add (_('DH parameters: 4096 bits'), CTK.TextCfg('server!tls!dh_param4096', True), _(NOTE_DH4096))
+        table.Add (_('Session Timeout'),          CTK.TextCfg('server!tls!session_timeout', True, {'size': 5}), _(NOTE_TLS_SESSION_TIMEOUT))
+        table.Add (_('Ticket key file'),          CTK.TextCfg('server!tls!ticket_key_file', True), _(NOTE_TLS_TICKET_KEY_FILE))
+        table.Add (_('Generate ticket key'),      CTK.CheckCfgText('server!tls!ticket_key_generate', False, _('Enable')), _(NOTE_TLS_TICKET_KEY_GENERATE))
 
         self += CTK.RawHTML ("<h2>%s</h2>" %(_('TLS')))
         self += CTK.Indenter(table)

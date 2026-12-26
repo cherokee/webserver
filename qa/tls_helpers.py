@@ -18,6 +18,7 @@ Layout, top to bottom:
 
 import errno
 import os
+import re
 import shutil
 import signal
 import socket
@@ -872,3 +873,24 @@ class LocalServer:
     def __exit__ (self, exc_type, exc_value, traceback):
         self.stop ()
         return False
+
+# ---------------------------------------------------------------------------
+# Ticket key helpers
+
+def ticket_key_length (workdir):
+    """Return the static ticket key length the built worker expects.
+
+    The length depends on the TLS library the worker is linked with (48
+    bytes up to OpenSSL 3.1 and in LibreSSL, 80 from OpenSSL 3.2), so
+    tests ask the worker: a one-byte key file makes startup fail with the
+    expected size in the error message.
+    """
+    path = os.path.join (workdir, "probe.key")
+    with open (path, "wb") as f:
+        f.write (b"\x00")
+    srv = LocalServer (extra_server="server!tls!ticket_key_file = %s\n" % path)
+    rc, out = srv.expect_failure ()
+    match = re.search (r"expected\s+(\d+)\s+bytes", out)
+    if match is None:
+        raise RuntimeError ("could not determine the ticket key length:\n" + out)
+    return int (match.group (1))
