@@ -1286,9 +1286,9 @@ cherokee_handler_dirlist_step (cherokee_handler_dirlist_t *dhdl,
 		 */
 		ret = render_header_footer_vbles (dhdl, buffer, &props->header);
 		if (unlikely (ret != ret_ok)) return ret;
+		dhdl->phase = dirlist_phase_add_parent_dir;
 		if (buffer->len > DEFAULT_READ_SIZE)
 			return ret_ok;
-		dhdl->phase = dirlist_phase_add_parent_dir;
 
 	case dirlist_phase_add_parent_dir:
 		ret = render_parent_directory (dhdl, buffer);
