@@ -23,7 +23,8 @@ Usage: %s [parameters] [tests]
   -D<NUM>       Pause before executing test NUM
   -e<PATH>      Path to the binary of the server
   -m<STRING>    HTTP method name for the requests
-  -v<STRING>    Run under Valgrind, string=['', 'hel', 'cac', 'cal']
+  -v<STRING>    Run under Valgrind, string=['', 'hel', 'drd', 'cac', 'cal']
+                (shared and private workers; wrapper-sensitive tests are skipped)
   -P<STRING>    Proxy address: host:ip[:public_ip]
 
 Report bugs to http://bugs.cherokee-project.com/

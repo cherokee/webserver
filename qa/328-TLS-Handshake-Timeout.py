@@ -12,6 +12,7 @@ class Test (TestBase):
         TestBase.__init__ (self, __file__)
         self.name           = "TLS handshake timeout"
         self.proxy_suitable = False
+        self.wrapper_sensitive = True
         self.private_server = True
 
     def Precondition (self):

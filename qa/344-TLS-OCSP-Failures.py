@@ -3,6 +3,7 @@ from base import *
 from ocsp_helpers import (OCSPFixture, has_staple, no_staple,
                           staple_output)
 from tls_helpers import (LocalServer, connect, http_get, s_client)
+import wrappers
 
 import socket
 import time
@@ -24,6 +25,7 @@ class Test (TestBase):
         self.name           = "TLS OCSP stapling failures"
         self.proxy_suitable = False
         self.private_server = True
+        self.wrapper_sensitive = True
 
     def Precondition (self):
         return self.is_ssl
@@ -35,7 +37,7 @@ class Test (TestBase):
         return out
 
     def _wait_log (self, srv, needle, timeout=4.0):
-        deadline = time.time () + timeout
+        deadline = time.time () + wrappers.scale_timeout (timeout)
         while time.time () < deadline:
             if needle in srv.output ():
                 return True

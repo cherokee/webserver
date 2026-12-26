@@ -1,6 +1,7 @@
 from base import *
 
 from tls_helpers import LocalServer, connect, http_get
+import wrappers
 import time
 
 VSERVER = """
@@ -42,7 +43,7 @@ class Test (TestBase):
             try:
                 # Wait until both this connection and the one asking for the
                 # list show up in it.
-                deadline = time.time () + 3.0
+                deadline = time.time () + wrappers.scale_timeout (3.0)
                 body = b""
                 while True:
                     body = self._server_info (srv.port)

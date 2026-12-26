@@ -56,6 +56,7 @@ class Test (TestCollection):
         self.name = "Connection Timeouts Applied"
         self.conf = CONF
         self.proxy_suitable = True
+        self.wrapper_sensitive = True
         self.filenames = {DIR: [],
                           DIR_RULE: []}
 

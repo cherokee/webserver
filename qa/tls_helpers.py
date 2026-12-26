@@ -19,15 +19,19 @@ Layout, top to bottom:
 import errno
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
 import ssl
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+
+import wrappers
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
                   CHEROKEE_THEMES, OPENSSL_BIN, PORT, PORT_TLS,
@@ -104,6 +108,7 @@ def connect (host, port, *, sni=None, ciphers=None, min_version=None,
                           ca_file=ca_file, check_hostname=check_hostname,
                           alpn=alpn)
 
+    timeout = wrappers.scale_timeout (timeout)
     raw = socket.create_connection ((host, port), timeout)
     raw.settimeout (timeout)
     try:
@@ -211,7 +216,8 @@ def s_client (host, port, args=(), input=b"", timeout=8):
                              stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT)
     try:
-        out, _ = proc.communicate (input=input, timeout=timeout)
+        out, _ = proc.communicate (input=input,
+                                   timeout=wrappers.scale_timeout (timeout))
     except subprocess.TimeoutExpired:
         proc.kill ()
         proc.communicate ()
@@ -254,7 +260,7 @@ class PacedClient:
         self.tls                 = tls
         self.sni                 = sni
         self.context             = context
-        self.timeout             = timeout
+        self.timeout             = wrappers.scale_timeout (timeout)
         self.read_size           = read_size
         self.delay               = delay
         self.delay_every         = delay_every
@@ -433,6 +439,7 @@ def raw_exchange (host, port, payload, timeout=3, half_close=False):
     The socket is closed at EOF or after `timeout`; callers can inspect
     the result with parse_records/has_server_hello/has_alert.
     """
+    timeout = wrappers.scale_timeout (timeout)
     raw = socket.create_connection ((host, port), timeout)
     raw.settimeout (timeout)
     chunks = []
@@ -500,6 +507,7 @@ def memory_bio_handshake (host, port, context=None, timeout=3,
     `sslobj.write()` output from `outgoing` to the socket and feeding
     received bytes into `incoming` before calling `sslobj.read()`.
     """
+    timeout = wrappers.scale_timeout (timeout)
     sock = socket.create_connection ((host, port), timeout)
     sock.settimeout (timeout)
     sslobj, incoming, outgoing = memory_bio_client (context)
@@ -588,6 +596,9 @@ vserver!1!ssl_certificate_key_file = %(key)s
 """
 
 
+_DEFAULT_WRAPPER = object ()
+
+
 class LocalServer:
     """Run a private cherokee-worker with a self-contained configuration.
 
@@ -608,12 +619,18 @@ class LocalServer:
     `extra_server`/`extra_vserver` (for example `vserver!2!nick =
     second`).  The worker runs with an isolated document root, log file
     and ports, and is terminated and cleaned up on exit.
+
+    `wrapper` defaults to the active QA wrapper installed by
+    `run-tests.py`; pass a wrapper instance to use an explicit one, or
+    ``None`` to disable wrapping for this server.  Wrapper diagnostics
+    are checked when the server stops and a `WrapperError` is raised if
+    they report any errors.
     """
 
     host = "127.0.0.1"
 
     def __init__ (self, extra_server="", extra_vserver="", timeout=20,
-                  tls=True, binds=None):
+                  tls=True, binds=None, wrapper=_DEFAULT_WRAPPER):
         self.extra_server  = extra_server
         self.extra_vserver = extra_vserver
         self.timeout       = timeout
@@ -622,6 +639,9 @@ class LocalServer:
         self.binds         = [(bool (b_tls), b_iface) for b_tls, b_iface in binds]
         if not self.binds:
             raise ValueError ("LocalServer needs at least one listener")
+        if wrapper is _DEFAULT_WRAPPER:
+            wrapper = wrappers.active_wrapper ()
+        self.wrapper       = wrapper
         self.ports         = []
         self.port          = None
         self.tempdir       = None
@@ -630,6 +650,9 @@ class LocalServer:
         self.proc          = None
         self.log_path      = None
         self._log          = None
+        self._wrapped_runs = []
+        self._launch_seq   = 0
+        self._preserved    = None
 
     def _bind_lines (self):
         lines = []
@@ -663,6 +686,16 @@ class LocalServer:
             tls_lines = ""
         return tls_lines + (_CONF_COMMON % lines)
 
+    def _timeout (self, timeout):
+        return wrappers.scale_timeout (timeout, self.wrapper)
+
+    def _wrap (self, argv, tag):
+        if self.wrapper is None:
+            return list (argv), None
+        run = self.wrapper.wrap (argv, log_dir=self.tempdir, tag=tag)
+        self._wrapped_runs.append (run)
+        return run.argv, run.environment ()
+
     def _prepare (self):
         """Create the temp tree, pick the ports and write the config file."""
         self.tempdir = tempfile.mkdtemp (prefix="cherokee_local_")
@@ -677,7 +710,10 @@ class LocalServer:
             self.config_path = os.path.join (self.tempdir, "cherokee.conf")
             self.write_config ()
         except Exception:
-            self.stop ()
+            try:
+                self.stop ()
+            except wrappers.WrapperError:
+                pass
             raise
         return self.config_path
 
@@ -696,9 +732,12 @@ class LocalServer:
         # Append so output() keeps everything across a restart().
         self.log_path = os.path.join (self.tempdir, "worker.log")
         self._log = open (self.log_path, "ab")
-        self.proc = subprocess.Popen (
+        self._launch_seq += 1
+        cmd, env = self._wrap (
             [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
-            stdout=self._log, stderr=subprocess.STDOUT)
+            "worker-%d" % self._launch_seq)
+        self.proc = subprocess.Popen (
+            cmd, stdout=self._log, stderr=subprocess.STDOUT, env=env)
 
     def start (self):
         """Start the worker and return its port."""
@@ -706,7 +745,10 @@ class LocalServer:
         try:
             self._launch (cfg)
         except Exception:
-            self.stop ()
+            try:
+                self.stop ()
+            except wrappers.WrapperError:
+                pass
             raise
         return self.port
 
@@ -715,7 +757,7 @@ class LocalServer:
             if self.proc.poll () is None:
                 self.proc.terminate ()
                 try:
-                    self.proc.wait (timeout=3)
+                    self.proc.wait (timeout=self._timeout (3))
                 except subprocess.TimeoutExpired:
                     self.proc.kill ()
                     self.proc.wait ()
@@ -724,15 +766,46 @@ class LocalServer:
             self._log.close ()
             self._log = None
 
-    def stop (self):
-        """Terminate the worker and remove its temporary directory."""
+    def _shutdown (self):
         if self.log_path is not None and self._output is None:
             self._output = self.output ()
         self._terminate ()
+        errors = []
+        for run in self._wrapped_runs:
+            errors.extend (run.errors ())
+        self._wrapped_runs = []
         self.log_path = None
-        if self.tempdir is not None:
+        self.config_path = None
+        preserved = None
+        if errors:
+            preserved = self.tempdir
+            self._preserved = preserved
+        elif self.tempdir is not None:
             shutil.rmtree (self.tempdir, ignore_errors=True)
-            self.tempdir = None
+        self.tempdir = None
+        return errors, preserved
+
+    @staticmethod
+    def _format_wrapper_errors (errors, preserved=None):
+        msg = "Wrapper reported errors:\n" + "\n".join (
+            "  " + entry for entry in errors)
+        if preserved:
+            msg += "\nLogs retained in %s" % preserved
+        return msg
+
+    def _raise_wrapper_errors (self, errors, preserved=None):
+        raise wrappers.WrapperError (
+            self._format_wrapper_errors (errors, preserved))
+
+    def stop (self):
+        """Terminate the worker and remove its temporary directory.
+
+        If wrapper logs report errors, the temporary directory is kept
+        for inspection and WrapperError is raised.
+        """
+        errors, preserved = self._shutdown ()
+        if errors:
+            self._raise_wrapper_errors (errors, preserved)
 
     def signal (self, sig):
         """Send a signal to the running worker."""
@@ -754,7 +827,7 @@ class LocalServer:
             return False
         self.proc.send_signal (signal.SIGHUP)
         try:
-            self.proc.wait (timeout=timeout)
+            self.proc.wait (timeout=self._timeout (timeout))
         except subprocess.TimeoutExpired:
             return False
         self._terminate ()
@@ -792,21 +865,33 @@ class LocalServer:
 
         Returns ``(returncode, output)``.  ``returncode`` is ``None`` when
         the worker neither failed nor exited within `timeout` seconds.
+        Wrapper diagnostics are checked too and raise WrapperError when
+        they report errors.
         """
+        result = None
         try:
             cfg = self._prepare ()
+            self._launch_seq += 1
+            cmd, env = self._wrap (
+                [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
+                "worker-%d" % self._launch_seq)
             try:
                 proc = subprocess.run (
-                    [os.path.abspath (CHEROKEE_PATH), "-C", cfg],
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    timeout=timeout)
+                    cmd, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, env=env,
+                    timeout=self._timeout (timeout))
             except subprocess.TimeoutExpired as exc:
                 # The worker kept running: report its output so far.
                 out = exc.stdout or b""
-                return None, out.decode ("utf-8", "replace")
-            return proc.returncode, proc.stdout.decode ("utf-8", "replace")
+                result = (None, out.decode ("utf-8", "replace"))
+            else:
+                result = (proc.returncode,
+                          proc.stdout.decode ("utf-8", "replace"))
         finally:
-            self.stop ()
+            errors, preserved = self._shutdown ()
+        if errors:
+            self._raise_wrapper_errors (errors, preserved)
+        return result
 
     def _require_started (self):
         if self.port is None:
@@ -844,7 +929,7 @@ class LocalServer:
             sock = socket.create_connection ((self.host, self.port), 0.5)
             sock.close ()
             return True
-        return bool (self._poll (attempt, timeout, 0.05))
+        return bool (self._poll (attempt, self._timeout (timeout), 0.05))
 
     def wait_tls (self, timeout=8):
         """Wait until the worker completes a TLS handshake."""
@@ -854,7 +939,7 @@ class LocalServer:
             sock = connect (self.host, self.port, timeout=0.5)
             sock.close ()
             return True
-        return bool (self._poll (attempt, timeout, 0.05))
+        return bool (self._poll (attempt, self._timeout (timeout), 0.05))
 
     def try_check (self, check, timeout=8):
         """Wait for the worker to accept connections, then run `check`.
@@ -864,7 +949,8 @@ class LocalServer:
         worker exits, the timeout expires or `check` reports a TLS error.
         """
         self._require_started ()
-        return bool (self._poll (lambda: check (self.port), timeout, 0.1))
+        return bool (self._poll (lambda: check (self.port),
+                                 self._timeout (timeout), 0.1))
 
     def wait_for (self, check, timeout=8, interval=0.1):
         """Poll `check(port)` until it returns true.
@@ -874,7 +960,7 @@ class LocalServer:
         timeout expires.
         """
         self._require_started ()
-        deadline = time.time () + timeout
+        deadline = time.time () + self._timeout (timeout)
         while time.time () < deadline:
             if (self.proc is None) or (self.proc.poll () is not None):
                 return False
@@ -898,7 +984,13 @@ class LocalServer:
         return self
 
     def __exit__ (self, exc_type, exc_value, traceback):
-        self.stop ()
+        if exc_type is None:
+            self.stop ()
+        else:
+            try:
+                self.stop ()
+            except wrappers.WrapperError as exc:
+                sys.stderr.write ("%s\n" % exc)
         return False
 
 
@@ -922,30 +1014,78 @@ class LocalSupervisor (LocalServer):
             worker = worker[:-len ("-worker")]
         return os.path.abspath (worker)
 
+    def _wrapper_shim (self):
+        bin_dir = os.path.join (self.tempdir, "wrapper-bin")
+        os.mkdir (bin_dir, 0o700)
+
+        launcher_path, launcher_env = wrappers.resolve_program (
+            self._launcher ())
+        shim_launcher = os.path.join (bin_dir, "cherokee")
+        os.symlink (launcher_path, shim_launcher)
+
+        worker = os.path.abspath (CHEROKEE_PATH)
+        run = self.wrapper.wrap ([worker], log_dir=self.tempdir, tag="worker")
+        self._wrapped_runs.append (run)
+        command = " ".join (shlex.quote (arg) for arg in run.argv)
+        shim_worker = os.path.join (bin_dir, "cherokee-worker")
+        lines = ["#!/bin/sh",
+                 "if [ \"x$1\" = \"x-i\" ]; then",
+                 "    exec %s \"$@\"" % shlex.quote (worker),
+                 "fi"]
+        for var, prefix in run.env_prepend.items ():
+            lines.append ("export %s=%s\"${%s:+:$%s}\""
+                          % (var, shlex.quote (prefix), var, var))
+        lines.append ("exec %s \"$@\"" % command)
+        with open (shim_worker, "w") as f:
+            f.write ("\n".join (lines) + "\n")
+        os.chmod (shim_worker, 0o755)
+        return shim_launcher, wrappers.environment_with_prefixes (launcher_env)
+
     def _launch (self, cfg):
         # Append so output() keeps everything across a reload().
         self.log_path = os.path.join (self.tempdir, "worker.log")
         self._log = open (self.log_path, "ab")
+        launcher = self._launcher ()
+        env = None
+        if self.wrapper is not None:
+            launcher, env = self._wrapper_shim ()
         self.proc = subprocess.Popen (
-            [self._launcher (), "-C", cfg],
+            [launcher, "-C", cfg],
             stdout=self._log, stderr=subprocess.STDOUT,
-            start_new_session=True)
+            env=env, start_new_session=True)
 
     def _terminate (self):
         if self.proc is not None:
+            pid = self.proc.pid
+            timeout = self._timeout (3)
             if self.proc.poll () is None:
                 try:
-                    os.killpg (self.proc.pid, signal.SIGTERM)
+                    os.killpg (pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
                 try:
-                    self.proc.wait (timeout=3)
+                    self.proc.wait (timeout=timeout)
                 except subprocess.TimeoutExpired:
                     try:
-                        os.killpg (self.proc.pid, signal.SIGKILL)
+                        os.killpg (pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                     self.proc.wait ()
+            # Wait for the worker processes in the session as well, so
+            # wrapper summaries are complete before the logs are read.
+            deadline = time.time () + timeout
+            while True:
+                try:
+                    os.killpg (pid, 0)
+                except (ProcessLookupError, PermissionError):
+                    break
+                if time.time () >= deadline:
+                    try:
+                        os.killpg (pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    break
+                time.sleep (0.05)
             self.proc = None
         if self._log is not None:
             self._log.close ()

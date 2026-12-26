@@ -20,6 +20,7 @@ from hashlib import md5
 from conf import *
 from util import *
 from tls_helpers import client_context
+import wrappers
 
 DEFAULT_READ = 8192
 
@@ -69,6 +70,7 @@ class TestBase:
         self.name                    = None    # Test 01: Basic functionality
         self.conf                    = None    # Directory /test { .. }
         self.private_server          = False   # True: test runs its own worker
+        self.wrapper_sensitive       = False   # True: timing assumptions break under wrappers
         self.request                 = ""      # GET / HTTP/1.0
         self.proxy_suitable          = True
         self.post                    = None
@@ -88,6 +90,15 @@ class TestBase:
         """
         return not self.private_server
 
+    def SupportsWrapper (self):
+        """Whether the test is meaningful while under a server wrapper.
+
+        Timing assertions and wall-clock bounds can fail under Valgrind
+        or sanitizer overhead even when the server is correct.  Such
+        tests set `wrapper_sensitive`.
+        """
+        return not self.wrapper_sensitive
+
     def _initialize (self):
         self.ssl                     = None
         self.is_ssl                  = False
@@ -100,6 +111,7 @@ class TestBase:
         return client_context ()
 
     def OpenSocket (self, host, port, timeout=5):
+        timeout = wrappers.scale_timeout (timeout)
         s = socket.create_connection((host, port), timeout)
         s.settimeout(timeout)
         if self.is_ssl:
@@ -479,6 +491,12 @@ class TestCollection (TestBase):
         if not self.tests:
             return not self.private_server
         return any (t.NeedsSharedServer () for t in self.tests)
+
+    def SupportsWrapper (self):
+        if not self.tests:
+            return not self.wrapper_sensitive
+        return ((not self.wrapper_sensitive) and
+                all (t.SupportsWrapper () for t in self.tests))
 
     def Add (self, test):
         self.num += 1

@@ -9,6 +9,7 @@ import tempfile
 
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
                   CHEROKEE_THEMES, SSL_CERT_FILE, SSL_CERT_KEY_FILE)
+import wrappers
 
 
 class Test (TestBase):
@@ -32,6 +33,7 @@ class Test (TestBase):
 
     def Run (self, host, port):
         workdir = tempfile.mkdtemp (prefix="cherokee_tickets_")
+        run     = None
         try:
             key_len = ticket_key_length (workdir)
 
@@ -116,9 +118,16 @@ class Test (TestBase):
                             probe, workdir, SSL_CERT_FILE, SSL_CERT_KEY_FILE))
 
             # A worker in test mode exits with EXIT_OK_ONCE (2).
+            wrapper = wrappers.active_wrapper ()
+            cmd     = [os.path.abspath (CHEROKEE_PATH), "-C", cfg, "-t"]
+            env     = None
+            if wrapper is not None:
+                run = wrapper.wrap (cmd, log_dir=workdir, tag="testmode")
+                cmd = run.argv
+                env = run.environment ()
             proc = subprocess.run (
-                [os.path.abspath (CHEROKEE_PATH), "-C", cfg, "-t"],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=10)
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                env=env, timeout=wrappers.scale_timeout (10))
             out = proc.stdout.decode ("utf-8", "replace")
             if proc.returncode not in (0, 2):
                 return -1
@@ -127,6 +136,13 @@ class Test (TestBase):
             if os.path.exists (probe):
                 return -1
         finally:
-            shutil.rmtree (workdir, ignore_errors=True)
+            errors = run.errors () if run is not None else []
+            if not errors:
+                shutil.rmtree (workdir, ignore_errors=True)
+        if errors:
+            raise wrappers.WrapperError (
+                "Wrapper reported errors in test mode:\n" +
+                "\n".join ("  " + entry for entry in errors) +
+                "\nLogs retained in %s" % workdir)
 
         return 0

@@ -3,6 +3,7 @@ from base import *
 from conf import SSL_CA_FILE, SSL_CERT_FILE, SSL_CERT_KEY_FILE
 from tls_helpers import (LocalServer, client_hello, connect, raw_exchange,
                          TLS10, TLS12)
+import wrappers
 import ssl
 import time
 
@@ -20,7 +21,7 @@ class Test (TestBase):
         return self.is_ssl
 
     def _wait_count (self, srv, needle, count, timeout=4.0):
-        deadline = time.time () + timeout
+        deadline = time.time () + wrappers.scale_timeout (timeout)
         while time.time () < deadline:
             text = srv.output ()
             if text.count (needle) >= count:

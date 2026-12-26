@@ -3,6 +3,7 @@ from base import *
 from conf import SSL_CA_FILE, SSL_CLIENT_CERT_FILE, SSL_CLIENT_KEY_FILE
 from tls_helpers import LocalServer, client_context, connect, http_get
 import os
+import wrappers
 import socket
 import ssl
 import time
@@ -33,7 +34,7 @@ class Test (TestBase):
                 % (log, TEMPLATE, SSL_CA_FILE))
 
     def _read_lines (self, log, count, timeout=6.0):
-        deadline = time.time () + timeout
+        deadline = time.time () + wrappers.scale_timeout (timeout)
         while time.time () < deadline:
             if os.path.exists (log):
                 lines = [l for l in open (log).read().splitlines () if l]
@@ -43,8 +44,9 @@ class Test (TestBase):
         return []
 
     def _session_connect (self, ctx, port, session=None):
-        raw = socket.create_connection (("127.0.0.1", port), 4)
-        raw.settimeout (4)
+        timeout = wrappers.scale_timeout (4)
+        raw = socket.create_connection (("127.0.0.1", port), timeout)
+        raw.settimeout (timeout)
         try:
             if session is not None:
                 return ctx.wrap_socket (raw, server_hostname="localhost", session=session)

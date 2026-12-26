@@ -5,11 +5,12 @@ from conf import (SSL_CA_FILE, SSL_CERT_FILE, SSL_CERT_KEY_FILE,
                   SSL_CLIENT_KEY_FILE)
 from tls_helpers import LocalSupervisor, connect, pem_to_der, request_outcome
 import os
+import wrappers
 
 
 def _read_response (sock):
     """Read one HTTP response with a Content-Length body."""
-    sock.settimeout (4)
+    sock.settimeout (wrappers.scale_timeout (4))
     data = b""
     while b"\r\n\r\n" not in data:
         chunk = sock.recv (4096)
