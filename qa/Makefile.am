@@ -371,11 +371,11 @@ run-tests.py \
 348-TLS-Certificate-Diagnostics.py \
 349-TLS-Graceful-Reload.py \
 350-Wrapper-Support.py \
-351-Stability-Smoke.py \
 tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
 tools/stability.py \
+tools/test_stability.py \
 openssl.cnf \
 ca-sign.cnf \
 int.ext \
@@ -466,9 +466,8 @@ QA_SSL_FIXTURES = ssl-keys/set-1.pem ssl-keys/set-2.pem ssl-keys/ca.pem \
 
 test-ssl: $(QA_SSL_FIXTURES)
 	$(PYTHON) ./run-tests.py -s
-test: test-non-ssl test-ssl
+test: test-non-ssl test-ssl test-tools
 
-.PHONY: stress
 stress: $(QA_SSL_FIXTURES)
 	$(PYTHON) ./tools/stability.py
 
@@ -482,12 +481,15 @@ DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
 	ssl-keys/encrypted.key ssl-keys/corrupt.pem
 
 else
-test: test-non-ssl
+test: test-non-ssl test-tools
 
-.PHONY: stress
 stress:
 	$(PYTHON) ./tools/stability.py --scenarios http,chunked,failures
 endif
+
+.PHONY: test-tools stress
+test-tools:
+	$(PYTHON) ./tools/test_stability.py
 
 test-non-ssl:
 	$(PYTHON) -m compileall .

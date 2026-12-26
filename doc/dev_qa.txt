@@ -457,4 +457,6 @@ thresholds; elsewhere it reports resource metrics as unavailable.
 Scenarios that use TLS need the QA SSL fixtures.  When OpenSSL is
 built, `make stress` generates them and runs all scenarios; without
 OpenSSL it selects the non-TLS scenarios.  `make test` does not run the
-long stability scenarios; it only runs the short smoke test `351`.
+long stability scenarios; it runs the short tool self-test
+`qa/tools/test_stability.py` through `make test-tools`.  Tool self-tests
+belong under `qa/tools/` rather than in the numbered functional bench.
