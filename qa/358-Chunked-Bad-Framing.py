@@ -59,7 +59,7 @@ def is_ok(reply):
 class Test (TestBase):
     def __init__ (self):
         TestBase.__init__ (self, __file__)
-        self.name = "POST Chunked: chunk data framing validation"
+        self.name = "POST Chunked: chunk data and final terminator framing"
         self.conf = CONF
 
     def Precondition (self):
@@ -74,9 +74,13 @@ class Test (TestBase):
         size = b"%x" % len(PAYLOAD)
         valid = size + b"\r\n" + PAYLOAD + b"\r\n0\r\n\r\n"
 
-        # A complete chunked body must still work.
+        # A complete chunked body must still work, including an empty one.
         reply = send_chunked(self, host, port, [valid])
         if (not is_ok(reply)) or (b"got:" + PAYLOAD not in reply):
+            return -1
+
+        reply = send_chunked(self, host, port, [b"0\r\n\r\n"])
+        if (not is_ok(reply)) or (b"got:" not in reply):
             return -1
 
         # The CR and LF that terminate chunk data may arrive in separate reads.
@@ -95,6 +99,32 @@ class Test (TestBase):
             if is_ok(reply):
                 return -1
             if (b"got:" in reply) or (PAYLOAD in reply):
+                return -1
+
+        # The final zero-size chunk must be followed by CRLF as well.
+        final_malformed = [
+            size + b"\r\n" + PAYLOAD + b"\r\n0\r\nXX",
+            size + b"\r\n" + PAYLOAD + b"\r\n0\r\n\rX",
+            size + b"\r\n" + PAYLOAD + b"\r\n0\r\nX\n",
+            b"0\r\nXX",
+            size + b"\r\n" + PAYLOAD + b"\r\n0\r\n",
+            size + b"\r\n" + PAYLOAD + b"\r\n0\r\n\r",
+        ]
+        for body in final_malformed:
+            reply = send_chunked(self, host, port, [body])
+            if is_ok(reply):
+                return -1
+            if (b"got:" in reply) or (PAYLOAD in reply):
+                return -1
+
+        # A valid final CRLF split across writes must wait for both bytes.
+        split_final = [
+            (size + b"\r\n" + PAYLOAD + b"\r\n0\r\n\r", b"\n"),
+            (size + b"\r\n" + PAYLOAD + b"\r\n0\r\n", b"\r\n"),
+        ]
+        for head, tail in split_final:
+            reply = send_chunked(self, host, port, [head, tail])
+            if (not is_ok(reply)) or (b"got:" + PAYLOAD not in reply):
                 return -1
 
         # The worker must still be serving requests afterwards.

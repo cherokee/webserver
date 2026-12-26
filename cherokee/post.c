@@ -358,6 +358,18 @@ process_chunk (cherokee_post_t   *post,
 		remaining = (size_t)(end - p);
 
 		if (content_size == 0) {
+			if (unlikely (remaining < 2)) {
+				TRACE (ENTRIES, "Unfinished last chunk(has=%d)\n", (int)(end-p));
+				break;
+			}
+
+			/* Check the CRLF after the last chunk
+			*/
+			if (unlikely ((p[0] != CHR_CR) ||
+			              (p[1] != CHR_LF))) {
+				return ret_error;
+			}
+
 			post->chunked.last = true;
 
 		} else {
