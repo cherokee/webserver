@@ -235,6 +235,7 @@ cherokee_validator_ldap_new (cherokee_validator_ldap_t **ldap, cherokee_module_p
 
 	/* Init properties
 	 */
+	n->conn = NULL;
 	cherokee_buffer_init (&n->filter);
 
 	/* Connect to the LDAP server
@@ -254,10 +255,12 @@ cherokee_validator_ldap_free (cherokee_validator_ldap_t *ldap)
 {
 	cherokee_buffer_mrproper (&ldap->filter);
 
-	if (ldap->conn)
+	if (ldap->conn) {
 		ldap_unbind (ldap->conn);
+		ldap->conn = NULL;
+	}
 
-	return ret_ok;
+	return cherokee_validator_free_base (VALIDATOR(ldap));
 }
 
 
