@@ -16,7 +16,6 @@
 #include "sha1.h"
 
 typedef unsigned char U8;
-typedef unsigned long ULONG;
 
 
 /* UNRAVEL should be fastest & biggest */
@@ -34,13 +33,13 @@ typedef unsigned long ULONG;
 #define f4(x,y,z) (x ^ y ^ z)
 
 /* SHA constants */
-#define CONST1 0x5a827999L
-#define CONST2 0x6ed9eba1L
-#define CONST3 0x8f1bbcdcL
-#define CONST4 0xca62c1d6L
+#define CONST1 0x5a827999U
+#define CONST2 0x6ed9eba1U
+#define CONST3 0x8f1bbcdcU
+#define CONST4 0xca62c1d6U
 
 /* truncate to 32 bits -- should be a null op on 32-bit machines */
-#define T32(x) ((x) & 0xffffffffL)
+#define T32(x) ((uint32_t)(x))
 
 /* 32-bit rotate */
 #define R32(x,n) T32(((x << n) | (x >> (32 - n))))
@@ -75,67 +74,20 @@ sha_transform (CHEROKEE_SHA_INFO *sha_info)
 {
 	int i;
 	U8 *dp;
-	ULONG T, A, B, C, D, E, W[80], *WP;
+	uint32_t T, A, B, C, D, E, W[80], *WP;
 
 	dp = sha_info->data;
 
-/*
-the following makes sure that at least one code block below is
-traversed or an error is reported, without the necessity for nested
-preprocessor if/else/endif blocks, which are a great pain in the
-nether regions of the anatomy...
-*/
-#undef SWAP_DONE
-
-#if BYTE_ORDER == 1234
-#define SWAP_DONE
-	/* assert(sizeof(ULONG) == 4); */
+	/* Load sixteen big-endian 32-bit words without alignment or
+	 * strict-aliasing assumptions.
+	 */
 	for (i = 0; i < 16; ++i) {
-		T = *((ULONG *) dp);
+		W[i] = (((uint32_t) dp[0] << 24) |
+		        ((uint32_t) dp[1] << 16) |
+		        ((uint32_t) dp[2] <<  8) |
+		        ((uint32_t) dp[3]));
 		dp += 4;
-		W[i] =  ((T << 24) & 0xff000000) | ((T <<  8) & 0x00ff0000) |
-		        ((T >>  8) & 0x0000ff00) | ((T >> 24) & 0x000000ff);
 	}
-#endif
-
-#if BYTE_ORDER == 4321
-#define SWAP_DONE
-	/* assert(sizeof(ULONG) == 4); */
-	for (i = 0; i < 16; ++i) {
-		T = *((ULONG *) dp);
-		dp += 4;
-		W[i] = T32(T);
-	}
-#endif
-
-#if BYTE_ORDER == 12345678
-#define SWAP_DONE
-	/* assert(sizeof(ULONG) == 8); */
-	for (i = 0; i < 16; i += 2) {
-		T = *((ULONG *) dp);
-		dp += 8;
-		W[i] =  ((T << 24) & 0xff000000) | ((T <<  8) & 0x00ff0000) |
-		        ((T >>  8) & 0x0000ff00) | ((T >> 24) & 0x000000ff);
-		T >>= 32;
-		W[i+1] = ((T << 24) & 0xff000000) | ((T <<  8) & 0x00ff0000) |
-		         ((T >>  8) & 0x0000ff00) | ((T >> 24) & 0x000000ff);
-	}
-#endif
-
-#if BYTE_ORDER == 87654321
-#define SWAP_DONE
-	/* assert(sizeof(ULONG) == 8); */
-	for (i = 0; i < 16; i += 2) {
-		T = *((ULONG *) dp);
-		dp += 8;
-		W[i] = T32(T >> 32);
-		W[i+1] = T32(T);
-	}
-#endif
-
-#ifndef SWAP_DONE
-#error Unknown byte order -- you need to add code here
-#endif /* SWAP_DONE */
 
 	for (i = 16; i < 80; ++i) {
 		W[i] = W[i-3] ^ W[i-8] ^ W[i-14] ^ W[i-16];
@@ -191,13 +143,13 @@ nether regions of the anatomy...
 
 void cherokee_sha_init(CHEROKEE_SHA_INFO *sha_info)
 {
-	sha_info->digest[0] = 0x67452301L;
-	sha_info->digest[1] = 0xefcdab89L;
-	sha_info->digest[2] = 0x98badcfeL;
-	sha_info->digest[3] = 0x10325476L;
-	sha_info->digest[4] = 0xc3d2e1f0L;
-	sha_info->count_lo = 0L;
-	sha_info->count_hi = 0L;
+	sha_info->digest[0] = 0x67452301U;
+	sha_info->digest[1] = 0xefcdab89U;
+	sha_info->digest[2] = 0x98badcfeU;
+	sha_info->digest[3] = 0x10325476U;
+	sha_info->digest[4] = 0xc3d2e1f0U;
+	sha_info->count_lo = 0U;
+	sha_info->count_hi = 0U;
 	sha_info->local = 0;
 }
 
@@ -207,14 +159,14 @@ void
 cherokee_sha_update (CHEROKEE_SHA_INFO *sha_info, U8 *buffer, int count)
 {
 	int i;
-	ULONG clo;
+	uint32_t clo;
 
-	clo = T32(sha_info->count_lo + ((ULONG) count << 3));
+	clo = sha_info->count_lo + ((uint32_t) count << 3);
 	if (clo < sha_info->count_lo) {
 		++sha_info->count_hi;
 	}
 	sha_info->count_lo = clo;
-	sha_info->count_hi += (ULONG) count >> 29;
+	sha_info->count_hi += (uint32_t) count >> 29;
 	if (sha_info->local) {
 		i = SHA_BLOCKSIZE - sha_info->local;
 		if (i > count) {
@@ -271,7 +223,7 @@ void
 cherokee_sha_final (CHEROKEE_SHA_INFO *sha_info, unsigned char digest[20])
 {
 	int count;
-	ULONG lo_bit_count, hi_bit_count;
+	uint32_t lo_bit_count, hi_bit_count;
 
 	lo_bit_count = sha_info->count_lo;
 	hi_bit_count = sha_info->count_hi;

@@ -1,6 +1,8 @@
 #ifndef CHEROKEE_SHA1
 #define CHEROKEE_SHA1
 
+#include <stdint.h>
+
 #include "common.h"
 
 #define SHA_BLOCKSIZE    64
@@ -8,10 +10,10 @@
 #define SHA1_DIGEST_SIZE 20
 
 typedef struct {
-	unsigned long digest[5];           /* message digest */
-	unsigned long count_lo, count_hi;  /* 64-bit bit count */
+	uint32_t      digest[5];           /* message digest */
+	uint32_t      count_lo, count_hi;  /* 64-bit bit count */
 	unsigned char data[SHA_BLOCKSIZE]; /* SHA data buffer */
-	int local;                         /* unprocessed amount in data */
+	int           local;               /* unprocessed amount in data */
 } CHEROKEE_SHA_INFO;
 
 
