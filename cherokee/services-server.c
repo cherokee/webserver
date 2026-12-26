@@ -41,7 +41,7 @@ cherokee_services_server_init (int *client_fd)
 {
 	int fds[2];
 
-	if (_fd != -1) {
+	if (CHEROKEE_ATOMIC_LOAD (&_fd) != -1) {
 		LOG_ERRNO (EBUSY, cherokee_err_warning, CHEROKEE_ERROR_SERVER_ALREADY_INIT);
 		return ret_error;
 	}
@@ -50,8 +50,8 @@ cherokee_services_server_init (int *client_fd)
 		LOG_ERRNO (errno, cherokee_err_warning, CHEROKEE_ERROR_SERVER_CANNOT_SOCKETPAIR);
 	}
 
-	_fd = fds[0];
-	cherokee_fd_set_closexec(_fd);
+	CHEROKEE_ATOMIC_STORE (&_fd, fds[0]);
+	cherokee_fd_set_closexec(fds[0]);
 
 	*client_fd = fds[1];
 
@@ -62,11 +62,12 @@ cherokee_services_server_init (int *client_fd)
 ret_t
 cherokee_services_server_free (void)
 {
-	if (_fd == -1)
+	int fd = CHEROKEE_ATOMIC_LOAD (&_fd);
+	if (fd == -1)
 		return ret_ok;
 
-	cherokee_fd_close (_fd);
-	_fd = -1;
+	CHEROKEE_ATOMIC_STORE (&_fd, -1);
+	cherokee_fd_close (fd);
 
 	return ret_ok;
 }
@@ -401,7 +402,8 @@ cherokee_services_server_serve_request (void)
 	if (ret != ret_ok)
 		return ret;
 
-	ret = cherokee_services_receive (_fd, &recvbuf, &fd_map);
+	ret = cherokee_services_receive (CHEROKEE_ATOMIC_LOAD (&_fd),
+	                                  &recvbuf, &fd_map);
 	if (ret != ret_ok)
 		return ret;
 

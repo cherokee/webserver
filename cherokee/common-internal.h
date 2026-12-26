@@ -268,5 +268,14 @@ char *strcasestr(char *s, char *find);
 # endif
 #endif
 
+/* Atomic access to flags shared between threads and signal handlers. */
+#if defined(__GNUC__) || defined(__clang__)
+# define CHEROKEE_ATOMIC_LOAD(ptr)        __atomic_load_n ((ptr), __ATOMIC_RELAXED)
+# define CHEROKEE_ATOMIC_STORE(ptr, val)  __atomic_store_n ((ptr), (val), __ATOMIC_RELAXED)
+#else
+# define CHEROKEE_ATOMIC_LOAD(ptr)        (*(ptr))
+# define CHEROKEE_ATOMIC_STORE(ptr, val)  (*(ptr) = (val))
+#endif
+
 
 #endif /* CHEROKEE_COMMON_INTERNAL_H */

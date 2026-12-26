@@ -2547,7 +2547,7 @@ cherokee_connection_set_keepalive (cherokee_connection_t *conn)
 
 	/* Check whether server allows keep-alive
 	 */
-	if (srv->keepalive == false)
+	if (CHEROKEE_ATOMIC_LOAD (&srv->keepalive) == false)
 		goto denied;
 
 	/* Check the Max concurrent Keep-Alive limit on this thread
@@ -2593,7 +2593,7 @@ denied:
 
 granted:
 	if (conn->keepalive == 0)
-		conn->keepalive = CONN_SRV(conn)->keepalive_max;
+		conn->keepalive = CHEROKEE_ATOMIC_LOAD (&CONN_SRV(conn)->keepalive_max);
 
 	TRACE (ENTRIES, "Keep-alive %d\n", conn->keepalive);
 }

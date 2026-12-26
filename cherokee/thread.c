@@ -95,7 +95,7 @@ thread_routine (void *data)
 
 	/* Step, step, step, ..
 	 */
-	while (likely (thread->exit == false)) {
+	while (likely (! CHEROKEE_ATOMIC_LOAD (&thread->exit))) {
 		cherokee_thread_step_MULTI_THREAD (thread, false,
 		                                   THREAD_SRV(thread)->fdwatch_msecs);
 	}
@@ -971,7 +971,7 @@ process_active_connections (cherokee_thread_t *thd)
 			 * the new request.
 			 */
 			if ((conn->keepalive > 0) &&
-			    (conn->keepalive < CONN_SRV(conn)->keepalive_max))
+			    (conn->keepalive < CHEROKEE_ATOMIC_LOAD (&CONN_SRV(conn)->keepalive_max)))
 			{
 				cherokee_connection_update_timeout (conn);
 			}
@@ -1830,8 +1830,8 @@ should_accept_more (cherokee_thread_t *thd,
 	if (unlikely (thd->conns_num >= thd->conns_max))
 		return ret_deny;
 
-	if (unlikely ((THREAD_SRV(thd)->wanna_reinit) ||
-		      (THREAD_SRV(thd)->wanna_exit)))
+	if (unlikely ((CHEROKEE_ATOMIC_LOAD (&THREAD_SRV(thd)->wanna_reinit)) ||
+		      (CHEROKEE_ATOMIC_LOAD (&THREAD_SRV(thd)->wanna_exit))))
 		return ret_deny;
 #if 0
 	if (unlikely (cherokee_fdpoll_is_full(thd->fdpoll))) {
@@ -1881,11 +1881,11 @@ cherokee_thread_step_SINGLE_THREAD (cherokee_thread_t *thd)
 
 	/* Graceful restart
 	 */
-	if (unlikely (srv->wanna_reinit)) {
+	if (unlikely (CHEROKEE_ATOMIC_LOAD (&srv->wanna_reinit))) {
 		if ((thd->active_list_num == 0) &&
 		    (thd->polling_list_num == 0))
 		{
-			thd->exit = true;
+			CHEROKEE_ATOMIC_STORE (&thd->exit, true);
 			return ret_eof;
 		}
 
@@ -1953,8 +1953,8 @@ watch_accept_MULTI_THREAD (cherokee_thread_t  *thd,
 	}
 
 	/* Shortcut: don't waste time on watch() */
-	if (unlikely ((srv->wanna_exit) ||
-	              ((srv->wanna_reinit) &&
+	if (unlikely ((CHEROKEE_ATOMIC_LOAD (&srv->wanna_exit)) ||
+	              ((CHEROKEE_ATOMIC_LOAD (&srv->wanna_reinit)) &&
 	               (thd->active_list_num  == 0) &&
 	               (thd->polling_list_num == 0))))
 	{
@@ -2066,17 +2066,17 @@ cherokee_thread_step_MULTI_THREAD (cherokee_thread_t  *thd,
 
 	/* Server wants to exit, and the thread has nothing to do
 	 */
-	if (unlikely (srv->wanna_exit)) {
-		thd->exit = true;
+	if (unlikely (CHEROKEE_ATOMIC_LOAD (&srv->wanna_exit))) {
+		CHEROKEE_ATOMIC_STORE (&thd->exit, true);
 		return ret_eof;
 	}
 
-	if (unlikely (srv->wanna_reinit))
+	if (unlikely (CHEROKEE_ATOMIC_LOAD (&srv->wanna_reinit)))
 	{
 		if ((thd->active_list_num == 0) &&
 		    (thd->polling_list_num == 0))
 		{
-			thd->exit = true;
+			CHEROKEE_ATOMIC_STORE (&thd->exit, true);
 			return ret_eof;
 		}
 
@@ -2093,7 +2093,7 @@ cherokee_thread_step_MULTI_THREAD (cherokee_thread_t  *thd,
 	/* Watch fds, and accept new connections
 	 */
 	can_block = ((dont_block == false) &&
-	             (thd->exit == false) &&
+	             (! CHEROKEE_ATOMIC_LOAD (&thd->exit)) &&
 	             (thd->active_list_num == 0) &&
 	             (thd->polling_list_num == 0) &&
 	             (thd->limiter.conns_num == 0));

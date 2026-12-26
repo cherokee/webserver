@@ -271,8 +271,7 @@ cherokee_server_free (cherokee_server_t *srv)
 	/* Flag the threads: server is exiting
 	 */
 	list_for_each (i, &srv->thread_list) {
-		THREAD(i)->exit = true;
-		CHEROKEE_MUTEX_UNLOCK (&srv->listeners_mutex);
+		CHEROKEE_ATOMIC_STORE (&THREAD(i)->exit, true);
 	}
 
 	/* Kill the child processes
@@ -1152,7 +1151,7 @@ cherokee_server_stop (cherokee_server_t *srv)
 
 	/* Point it that want to exit
 	 */
-	srv->wanna_exit = true;
+	CHEROKEE_ATOMIC_STORE (&srv->wanna_exit, true);
 
 	/* Flush logs
 	 */
@@ -1190,7 +1189,7 @@ cherokee_server_step (cherokee_server_t *srv)
 
 	/* Wanna exit ?
 	 */
-	if (unlikely (srv->wanna_exit)) {
+	if (unlikely (CHEROKEE_ATOMIC_LOAD (&srv->wanna_exit))) {
 		return ret_eof;
 	}
 
@@ -1232,7 +1231,7 @@ cherokee_server_step (cherokee_server_t *srv)
 	/* Gracefull restart:
 	 */
 	if (unlikely ((ret == ret_eof) &&
-		      (srv->wanna_reinit)))
+		      (CHEROKEE_ATOMIC_LOAD (&srv->wanna_reinit))))
 	{
 		cherokee_list_t *i;
 
@@ -1914,9 +1913,9 @@ cherokee_server_handle_HUP (cherokee_server_t *srv)
 {
 	cherokee_list_t *i;
 
-	srv->wanna_reinit     = true;
-	srv->keepalive        = false;
-	srv->keepalive_max    = 0;
+	CHEROKEE_ATOMIC_STORE (&srv->wanna_reinit, true);
+	CHEROKEE_ATOMIC_STORE (&srv->keepalive, false);
+	CHEROKEE_ATOMIC_STORE (&srv->keepalive_max, 0);
 
 	list_for_each (i, &srv->listeners) {
 		/* Do not call cherokee_socket_close(). It'd close the
@@ -1936,7 +1935,7 @@ ret_t
 cherokee_server_handle_TERM (cherokee_server_t *srv)
 {
 	if (srv != NULL) {
-		srv->wanna_exit = true;
+		CHEROKEE_ATOMIC_STORE (&srv->wanna_exit, true);
 	}
 
 	return ret_ok;

@@ -599,7 +599,7 @@ signals_handler (int sig, siginfo_t *si, void *context)
 
 	case SIGINT:
 	case SIGTERM:
-		if (srv->wanna_exit) {
+		if (CHEROKEE_ATOMIC_LOAD (&srv->wanna_exit)) {
 			break;
 		}
 
