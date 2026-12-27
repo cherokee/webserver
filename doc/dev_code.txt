@@ -391,7 +391,12 @@ Policy notes that are easy to get wrong:
   `constants.h` are not installed. `common-internal.h` uses the public
   config for non-build consumers and the internal config/constants when
   compiled with `-DCHEROKEE_BUILD`. Keep build-host data out of the
-  public header and keep installed headers self-contained.
+  public header and keep installed headers self-contained. The public
+  config also carries the `AC_USE_SYSTEM_EXTENSIONS` feature-test macros
+  (`_GNU_SOURCE` and friends); because glibc features are fixed by the
+  first system header, translation units and headers must include
+  `common-internal.h` (internal build) or `cherokee-config.h` before
+  including any system header.
 * Vendored m4 macros live in `m4/` (`pkg.m4` from pkgconf serial 16,
   `nls.m4`/`progtest.m4` from gettext 1.0, `po.m4` serial 15 matched to
   `po/admin/Makefile.in.in`, plus the project's network/sendfile/pwd_grp/

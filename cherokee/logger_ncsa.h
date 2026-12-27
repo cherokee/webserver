@@ -25,8 +25,9 @@
 #ifndef CHEROKEE_LOGGER_NCSA_H
 #define CHEROKEE_LOGGER_NCSA_H
 
-#include <time.h>
 #include "common-internal.h"
+
+#include <time.h>
 #include "connection.h"
 #include "logger.h"
 #include "logger_writer.h"
