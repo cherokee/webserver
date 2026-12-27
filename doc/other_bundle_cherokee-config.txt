@@ -17,7 +17,7 @@ This is the full information provided by the manpage.
 
 *SYNOPSIS*::
        `cherokee-config`  [--prefix=<DIR>]  [--exec-prefix=<DIR>]  [--libs]
-       [--cflags]  [--version]  [--help]
+       [--static]  [--cflags]  [--version]  [--help]
 
 *DESCRIPTION*::
        `cherokee-config` is  a  tool  that is used to determine the compile and
@@ -33,6 +33,11 @@ This is the full information provided by the manpage.
 
        --libs;;
                Print the linker flags that are necessary to  link  a  CHEROKEE program.
+
+       --static;;
+               With --libs, include the private library dependencies needed
+               for static linking. A lone --static option also prints the
+               static linker flags.
 
        --cflags;;
                Print the compiler flags that are necessary to compile a CHEROKEE program.

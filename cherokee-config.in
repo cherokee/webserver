@@ -5,6 +5,11 @@ exec_prefix=@CHEROKEE_PATH_EXEC_PREFIX@
 exec_prefix_set=no
 
 static_libs=no
+show_prefix=no
+show_exec_prefix=no
+show_version=no
+show_cflags=no
+show_libs=no
 
 usage="\
 Usage: @PACKAGE@-config [--prefix[=DIR]] [--exec-prefix[=DIR]] [--version] [--libs] [--static] [--cflags]"
@@ -21,6 +26,10 @@ while test $# -gt 0; do
   esac
 
   case $1 in
+    --help)
+      echo "${usage}"
+      exit 0
+      ;;
     --static)
       static_libs=yes
       ;;
@@ -31,35 +40,23 @@ while test $# -gt 0; do
       fi
       ;;
     --prefix)
-      echo "$prefix"
+      show_prefix=yes
       ;;
     --exec-prefix=*)
       exec_prefix=$optarg
       exec_prefix_set=yes
       ;;
     --exec-prefix)
-      echo "$exec_prefix"
+      show_exec_prefix=yes
       ;;
     --version)
-      echo "@VERSION@"
+      show_version=yes
       ;;
     --cflags)
-      if test "x@CHEROKEE_PATH_INCLUDEDIR@" != "x/usr/include" ; then
-        includes=-I@CHEROKEE_PATH_INCLUDEDIR@
-      fi
-      echo "$includes -I@CHEROKEE_PATH_INCLUDEDIR@/cherokee @PTHREAD_CFLAGS@"
+      show_cflags=yes
       ;;
     --libs)
-      if [ "`uname`" = "SunOS" ]; then
-        libdirs="-L@CHEROKEE_PATH_LIBDIR@ -R@CHEROKEE_PATH_LIBDIR@"
-      else
-        libdirs="-L@CHEROKEE_PATH_LIBDIR@"
-      fi
-      if test "$static_libs" = yes; then
-        echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base @PTHREAD_LIBS@ @RT_LIBS@ @LIBDL@ @PCRE_LIBS@ @LIBSSL_LIBS@ @CRYPT_LIBS@"
-      else
-        echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base"
-      fi
+      show_libs=yes
       ;;
     *)
       echo "${usage}" 1>&2
@@ -68,3 +65,42 @@ while test $# -gt 0; do
   esac
   shift
 done
+
+# A bare --static is treated as a request for the static linker flags.
+if test $show_libs = no && test $show_cflags = no && \
+   test $show_version = no && test $show_prefix = no && \
+   test $show_exec_prefix = no && test $static_libs = yes; then
+  show_libs=yes
+fi
+
+if test $show_prefix = yes; then
+  echo "$prefix"
+fi
+
+if test $show_exec_prefix = yes; then
+  echo "$exec_prefix"
+fi
+
+if test $show_version = yes; then
+  echo "@VERSION@"
+fi
+
+if test $show_cflags = yes; then
+  if test "x@CHEROKEE_PATH_INCLUDEDIR@" != "x/usr/include" ; then
+    includes=-I@CHEROKEE_PATH_INCLUDEDIR@
+  fi
+  echo "$includes -I@CHEROKEE_PATH_INCLUDEDIR@/cherokee @PTHREAD_CFLAGS@"
+fi
+
+if test $show_libs = yes; then
+  if [ "`uname`" = "SunOS" ]; then
+    libdirs="-L@CHEROKEE_PATH_LIBDIR@ -R@CHEROKEE_PATH_LIBDIR@"
+  else
+    libdirs="-L@CHEROKEE_PATH_LIBDIR@"
+  fi
+  if test "$static_libs" = yes; then
+    echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base @PTHREAD_LIBS@ @RT_LIBS@ @LIBDL@ @PCRE_LIBS@ @LIBSSL_LIBS@ @CRYPT_LIBS@"
+  else
+    echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base"
+  fi
+fi

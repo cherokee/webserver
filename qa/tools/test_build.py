@@ -134,6 +134,32 @@ def test_configure_options():
             fail("CHEROKEE_CONFIG_ARGS quoting/escaping is wrong")
         compile_config_header(builddir)
 
+        script = os.path.join(builddir, "cherokee-config")
+        def run_config_script(*args):
+            proc = subprocess.run(["sh", script] + list(args),
+                                  stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+            if proc.returncode != 0:
+                fail("cherokee-config %s failed: %s"
+                     % (" ".join(args), proc.stdout.strip()))
+            return proc.stdout.strip()
+
+        libs = run_config_script("--libs")
+        static_before = run_config_script("--static", "--libs")
+        static_after = run_config_script("--libs", "--static")
+        static_only = run_config_script("--static")
+        if static_before != static_after or static_before != static_only:
+            fail("cherokee-config static output depends on option order")
+        for output in (libs, static_before):
+            positions = [output.find(lib) for lib in
+                         ("-lcherokee-server", "-lcherokee-client",
+                          "-lcherokee-base")]
+            if any(pos < 0 for pos in positions) or \
+               positions != sorted(positions):
+                fail("unexpected cherokee-config link order: %s" % output)
+        if not static_before.startswith(libs):
+            fail("cherokee-config static output lacks normal library flags")
+
 
 def test_beta_version():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_beta_") as tmp:

@@ -3,7 +3,7 @@
 cherokee-config - script to get information about the installed version of Cherokee
 .SH SYNOPSIS
 .B cherokee-config
-[\-\-prefix\fI=<DIR>\fP] [\-\-exec-prefix\fI=<DIR>\fP] [\-\-libs] [\-\-cflags] [\-\-version] [\-\-help]
+[\-\-prefix\fI=<DIR>\fP] [\-\-exec-prefix\fI=<DIR>\fP] [\-\-libs] [\-\-static] [\-\-cflags] [\-\-version] [\-\-help]
 .SH DESCRIPTION
 \fIcherokee-config\fP is a tool that is used to determine the compile and
 linker flags that should be used to compile and link programs that use
@@ -16,6 +16,11 @@ Print the currently installed version of \fICHEROKEE\fP on the standard output.
 .TP 8
 .B  \-\-libs
 Print the linker flags that are necessary to link a \fICHEROKEE\fP program.
+.TP 8
+.B  \-\-static
+With \-\-libs, include the private library dependencies needed for
+static linking.  A lone \-\-static option also prints the static linker
+flags.
 .TP 8
 .B  \-\-cflags
 Print the compiler flags that are necessary to compile a \fICHEROKEE\fP program
