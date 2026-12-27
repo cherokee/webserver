@@ -1527,10 +1527,22 @@ AC_SUBST(CGI_ROOT)
 
 AC_ARG_WITH(wwwuser, AS_HELP_STRING([--with-wwwuser=USER],[Set default execution user]),
 		  WWW_USER="$withval", WWW_USER="")
+if test -n "$WWW_USER"; then
+  case "$WWW_USER" in
+    *@<:@!A-Za-z0-9_.+-@:>@*)
+      AC_MSG_ERROR([--with-wwwuser: "$WWW_USER" contains invalid characters (allowed: letters, digits, '.', '_', '+', '-')]) ;;
+  esac
+fi
 AC_SUBST(WWW_USER)
 
 AC_ARG_WITH(wwwgroup, AS_HELP_STRING([--with-wwwgroup=GROUP],[Set default execution group]),
 		  WWW_GROUP="$withval", WWW_GROUP="")
+if test -n "$WWW_GROUP"; then
+  case "$WWW_GROUP" in
+    *@<:@!A-Za-z0-9_.+-@:>@*)
+      AC_MSG_ERROR([--with-wwwgroup: "$WWW_GROUP" contains invalid characters (allowed: letters, digits, '.', '_', '+', '-')]) ;;
+  esac
+fi
 AC_SUBST(WWW_GROUP)
 
 

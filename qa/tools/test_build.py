@@ -110,7 +110,7 @@ def test_configure_options():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_opt_") as tmp:
         builddir = os.path.join(tmp, "build")
         os.makedirs(builddir)
-        tmpdir = os.path.join(tmp, "tmp dir")
+        tmpdir = os.path.join(tmp, 'tmp "dir\\name')
         os.makedirs(tmpdir)
         prefix = os.path.join(tmp, "prefix")
         _, output = run_configure(
@@ -118,7 +118,8 @@ def test_configure_options():
             ["--disable-trace", "--disable-backtraces",
              "--with-tmpdir=" + tmpdir,
              "--prefix=" + prefix,
-             '--with-wwwgroup=foo"bar\\baz'])
+             "--with-wwwuser=www-data",
+             "--with-wwwgroup=www-data"])
         config = read_config(builddir)
 
         if re.search(r"^#define TRACE_ENABLED\b", config, re.M):
@@ -133,10 +134,23 @@ def test_configure_options():
             fail("configure summary does not report backtrace as disabled")
         if ("Installation dir      %s/bin" % prefix) not in output:
             fail("configure summary does not print the expanded bindir")
-        if not re.search(r'^#define CHEROKEE_CONFIG_ARGS ".*foo\\"bar\\\\baz.*"',
-                         config, re.M):
-            fail("CHEROKEE_CONFIG_ARGS quoting/escaping is wrong")
+        escaped_tmpdir = tmpdir.replace("\\", "\\\\").replace("\"", "\\\"")
+        if escaped_tmpdir not in config:
+            fail("CHEROKEE_CONFIG_ARGS/TMPDIR quoting/escaping is wrong")
         compile_config_header(builddir)
+        make = os.environ.get("MAKE") or shutil.which("make")
+        if make:
+            proc = subprocess.run([make, "add_user_group"], cwd=builddir,
+                                  stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+            if proc.returncode != 0:
+                fail("make add_user_group failed with quoted configure "
+                     "arguments: %s" % proc.stdout.strip())
+            sample = open(os.path.join(builddir, "cherokee.conf.sample"),
+                          encoding="utf-8").read()
+            if "server!user = www-data" not in sample or \
+               "server!group = www-data" not in sample:
+                fail("add_user_group did not append configured user/group")
 
         script = os.path.join(builddir, "cherokee-config")
         def run_config_script(*args):
@@ -258,6 +272,8 @@ def test_invalid_options():
             (["--with-tmpdir=no"], "not supported"),
             (["--disable-tmpdir"], "not supported"),
             (["--with-tmpdir=/nonexistent/cherokee-tmpdir"], "does not exist"),
+            (['--with-wwwuser=bad"user'], "invalid characters"),
+            (["--with-wwwgroup=bad group"], "invalid characters"),
         ]
         for index, (args, needle) in enumerate(cases):
             builddir = os.path.join(tmp, "build%d" % index)
