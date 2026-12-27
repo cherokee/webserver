@@ -1214,11 +1214,21 @@ if test "$WITH_OPENSSL" != "no"; then
         LIBSSL_LIBS=`$PKG_CONFIG --libs openssl 2>/dev/null`
     fi
 
+    openssl_probe_libs="$LIBSSL_LIBS"
+    case " $openssl_probe_libs " in
+        *" -lssl "*) ;;
+        *) openssl_probe_libs="$openssl_probe_libs -lssl" ;;
+    esac
+    case " $openssl_probe_libs " in
+        *" -lcrypto "*) ;;
+        *) openssl_probe_libs="$openssl_probe_libs -lcrypto" ;;
+    esac
+
     saved_CPPFLAGS="$CPPFLAGS"
     saved_LDFLAGS="$LDFLAGS"
     saved_LIBS="$LIBS"
     CPPFLAGS="$CPPFLAGS $LIBSSL_CFLAGS"
-    LIBS="$LIBS $LIBSSL_LIBS"
+    LIBS="$LIBS $openssl_probe_libs"
 
     have_openssl_headers=yes
     for openssl_header in openssl/ssl.h openssl/opensslv.h openssl/err.h; do
@@ -1228,8 +1238,8 @@ if test "$WITH_OPENSSL" != "no"; then
     if test "$have_openssl_headers" = "yes"; then
         AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <openssl/ssl.h>
 #include <openssl/err.h>]], [[
-            void *p1 = (void *) &SSL_accept;
-            void *p2 = (void *) &CRYPTO_malloc;
+            void *volatile p1 = (void *) &SSL_accept;
+            void *volatile p2 = (void *) &CRYPTO_malloc;
             (void) p1;
             (void) p2;
         ]])], [have_openssl_libs=yes], [have_openssl_libs=no])
@@ -1253,12 +1263,11 @@ if test "$WITH_OPENSSL" != "no"; then
     LIBS="$saved_LIBS"
 
     if test "$have_openssl" = "yes"; then
-        case " $LIBSSL_LIBS " in
-            *" -lssl "*) ;;
-            *) LIBSSL_LIBS="$LIBSSL_LIBS -lssl -lcrypto" ;;
-        esac
-
+        LIBSSL_LIBS="$openssl_probe_libs"
         AC_DEFINE(HAVE_OPENSSL, 1, [Have OpenSSL library])
+    else
+        LIBSSL_CFLAGS=""
+        LIBSSL_LIBS=""
     fi
 fi
 AC_SUBST(LIBSSL_LIBS)

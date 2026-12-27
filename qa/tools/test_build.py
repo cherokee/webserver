@@ -44,13 +44,16 @@ def fail(message):
     raise CheckError(message)
 
 
-def run_configure(builddir, extra_args=(), expect_success=True):
+def run_configure(builddir, extra_args=(), expect_success=True, env=None):
     configure = os.path.join(CONFIGURE_SOURCE, "configure")
     if not os.path.exists(configure):
         fail("configure script is missing: %s" % configure)
     cmd = [configure] + BASE_CONFIGURE_ARGS + list(extra_args)
+    run_env = os.environ.copy()
+    if env:
+        run_env.update(env)
     proc = subprocess.run(cmd, cwd=builddir, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True)
+                          stderr=subprocess.STDOUT, text=True, env=run_env)
     output = proc.stdout
     if expect_success and proc.returncode != 0:
         fail("configure %s failed (rc=%d):\n%s"
@@ -168,6 +171,95 @@ def test_invalid_options():
             if needle not in output:
                 fail("configure %s did not report %r:\n%s"
                      % (" ".join(args), needle, output[-1000:]))
+
+
+def write_fake_openssl(root, with_libs, compiler, ar):
+    incdir = os.path.join(root, "include", "openssl")
+    libdir = os.path.join(root, "lib")
+    os.makedirs(incdir)
+    os.makedirs(libdir)
+    with open(os.path.join(incdir, "ssl.h"), "w", encoding="utf-8") as fh:
+        fh.write("#ifndef FAKE_OPENSSL_SSL_H\n"
+                 "#define FAKE_OPENSSL_SSL_H\n"
+                 "#include <stddef.h>\n"
+                 "typedef struct ssl_st SSL;\n"
+                 "int SSL_accept(SSL *ssl);\n"
+                 "void *CRYPTO_malloc(size_t num, const char *file, int line);\n"
+                 "#endif\n")
+    with open(os.path.join(incdir, "err.h"), "w", encoding="utf-8") as fh:
+        fh.write("#ifndef FAKE_OPENSSL_ERR_H\n"
+                 "#define FAKE_OPENSSL_ERR_H\n"
+                 "#endif\n")
+    with open(os.path.join(incdir, "opensslv.h"), "w", encoding="utf-8") as fh:
+        fh.write("#ifndef FAKE_OPENSSL_OPENSSLV_H\n"
+                 "#define FAKE_OPENSSL_OPENSSLV_H\n"
+                 "#define OPENSSL_VERSION_NUMBER 0x30000000L\n"
+                 "#endif\n")
+
+    if with_libs:
+        body = ("#include <openssl/ssl.h>\n"
+                "int SSL_accept(SSL *ssl) { (void)ssl; return 0; }\n"
+                "void *CRYPTO_malloc(size_t n, const char *f, int l)\n"
+                "{ (void)n; (void)f; (void)l; return NULL; }\n")
+    else:
+        body = "static int fake_unused;\n"
+    fake_c = os.path.join(root, "fake.c")
+    fake_o = os.path.join(root, "fake.o")
+    with open(fake_c, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    proc = subprocess.run([compiler, "-c", fake_c, "-I",
+                           os.path.join(root, "include"), "-o", fake_o],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True)
+    if proc.returncode != 0:
+        fail("could not build fake OpenSSL object: %s" % proc.stdout.strip())
+    for libname in ("libssl.a", "libcrypto.a"):
+        proc = subprocess.run([ar, "rcs", os.path.join(libdir, libname),
+                               fake_o], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail("could not create fake %s: %s"
+                 % (libname, proc.stdout.strip()))
+
+
+def test_openssl_probe():
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_ssl_") as tmp:
+        # Headers without libraries must fail an explicit OpenSSL request,
+        # even when optimization would otherwise discard the symbol uses.
+        no_libs = os.path.join(tmp, "ssl-no-libs")
+        write_fake_openssl(no_libs, False, compiler, ar)
+        builddir = os.path.join(tmp, "build-no-libs")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-libssl=" + no_libs], expect_success=False)
+        if "OpenSSL was requested" not in output:
+            fail("configure accepted OpenSSL headers without libraries:\n%s"
+                 % output[-1000:])
+
+        # Valid libraries must be detected with optimization disabled, where
+        # the probe's symbol references cannot be eliminated.
+        with_libs = os.path.join(tmp, "ssl-with-libs")
+        write_fake_openssl(with_libs, True, compiler, ar)
+        builddir = os.path.join(tmp, "build-with-libs")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-libssl=" + with_libs],
+            env={"CFLAGS": "-g -O0"})
+        config = read_config(builddir)
+        if not re.search(r"^#define HAVE_OPENSSL 1", config, re.M):
+            fail("openSSL was not enabled with valid fake libraries")
+        if "OpenSSL support       yes" not in output:
+            fail("configure summary does not report OpenSSL support")
+        makefile = open(os.path.join(builddir, "Makefile"),
+                        encoding="utf-8").read()
+        if ("LIBSSL_LIBS = -L%s/lib -lssl -lcrypto" % with_libs) \
+                not in makefile:
+            fail("LIBSSL_LIBS does not include the explicit library flags")
 
 
 def prepare_configure_source():
@@ -299,6 +391,7 @@ def main():
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
+        ("openssl probe", test_openssl_probe),
         ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]
