@@ -17,6 +17,8 @@ import errno
 
 from hashlib import md5
 
+BASE_DIR = os.path.dirname (os.path.abspath (__file__))
+
 from conf import *
 from util import *
 from tls_helpers import client_context
@@ -380,7 +382,12 @@ class TestBase:
         os.symlink (_fs_path(source), _fs_path(target))
 
     def CopyFile (self, src, dst):
-        with open (_fs_path(src), 'rb') as f:
+        src_path = _fs_path(src)
+        if not os.path.isabs(src_path) and not os.path.exists(src_path):
+            alt = os.path.join (BASE_DIR, src_path)
+            if os.path.exists(alt):
+                src_path = alt
+        with open (src_path, 'rb') as f:
             data = f.read()
         with open (_fs_path(dst), 'wb') as f:
             f.write (data)
