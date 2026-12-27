@@ -39,6 +39,12 @@ cherokee.spec \
 org.cherokee.webserver.plist \
 $(CONFIGS)
 
+# install-data-local creates cherokee.conf from the sample only when it
+# does not exist, and uninstall-local preserves it.  distcheck's
+# uninstall check must ignore that intentionally retained user file.
+distuninstallcheck_listfiles = \
+find . \( -type f -o -type l \) ! -path '*/etc/cherokee/cherokee.conf' -print
+
 COMPILATION_TESTS = \
 debian_testing.sh   \
 debian_testing_chroot.sh
@@ -108,10 +114,6 @@ install-data-local:
 	$(mkinstalldirs) "$(DESTDIR)$(localstatedir)"
 
 uninstall-local:
-	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf" ; then \
-		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
-		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
-	fi
 	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample" ; then \
 		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
 		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
