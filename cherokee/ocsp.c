@@ -42,6 +42,7 @@
 
 #ifdef HAVE_OPENSSL
 # include <openssl/ssl.h>
+# include <openssl/asn1.h>
 # include <openssl/ocsp.h>
 # include <openssl/x509v3.h>
 # include <openssl/err.h>
@@ -433,8 +434,13 @@ aia_ocsp_uri (X509 *leaf, cherokee_buffer_t *uri)
 
 		if (ad->location->d.uniformResourceIdentifier == NULL)
 			continue;
+#if defined(LIBRESSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER >= 0x10100000L
+		data = ASN1_STRING_get0_data (ad->location->d.uniformResourceIdentifier);
+		len  = ASN1_STRING_length (ad->location->d.uniformResourceIdentifier);
+#else
 		data = ad->location->d.uniformResourceIdentifier->data;
 		len  = ad->location->d.uniformResourceIdentifier->length;
+#endif
 		if ((data == NULL) || (len <= 0))
 			continue;
 
