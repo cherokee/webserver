@@ -85,6 +85,13 @@ is, and no upgrade script or admin pass is needed.
   one, `--enable-admin` to make its absence an error, or
   `--disable-admin` to skip it deliberately.
 
+* Partial admin installation remains while the Python 2 admin interface
+  awaits its port. `--disable-admin` gates the admin Python modules and
+  the `admin/static` tree, but the compiled `cherokee-admin` and
+  `cherokee-admin-launcher` programs, `CTK-run`, and the shared
+  `share/cherokee/admin` CTK/plugin/wizard/icon data are still installed.
+  Gating those remaining artifacts is deferred to the admin port.
+
 * Windows support code has been removed from the source tree.
 
 [[admin]]
