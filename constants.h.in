@@ -4,20 +4,20 @@
 # define CHEROKEE_COMPILATION
 # define PCRE_STATIC
 
-# define CHEROKEE_PLUGINDIR   "@libdir@/cherokee"
-# define CHEROKEE_DEPSDIR     "@datadir@/cherokee/deps"
-# define CHEROKEE_DATADIR     "@datadir@/cherokee"
-# define CHEROKEE_DOCDIR      "@docdir@"
+# define CHEROKEE_PLUGINDIR   "@CHEROKEE_PATH_LIBDIR@/cherokee"
+# define CHEROKEE_DEPSDIR     "@CHEROKEE_PATH_DATADIR@/cherokee/deps"
+# define CHEROKEE_DATADIR     "@CHEROKEE_PATH_DATADIR@/cherokee"
+# define CHEROKEE_DOCDIR      "@CHEROKEE_PATH_DOCDIR@"
 
-# define CHEROKEE_VAR_RUN     "@localstatedir@/run"
-# define CHEROKEE_FLCACHE     "@localstatedir@/lib/cherokee/flcache"
-# define CHEROKEE_RRD_DIR     "@localstatedir@/lib/cherokee/graphs"
+# define CHEROKEE_VAR_RUN     "@CHEROKEE_PATH_LOCALSTATEDIR@/run"
+# define CHEROKEE_FLCACHE     "@CHEROKEE_PATH_LOCALSTATEDIR@/lib/cherokee/flcache"
+# define CHEROKEE_RRD_DIR     "@CHEROKEE_PATH_LOCALSTATEDIR@/lib/cherokee/graphs"
 
-# define CHEROKEE_CONFDIR     "@sysconfdir@/cherokee"
-# define CHEROKEE_SERVER      "@prefix@/sbin/cherokee"
-# define CHEROKEE_WORKER      "@prefix@/sbin/cherokee-worker"
-# define CHEROKEE_ICONSDIR    "@datadir@/cherokee/icons"
-# define CHEROKEE_THEMEDIR    "@datadir@/cherokee/themes"
-# define CHEROKEE_PANIC_PATH  "@prefix@/bin/cherokee-panic"
+# define CHEROKEE_CONFDIR     "@CHEROKEE_PATH_SYSCONFDIR@/cherokee"
+# define CHEROKEE_SERVER      "@CHEROKEE_PATH_PREFIX@/sbin/cherokee"
+# define CHEROKEE_WORKER      "@CHEROKEE_PATH_PREFIX@/sbin/cherokee-worker"
+# define CHEROKEE_ICONSDIR    "@CHEROKEE_PATH_DATADIR@/cherokee/icons"
+# define CHEROKEE_THEMEDIR    "@CHEROKEE_PATH_DATADIR@/cherokee/themes"
+# define CHEROKEE_PANIC_PATH  "@CHEROKEE_PATH_PREFIX@/bin/cherokee-panic"
 
 #endif

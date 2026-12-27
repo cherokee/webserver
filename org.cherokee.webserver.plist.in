@@ -6,7 +6,7 @@
     <key>Label</key><string>org.cherokee.webserver</string>
     <key>ProgramArguments</key>
     <array>
-      <string>@prefix@/sbin/cherokee</string>
+      <string>@CHEROKEE_PATH_PREFIX@/sbin/cherokee</string>
     </array>
     <key>Debug</key><false/>
     <key>Disabled</key><true/>

@@ -13,13 +13,13 @@ server!timeout = 5
 server!keepalive = 1
 server!keepalive_max_requests = 1000
 server!server_tokens = full
-server!panic_action = @prefix@/bin/cherokee-panic
-server!pid_file = @localstatedir@/run/cherokee.pid
+server!panic_action = @CHEROKEE_PATH_PREFIX@/bin/cherokee-panic
+server!pid_file = @CHEROKEE_PATH_LOCALSTATEDIR@/run/cherokee.pid
 
 # Default virtual server
 #
 vserver!1!nick = default
 vserver!1!collect_statistics = 0
-vserver!1!document_root = @WWW_ROOT@
+vserver!1!document_root = @CHEROKEE_PATH_WWW_ROOT@
 vserver!1!rule!1!match = default
 vserver!1!rule!1!handler = file

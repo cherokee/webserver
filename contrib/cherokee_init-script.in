@@ -22,9 +22,9 @@
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 DESC="Cherokee web server @PACKAGE_VERSION@"
 NAME=cherokee
-DAEMON=@sbindir@/$NAME
+DAEMON=@CHEROKEE_PATH_SBINDIR@/$NAME
 DAEMON_ARGS="-d"
-PIDFILE=@localstatedir@/run/$NAME.pid
+PIDFILE=@CHEROKEE_PATH_LOCALSTATEDIR@/run/$NAME.pid
 SCRIPTNAME=/etc/init.d/$NAME
 
 # Exit if the package is not installed

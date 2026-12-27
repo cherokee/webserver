@@ -108,10 +108,10 @@ install-data-local:
 	$(mkinstalldirs) "$(DESTDIR)$(localstatedir)"
 
 uninstall-local:
-#	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf" ; then \
-#		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
-#		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
-#	fi
+	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf" ; then \
+		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
+		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
+	fi
 	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample" ; then \
 		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
 		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \

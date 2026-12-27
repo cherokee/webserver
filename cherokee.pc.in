@@ -1,7 +1,7 @@
-prefix=@prefix@
-exec_prefix=@exec_prefix@
-libdir=@libdir@
-includedir=@includedir@
+prefix=@CHEROKEE_PATH_PREFIX@
+exec_prefix=@CHEROKEE_PATH_EXEC_PREFIX@
+libdir=@CHEROKEE_PATH_LIBDIR@
+includedir=@CHEROKEE_PATH_INCLUDEDIR@
 
 
 Name: Cherokee

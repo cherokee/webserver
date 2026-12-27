@@ -256,7 +256,7 @@ AM_PROG_AR
 AC_PROG_INSTALL
 AC_PROG_MAKE_SET
 AC_PROG_LN_S
-AC_PATH_PROG([PKG_CONFIG], [pkg-config], [])
+PKG_PROG_PKG_CONFIG
 LT_INIT(dlopen)
 
 AC_PATH_PROG(cherokeepath, cherokee)
@@ -328,20 +328,11 @@ AH_BOTTOM([
 ])
 
 
-dnl Find socket()
-dnl Likely combinations:
-dnl		-lsocket [ -lnsl_s | -lnsl ]
-dnl		-linet
-AC_CHECK_LIB(ws2_32, main)
-AC_CHECK_LIB(advapi32, main)
-
-AC_CHECK_FUNC(socket, :, [
-	AC_CHECK_LIB(socket, main)
-	AC_CHECK_LIB(net, main)
-	AC_CHECK_LIB(nsl_s, main)
-	AC_CHECK_LIB(nsl, main)
-	AC_CHECK_LIB(inet, socket)
-	AC_CHECK_LIB(gen, main)
+dnl Find socket() and its libraries
+AC_SEARCH_LIBS([socket], [socket inet], [], [
+	AC_CHECK_LIB([nsl_s], [socket])
+	AC_CHECK_LIB([nsl], [socket])
+	AC_CHECK_LIB([gen], [socket])
 ])
 
 AC_SEARCH_LIBS(accept, socket)
@@ -457,14 +448,12 @@ AC_CHECK_FUNCS(inet_pton inet_ntop inet_addr)
 AC_SEARCH_LIBS(gethostbyname, [socket nsl resolv])
 AC_CHECK_FUNCS(gethostbyname gethostbyname_r)
 
-AC_CHECK_HEADER(sys/utsname.h)
 AC_CHECK_FUNCS(gethostname uname)
 
 dnl
 dnl Check for inet_addr
 dnl
 AC_SEARCH_LIBS(inet_addr, xnet)
-AC_CHECK_FUNCS(inet_addr)
 
 dnl
 dnl TCP_CORK
@@ -808,14 +797,47 @@ if test "$ac_cv_struct_semun" = "yes"; then
 fi
 
 
-# From etr_socket_nsl.m4
-ETR_SOCKET_NSL
-
 # From sendfile_samba.m4
 SENDFILE_CHECK
 
-# readdir_r()
-LIBWWW_READDIR_R_TYPE
+# readdir_r() signature
+AC_MSG_CHECKING([for readdir_r])
+if test -z "$ac_cv_readdir_args"; then
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#include <sys/types.h>
+#include <dirent.h>
+    ]], [[
+    struct dirent dir, *dirp;
+    DIR *mydir;
+    dirp = readdir_r(mydir, &dir);
+    ]])],[ac_cv_readdir_args=2],[])
+fi
+if test -z "$ac_cv_readdir_args"; then
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#include <sys/types.h>
+#include <dirent.h>
+    ]], [[
+        struct dirent dir, *dirp;
+        DIR *mydir;
+        int rc;
+        rc = readdir_r(mydir, &dir, &dirp);
+    ]])],[ac_cv_readdir_args=3],[])
+fi
+AC_ARG_ENABLE([readdir_r],
+              AS_HELP_STRING([--disable-readdir_r],[disable readdir_r usage]),
+              [want_readdir_r="$enableval"], [want_readdir_r="yes"])
+if test "x$want_readdir_r" != "xyes"; then
+    AC_MSG_RESULT(disabled)
+elif test -z "$ac_cv_readdir_args"; then
+    AC_MSG_RESULT(no)
+else
+    if test "$ac_cv_readdir_args" = 2; then
+        AC_DEFINE(HAVE_READDIR_R_2, 1, [readdir_r takes 2 arguments])
+    elif test "$ac_cv_readdir_args" = 3; then
+        AC_DEFINE(HAVE_READDIR_R_3, 1, [readdir_r takes 3 arguments])
+    fi
+    AC_MSG_RESULT([$ac_cv_readdir_args arguments])
+fi
 
 
 dnl
@@ -1808,6 +1830,63 @@ AM_CONDITIONAL(STATIC_COLLECTOR_RRD,          is_static_selected rrd)
 AM_CONDITIONAL(STATIC_RULE_NOT,               is_static_selected not)
 AM_CONDITIONAL(STATIC_RULE_AND,               is_static_selected and)
 AM_CONDITIONAL(STATIC_RULE_OR,                is_static_selected or)
+
+dnl Expand configure directory variables to concrete paths for the
+dnl configured templates while leaving standard Makefile variable
+dnl references intact.
+cherokee_expand_path() {
+  cherokee_val="$1"
+  cherokee_iter=0
+  while test "$cherokee_iter" -lt 20; do
+    case "$cherokee_val" in
+      *'${'*)
+        cherokee_rest=${cherokee_val#*\$\{}
+        cherokee_name=${cherokee_rest%%\}*}
+        case "$cherokee_name" in
+          prefix|exec_prefix|bindir|sbindir|libdir|includedir|datadir|sysconfdir|localstatedir|docdir|localedir|datarootdir|runstatedir|PACKAGE_TARNAME|PACKAGE_NAME)
+            eval "cherokee_repl=\${$cherokee_name}"
+            cherokee_token='${'"$cherokee_name"'}'
+            cherokee_pre=${cherokee_val%%"$cherokee_token"*}
+            cherokee_post=${cherokee_val#*"$cherokee_token"}
+            cherokee_val="${cherokee_pre}${cherokee_repl}${cherokee_post}"
+            ;;
+          *) break ;;
+        esac
+        ;;
+      *) break ;;
+    esac
+    cherokee_iter=`expr $cherokee_iter + 1`
+  done
+  printf '%s' "$cherokee_val"
+}
+test "x$prefix" = xNONE && prefix=$ac_default_prefix
+test "x$exec_prefix" = xNONE && exec_prefix='${prefix}'
+AC_SUBST([CHEROKEE_PATH_PREFIX])
+AC_SUBST([CHEROKEE_PATH_EXEC_PREFIX])
+AC_SUBST([CHEROKEE_PATH_BINDIR])
+AC_SUBST([CHEROKEE_PATH_SBINDIR])
+AC_SUBST([CHEROKEE_PATH_LIBDIR])
+AC_SUBST([CHEROKEE_PATH_INCLUDEDIR])
+AC_SUBST([CHEROKEE_PATH_DATADIR])
+AC_SUBST([CHEROKEE_PATH_SYSCONFDIR])
+AC_SUBST([CHEROKEE_PATH_LOCALSTATEDIR])
+AC_SUBST([CHEROKEE_PATH_DOCDIR])
+AC_SUBST([CHEROKEE_PATH_LOCALEDIR])
+AC_SUBST([CHEROKEE_PATH_WWW_ROOT])
+AC_SUBST([CHEROKEE_PATH_CGI_ROOT])
+CHEROKEE_PATH_PREFIX=`cherokee_expand_path "$prefix"`
+CHEROKEE_PATH_EXEC_PREFIX=`cherokee_expand_path "$exec_prefix"`
+CHEROKEE_PATH_BINDIR=`cherokee_expand_path "$bindir"`
+CHEROKEE_PATH_SBINDIR=`cherokee_expand_path "$sbindir"`
+CHEROKEE_PATH_LIBDIR=`cherokee_expand_path "$libdir"`
+CHEROKEE_PATH_INCLUDEDIR=`cherokee_expand_path "$includedir"`
+CHEROKEE_PATH_DATADIR=`cherokee_expand_path "$datadir"`
+CHEROKEE_PATH_SYSCONFDIR=`cherokee_expand_path "$sysconfdir"`
+CHEROKEE_PATH_LOCALSTATEDIR=`cherokee_expand_path "$localstatedir"`
+CHEROKEE_PATH_DOCDIR=`cherokee_expand_path "$docdir"`
+CHEROKEE_PATH_LOCALEDIR=`cherokee_expand_path "$localedir"`
+CHEROKEE_PATH_WWW_ROOT=`cherokee_expand_path "$WWW_ROOT"`
+CHEROKEE_PATH_CGI_ROOT=`cherokee_expand_path "$CGI_ROOT"`
 
 dnl
 dnl Public configuration header (installed cherokee-config.h)

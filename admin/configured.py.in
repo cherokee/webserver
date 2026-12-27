@@ -1,13 +1,13 @@
 from os.path import join
 
-PREFIX          = "@prefix@"
-LIBDIR          = "@libdir@"
-DATADIR         = "@datadir@"
-DOCDIR          = "@docdir@"
-LOCALEDIR       = "@localedir@"
-WWWROOT         = "@WWW_ROOT@"
-SYSCONFDIR      = "@sysconfdir@"
-LOCALSTATE      = "@localstatedir@"
+PREFIX          = "@CHEROKEE_PATH_PREFIX@"
+LIBDIR          = "@CHEROKEE_PATH_LIBDIR@"
+DATADIR         = "@CHEROKEE_PATH_DATADIR@"
+DOCDIR          = "@CHEROKEE_PATH_DOCDIR@"
+LOCALEDIR       = "@CHEROKEE_PATH_LOCALEDIR@"
+WWWROOT         = "@CHEROKEE_PATH_WWW_ROOT@"
+SYSCONFDIR      = "@CHEROKEE_PATH_SYSCONFDIR@"
+LOCALSTATE      = "@CHEROKEE_PATH_LOCALSTATEDIR@"
 VERSION         = "@PACKAGE_VERSION@"
 
 CHEROKEE_SERVER       = join (PREFIX, "sbin/cherokee")

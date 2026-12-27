@@ -75,3 +75,5 @@ qa/conf.py
 qa/ssl-keys/
 stamp-h1
 INSTALL
+ar-lib
+cherokee/cherokee-config.h

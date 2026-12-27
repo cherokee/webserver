@@ -137,6 +137,8 @@ dev_ctk.html
 
 nodist_doc_DATA = $(DOC_HTML)
 
+CLEANFILES = $(DOC_HTML)
+
 docmediacssdir = $(docdir)/media/css/
 docmediacss_DATA = \
 media/css/cherokee_doc.css

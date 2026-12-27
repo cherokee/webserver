@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 DFAULT_SCGI_PORT = 8000
-CTK_ROOT_DEFAULT = "@datadir@/cherokee/admin/CTK"
+CTK_ROOT_DEFAULT = "@CHEROKEE_PATH_DATADIR@/cherokee/admin/CTK"
 
 def write_cherokee_conf (app_file, CTK_root, SCGI_port):
     # Path to the CTK app

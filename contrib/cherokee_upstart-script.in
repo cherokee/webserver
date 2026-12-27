@@ -17,10 +17,10 @@ stop on runlevel [016]
 respawn
 
 pre-start script
-    @sbindir@/cherokee -t
+    @CHEROKEE_PATH_SBINDIR@/cherokee -t
     if [ $? -ne 0 ]
         then exit $?
     fi
 end script
 
-exec @sbindir@/cherokee
+exec @CHEROKEE_PATH_SBINDIR@/cherokee

@@ -96,61 +96,6 @@ fi
 ])
 
 
-AC_DEFUN([APR_CHECK_SOCKADDR_IN6],[
-AC_CACHE_CHECK(for sockaddr_in6, ac_cv_define_sockaddr_in6,[
-AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
-#include <sys/types.h>
-#include <netinet/in.h>
-]], [[
-struct sockaddr_in6 sa;
-]])],[
-    ac_cv_define_sockaddr_in6=yes
-],[
-    ac_cv_define_sockaddr_in6=no
-])
-])
-
-if test "$ac_cv_define_sockaddr_in6" = "yes"; then
-  have_sockaddr_in6=1
-else
-  have_sockaddr_in6=0
-fi
-])
-
-
-dnl
-dnl Checks to see if struct sockaddr_storage exists
-dnl
-dnl usage:
-dnl
-dnl     AC_ACME_SOCKADDR_STORAGE
-dnl
-dnl results:
-dnl
-dnl     HAVE_SOCKADDR_STORAGE (defined)
-dnl
-AC_DEFUN([AC_ACME_SOCKADDR_STORAGE],
-    [AC_MSG_CHECKING(if struct sockaddr_storage exists)
-    AC_CACHE_VAL(ac_cv_acme_sockaddr_storage,
-        AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
-#include <sys/types.h>
-#include <sys/socket.h>]], [[struct sockaddr_storage sas]])],[ac_cv_acme_sockaddr_storage=yes],[ac_cv_acme_sockaddr_storage=no]))
-    AC_MSG_RESULT($ac_cv_acme_sockaddr_storage)
-    if test $ac_cv_acme_sockaddr_storage = yes ; then
-            AC_DEFINE(HAVE_SOCKADDR_STORAGE, 1, [HAVE_SOCKADDR_STORAGE])
-    fi])
-
-dnl
-dnl Checks to see if struct sockaddr_in6 exists
-dnl
-dnl usage:
-dnl
-dnl     AC_ACME_SOCKADDR_IN6
-dnl
-dnl results:
-dnl
-dnl     HAVE_SOCKADDR_IN6 (defined)
-dnl
 AC_DEFUN([AC_ACME_SOCKADDR_IN6],
     [AC_MSG_CHECKING(if struct sockaddr_in6 exists)
     AC_CACHE_VAL(ac_cv_acme_sockaddr_in6,
@@ -190,27 +135,44 @@ AC_DEFUN([AC_ACME_SOCKADDR_UN],
 
 
 
-dnl ====================================================================
-dnl Check that both the C and C++ compilers support __PRETTY_FUNCTION__
+AC_DEFUN([HYDRA_TCP_CORK], [
 
-AC_DEFUN([ECOS_C_PRETTY_FUNCTION],[
-    AC_REQUIRE([AC_PROG_CC])
-    AC_REQUIRE([AC_PROG_CXX])
+AC_MSG_CHECKING([whether TCP_CORK is a valid TCP socket option])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <sys/socket.h>
+#include <netinet/tcp.h>
+#include <netinet/in.h>
+]], [[
+  int one = 1, fd;
+  if (setsockopt(fd, IPPROTO_TCP, TCP_CORK,
+                    (void *) &one, sizeof (one)) == -1)
+      return -1;
+  return 0;
 
-    AC_CACHE_CHECK("for __PRETTY_FUNCTION__ support",ecos_cv_c_pretty_function,[
-        AC_LANG_SAVE
-        AC_LANG([C])
-        AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stdio.h>]], [[puts(__PRETTY_FUNCTION__);]])],[c_ok="yes"],[c_ok="no"
-        ])
-        AC_LANG([C++])
-        AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <cstdio>]], [[puts(__PRETTY_FUNCTION__);]])],[cxx_ok="yes"],[cxx_ok="no"
-        ])
-        AC_LANG_RESTORE
-        if test "${c_ok}" = "yes" -a "${cxx_ok}" = "yes"; then
-            ecos_cv_c_pretty_function="yes"
-        fi
-    ])
-    if test "${ecos_cv_c_pretty_function}" = "yes"; then
-        AC_DEFINE(HAVE__PRETTY_FUNCTION__, 1, [Have PRETTY_FUNCTION])
-    fi
+]])],[dnl *** FOUND
+AC_DEFINE( HAVE_TCP_CORK, 1, TCP_CORK was found and will be used)
+AC_MSG_RESULT(yes)],[dnl *** NOT FOUND
+AC_MSG_RESULT(no)
+])
+
+])
+
+AC_DEFUN([HYDRA_TCP_NOPUSH], [
+
+AC_MSG_CHECKING([whether TCP_NOPUSH is a valid TCP socket option])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <sys/socket.h>
+#include <netinet/tcp.h>
+#include <netinet/in.h>
+]], [[
+  int one = 1, fd;
+  if (setsockopt(fd, IPPROTO_TCP, TCP_NOPUSH,
+                    (void *) &one, sizeof (one)) == -1)
+      return -1;
+  return 0;
+
+]])],[dnl *** FOUND
+AC_DEFINE( HAVE_TCP_NOPUSH, 1, TCP_NOPUSH was found and will be used)
+AC_MSG_RESULT(yes)],[dnl *** NOT FOUND
+AC_MSG_RESULT(no)
+])
+
 ])
