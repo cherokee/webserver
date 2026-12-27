@@ -45,4 +45,8 @@ rm -rf %{buildroot}
 
 %dir %{_localstatedir}/log
 %dir %{_localstatedir}/run
+%dir %{_localstatedir}/lib/cherokee
+%dir %{_localstatedir}/lib/cherokee/graphs
+%dir %{_localstatedir}/lib/cherokee/graphs/images
 %dir /home/httpd
+/home/httpd/*
