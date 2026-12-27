@@ -32,6 +32,23 @@ dnl Init autoconf and automake
 AC_INIT([cherokee],[cherokee_version],[https://github.com/cherokee/webserver/issues],[cherokee])
 AC_CONFIG_SRCDIR([cherokee/server.c])
 AC_CONFIG_MACRO_DIR([m4])
+
+# Collect repeated --enable-static-module options before configure's
+# canonical host detection or option loop can replace the positional
+# parameters.
+cherokee_static_module_values=""
+cherokee_static_module_bare="no"
+for ac_orig_arg in "$@"; do
+  case "$ac_orig_arg" in
+    --enable-static-module=*)
+      cherokee_static_module_values="$cherokee_static_module_values ${ac_orig_arg#--enable-static-module=}"
+      ;;
+    --enable-static-module)
+      cherokee_static_module_bare="yes"
+      ;;
+  esac
+done
+
 AC_USE_SYSTEM_EXTENSIONS
 AM_INIT_AUTOMAKE([foreign no-define])
 
@@ -1630,59 +1647,88 @@ fi
 AM_CONDITIONAL(NLS_ENABLED, test "x$USE_NLS" = "xyes")
 
 dnl
-dnl Options
+dnl Static and dynamic modules
 dnl
-use_static_module=""
+all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
+
+available_modules=""
+for mod in $all_modules; do
+  mod_available="yes"
+  case "$mod" in
+    pam) test "x$have_pam" = "xyes" || mod_available="no" ;;
+    ldap) test "x$have_ldap" = "xyes" || mod_available="no" ;;
+    mysql|dbslayer) test "x$have_mysql" = "xyes" || mod_available="no" ;;
+    geoip) test "x$have_geoip" = "xyes" || mod_available="no" ;;
+    htpasswd) test "x$use_crypt" = "xyes" || mod_available="no" ;;
+    libssl) test "x$have_openssl" = "xyes" || mod_available="no" ;;
+    streaming) test "x$have_ffmpeg" = "xyes" || mod_available="no" ;;
+  esac
+  if test "x$mod_available" = "xyes"; then
+    available_modules="$available_modules $mod"
+  fi
+done
+
 AC_ARG_ENABLE(static-module,
-	   AS_HELP_STRING([--enable-static-module=MODULE]),
-	   [use_static_module="$use_static_module $enableval "],[])
+  AS_HELP_STRING([--enable-static-module=MODULE],[Link MODULE statically; repeatable, or use all]), [], [])
 
-modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
+selected_static_modules=""
+select_all_static="no"
+if test "x$cherokee_static_module_bare" = "xyes"; then
+  AC_MSG_ERROR([--enable-static-module requires a module name or 'all'])
+fi
+for mod_value in $cherokee_static_module_values; do
+  if test -z "$mod_value" || test "x$mod_value" = "xyes"; then
+    AC_MSG_ERROR([--enable-static-module requires a module name or 'all'])
+  fi
+  if test "x$mod_value" = "xno"; then
+    continue
+  fi
+  if test "x$mod_value" = "xall"; then
+    select_all_static="yes"
+    continue
+  fi
+  case " $all_modules " in
+    *" $mod_value "*) ;;
+    *) AC_MSG_ERROR([unknown static module '$mod_value']) ;;
+  esac
+  case " $available_modules " in
+    *" $mod_value "*) ;;
+    *) AC_MSG_ERROR([static module '$mod_value' is not available with the current dependency configuration]) ;;
+  esac
+  case " $selected_static_modules " in
+    *" $mod_value "*) ;;
+    *) selected_static_modules="$selected_static_modules $mod_value" ;;
+  esac
+done
 
-# Remove modules that will not be compiles
-#
-if test "x$have_pam" != "xyes"; then
-	modules=`echo $modules | sed s/pam//`
+if test "x$select_all_static" = "xyes"; then
+  selected_static_modules="$available_modules"
 fi
-if test "x$have_ldap" != "xyes"; then
-	modules=`echo $modules | sed s/ldap//`
-fi
-if test "x$have_mysql" != "xyes"; then
-	modules=`echo $modules | sed s/mysql//`
-	modules=`echo $modules | sed s/dbslayer//`
-fi
-if test "x$have_geoip" != "xyes"; then
-	modules=`echo $modules | sed s/geoip//`
-fi
-if test "$use_crypt" != "yes"; then
-	modules=`echo $modules | sed s/htpasswd//`
-fi
-if test "$have_openssl" != "yes"; then
-	modules=`echo $modules | sed s/libssl//`
-fi
-if test "x$have_ffmpeg" != "xyes"; then
-	modules=`echo $modules | sed s/streaming//`
-fi
+
+is_static_selected() {
+  case " $selected_static_modules " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 add_calls=""
 init_calls=""
 headers=""
 ext_defs=""
 
-for mod in $modules; do
-	AC_MSG_CHECKING([module "$mod"])
+for mod in $available_modules; do
+  AC_MSG_CHECKING([module "$mod"])
 
-	if echo $use_static_module | grep -w $mod >/dev/null || echo $use_static_module | grep all >/dev/null; then
-		 ext_defs="$ext_defs \n extern cherokee_plugin_info_t cherokee_${mod}_info;"
-
-		 headers="$headers \n void PLUGIN_INIT_NAME($mod) (cherokee_plugin_loader_t *loader);"
-		 add_calls="$add_calls \n add_static_entry (loader, \"$mod\", PLUGIN_INFO_PTR($mod));"
-		 init_calls="$init_calls \n PLUGIN_INIT_NAME($mod)(loader);"
-
-	      AC_MSG_RESULT([static])
-	else
-	      AC_MSG_RESULT([dynamic])
-	fi
+  if is_static_selected "$mod"; then
+    ext_defs="$ext_defs \n extern cherokee_plugin_info_t cherokee_${mod}_info;"
+    headers="$headers \n void PLUGIN_INIT_NAME($mod) (cherokee_plugin_loader_t *loader);"
+    add_calls="$add_calls \n add_static_entry (loader, \"$mod\", PLUGIN_INFO_PTR($mod));"
+    init_calls="$init_calls \n PLUGIN_INIT_NAME($mod)(loader);"
+    AC_MSG_RESULT([static])
+  else
+    AC_MSG_RESULT([dynamic])
+  fi
 done
 
 AC_MSG_CHECKING([loader.autoconf files])
@@ -1694,70 +1740,67 @@ AC_MSG_RESULT([done])
 dnl
 dnl Static/Dynamic modules
 dnl
-conf_h="cherokee/loader.autoconf.h"
-AM_CONDITIONAL(STATIC_HANDLER_SERVER_INFO,    grep server_info    $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_FILE,           grep file           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_ADMIN,          grep admin          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_DIRLIST,        grep dirlist        $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_CGI,            grep cgi            $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_FCGI,           grep fcgi           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_SCGI,           grep scgi           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_UWSGI,          grep uwsgi          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_REDIR,          grep redir          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_ERROR_REDIR,    grep error_redir    $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_ERROR_NN,       grep error_nn       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_COMMON,         grep common         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_CGI,            grep cgi            $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_PROXY,          grep proxy          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_SSI,            grep ssi            $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_SECDOWNLOAD,    grep secdownload    $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_EMPTY_GIF,      grep empty_gif      $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_DROP,           grep drop           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_CUSTOM_ERROR,   grep custom_error   $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_DBSLAYER,       grep dbslayer       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_STREAMING,      grep streaming      $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_HANDLER_RENDER_RRD,     grep render_rrd     $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_ENCODER_GZIP,           grep gzip           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_ENCODER_DEFLATE,        grep deflate        $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_LOGGER_NCSA,            grep ncsa           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_LOGGER_COMBINED,        grep combined       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_LOGGER_CUSTOM,          grep custom         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_PAM,          grep pam            $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_LDAP,         grep ldap           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_MYSQL,        grep mysql          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_HTPASSWD,     grep htpasswd       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_PLAIN,        grep plain          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_HTDIGEST,     grep htdigest       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_FILE,         grep -E "plain|htpasswd|htdigest" $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VALIDATOR_AUTHLIST,     grep authlist       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_BALANCER_ROUND_ROBIN,   grep round_robin    $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_BALANCER_IP_HASH,       grep ip_hash        $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_BALANCER_FAILOVER,      grep failover       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_CRYPTOR_LIBSSL,         grep libssl         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_DIRECTORY,         grep directory      $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_EXTENSIONS,        grep extensions     $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_REQUEST,           grep request        $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_HEADER,            grep header         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_EXISTS,        	 grep exists         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_FULL_PATH,         grep fullpath       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_BIND,        	 grep bind           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_TLS,        	 	 grep tls            $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_METHOD,        	 grep method         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_FROM,        	 grep from           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_GEOIP,             grep geoip          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_URL_ARG,        	 grep url_arg        $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VRULE_OR,               grep v_or           $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VRULE_WILDCARD,         grep wildcard       $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VRULE_REHOST,           grep rehost         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_VRULE_TARGET_IP,        grep target_ip      $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_GEN_EVHOST,             grep evhost         $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_POST_TRACK,             grep post_track     $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_POST_REPORT,            grep post_report    $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_COLLECTOR_RRD,          grep rrd            $conf_h >/dev/null)
-# These must be at the end
-AM_CONDITIONAL(STATIC_RULE_NOT,               grep _not_          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_AND,               grep _and_          $conf_h >/dev/null)
-AM_CONDITIONAL(STATIC_RULE_OR,                grep _or_           $conf_h >/dev/null)
+AM_CONDITIONAL(STATIC_HANDLER_SERVER_INFO,    is_static_selected server_info)
+AM_CONDITIONAL(STATIC_HANDLER_FILE,           is_static_selected file)
+AM_CONDITIONAL(STATIC_HANDLER_ADMIN,          is_static_selected admin)
+AM_CONDITIONAL(STATIC_HANDLER_DIRLIST,        is_static_selected dirlist)
+AM_CONDITIONAL(STATIC_HANDLER_CGI,            is_static_selected cgi)
+AM_CONDITIONAL(STATIC_HANDLER_FCGI,           is_static_selected fcgi)
+AM_CONDITIONAL(STATIC_HANDLER_SCGI,           is_static_selected scgi)
+AM_CONDITIONAL(STATIC_HANDLER_UWSGI,          is_static_selected uwsgi)
+AM_CONDITIONAL(STATIC_HANDLER_REDIR,          is_static_selected redir)
+AM_CONDITIONAL(STATIC_HANDLER_ERROR_REDIR,    is_static_selected error_redir)
+AM_CONDITIONAL(STATIC_HANDLER_ERROR_NN,       is_static_selected error_nn)
+AM_CONDITIONAL(STATIC_HANDLER_COMMON,         is_static_selected common)
+AM_CONDITIONAL(STATIC_HANDLER_PROXY,          is_static_selected proxy)
+AM_CONDITIONAL(STATIC_HANDLER_SSI,            is_static_selected ssi)
+AM_CONDITIONAL(STATIC_HANDLER_SECDOWNLOAD,    is_static_selected secdownload)
+AM_CONDITIONAL(STATIC_HANDLER_EMPTY_GIF,      is_static_selected empty_gif)
+AM_CONDITIONAL(STATIC_HANDLER_DROP,           is_static_selected drop)
+AM_CONDITIONAL(STATIC_HANDLER_CUSTOM_ERROR,   is_static_selected custom_error)
+AM_CONDITIONAL(STATIC_HANDLER_DBSLAYER,       is_static_selected dbslayer)
+AM_CONDITIONAL(STATIC_HANDLER_STREAMING,      is_static_selected streaming)
+AM_CONDITIONAL(STATIC_HANDLER_RENDER_RRD,     is_static_selected render_rrd)
+AM_CONDITIONAL(STATIC_ENCODER_GZIP,           is_static_selected gzip)
+AM_CONDITIONAL(STATIC_ENCODER_DEFLATE,        is_static_selected deflate)
+AM_CONDITIONAL(STATIC_LOGGER_NCSA,            is_static_selected ncsa)
+AM_CONDITIONAL(STATIC_LOGGER_COMBINED,        is_static_selected combined)
+AM_CONDITIONAL(STATIC_LOGGER_CUSTOM,          is_static_selected custom)
+AM_CONDITIONAL(STATIC_VALIDATOR_PAM,          is_static_selected pam)
+AM_CONDITIONAL(STATIC_VALIDATOR_LDAP,         is_static_selected ldap)
+AM_CONDITIONAL(STATIC_VALIDATOR_MYSQL,        is_static_selected mysql)
+AM_CONDITIONAL(STATIC_VALIDATOR_HTPASSWD,     is_static_selected htpasswd)
+AM_CONDITIONAL(STATIC_VALIDATOR_PLAIN,        is_static_selected plain)
+AM_CONDITIONAL(STATIC_VALIDATOR_HTDIGEST,     is_static_selected htdigest)
+AM_CONDITIONAL(STATIC_VALIDATOR_FILE,         is_static_selected plain || is_static_selected htpasswd || is_static_selected htdigest)
+AM_CONDITIONAL(STATIC_VALIDATOR_AUTHLIST,     is_static_selected authlist)
+AM_CONDITIONAL(STATIC_BALANCER_ROUND_ROBIN,   is_static_selected round_robin)
+AM_CONDITIONAL(STATIC_BALANCER_IP_HASH,       is_static_selected ip_hash)
+AM_CONDITIONAL(STATIC_BALANCER_FAILOVER,      is_static_selected failover)
+AM_CONDITIONAL(STATIC_CRYPTOR_LIBSSL,         is_static_selected libssl)
+AM_CONDITIONAL(STATIC_RULE_DIRECTORY,         is_static_selected directory)
+AM_CONDITIONAL(STATIC_RULE_EXTENSIONS,        is_static_selected extensions)
+AM_CONDITIONAL(STATIC_RULE_REQUEST,           is_static_selected request)
+AM_CONDITIONAL(STATIC_RULE_HEADER,            is_static_selected header)
+AM_CONDITIONAL(STATIC_RULE_EXISTS,            is_static_selected exists)
+AM_CONDITIONAL(STATIC_RULE_FULL_PATH,         is_static_selected fullpath)
+AM_CONDITIONAL(STATIC_RULE_BIND,              is_static_selected bind)
+AM_CONDITIONAL(STATIC_RULE_TLS,               is_static_selected tls)
+AM_CONDITIONAL(STATIC_RULE_METHOD,            is_static_selected method)
+AM_CONDITIONAL(STATIC_RULE_FROM,              is_static_selected from)
+AM_CONDITIONAL(STATIC_RULE_GEOIP,             is_static_selected geoip)
+AM_CONDITIONAL(STATIC_RULE_URL_ARG,           is_static_selected url_arg)
+AM_CONDITIONAL(STATIC_VRULE_OR,               is_static_selected v_or)
+AM_CONDITIONAL(STATIC_VRULE_WILDCARD,         is_static_selected wildcard)
+AM_CONDITIONAL(STATIC_VRULE_REHOST,           is_static_selected rehost)
+AM_CONDITIONAL(STATIC_VRULE_TARGET_IP,        is_static_selected target_ip)
+AM_CONDITIONAL(STATIC_GEN_EVHOST,             is_static_selected evhost)
+AM_CONDITIONAL(STATIC_POST_TRACK,             is_static_selected post_track)
+AM_CONDITIONAL(STATIC_POST_REPORT,            is_static_selected post_report)
+AM_CONDITIONAL(STATIC_COLLECTOR_RRD,          is_static_selected rrd)
+AM_CONDITIONAL(STATIC_RULE_NOT,               is_static_selected not)
+AM_CONDITIONAL(STATIC_RULE_AND,               is_static_selected and)
+AM_CONDITIONAL(STATIC_RULE_OR,                is_static_selected or)
 
 AC_CONFIG_FILES([Makefile
                  admin/CTK/CTK/Makefile
@@ -1828,8 +1871,10 @@ else
 	crypt_type="no"
 fi
 
-static_summary=`printf '%s' "$use_static_module" | sed -e 's/^ *//' -e 's/ *$//'`
-if test -z "$static_summary"; then
+static_summary=`printf '%s' "$selected_static_modules" | sed -e 's/^ *//' -e 's/ *$//'`
+if test "x$select_all_static" = "xyes"; then
+  static_summary="all"
+elif test -z "$static_summary"; then
   static_summary="none"
 fi
 

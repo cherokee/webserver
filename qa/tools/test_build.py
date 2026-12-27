@@ -190,6 +190,66 @@ def prepare_configure_source():
     return dest, tmp
 
 
+def test_static_modules():
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_mod_") as tmp:
+        # Exact selection: fcgi must not imply cgi, and repeated options
+        # must accumulate.
+        builddir = os.path.join(tmp, "select")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, [
+            "--enable-static-module=file",
+            "--enable-static-module=cgi",
+            "--enable-static-module=fcgi",
+        ])
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        for module in ("file", "cgi", "fcgi"):
+            if "cherokee_%s_info" % module not in loader:
+                fail("static module %s missing from loader" % module)
+        if "Static modules        file cgi fcgi" not in output:
+            fail("configure summary does not list repeated static modules")
+
+        builddir = os.path.join(tmp, "fcgi_only")
+        os.makedirs(builddir)
+        run_configure(builddir, ["--enable-static-module=fcgi"])
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        if "cherokee_fcgi_info" not in loader:
+            fail("static fcgi missing from loader")
+        if "cherokee_cgi_info" in loader:
+            fail("static fcgi also selected cgi")
+        config_status = open(os.path.join(builddir, "config.status"),
+                             encoding="utf-8").read()
+        if 'S["STATIC_HANDLER_FCGI_TRUE"]=""' not in config_status or \
+           'S["STATIC_HANDLER_CGI_FALSE"]=""' not in config_status or \
+           'S["STATIC_HANDLER_CGI_TRUE"]="#"' not in config_status:
+            fail("static fcgi/cgi conditionals are not exact")
+
+        builddir = os.path.join(tmp, "all")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--enable-static-module=all"])
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        for module in ("file", "cgi", "fcgi", "common", "rrd"):
+            if "cherokee_%s_info" % module not in loader:
+                fail("static all missing module %s" % module)
+        if "Static modules        all" not in output:
+            fail("configure summary does not report static all")
+
+        for index, (args, needle) in enumerate([
+            (["--enable-static-module=bogus"], "unknown static module"),
+            (["--enable-static-module=pam"], "not available"),
+            (["--enable-static-module"], "requires a module name"),
+        ]):
+            builddir = os.path.join(tmp, "bad%d" % index)
+            os.makedirs(builddir)
+            _, output = run_configure(builddir, args, expect_success=False)
+            if needle not in output:
+                fail("configure %s did not report %r:\n%s"
+                     % (" ".join(args), needle, output[-1000:]))
+
+
+
 def test_public_headers():
     c_compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
                                 "gcc"])
@@ -239,6 +299,7 @@ def main():
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
+        ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]
     failed = 0

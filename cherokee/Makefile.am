@@ -444,17 +444,16 @@ endif
 #
 # Collector RRD
 #
-if !STATIC_COLLECTOR_RRD
-rrd_common = rrd_tools.h rrd_tools.c
-endif
+rrd_tools = \
+rrd_tools.h \
+rrd_tools.c
 
 collector_rrd = \
-$(rrd_common) \
 collector_rrd.c \
 collector_rrd.h
 
 libplugin_rrd_la_LDFLAGS = $(module_ldflags)
-libplugin_rrd_la_SOURCES = $(collector_rrd)
+libplugin_rrd_la_SOURCES = $(rrd_tools) $(collector_rrd)
 
 if STATIC_COLLECTOR_RRD
 static_collector_rrd_src = $(collector_rrd)
@@ -569,18 +568,13 @@ endif
 #
 # Handler render_rrd
 #
-if !STATIC_HANDLER_RENDER_RRD
-rrd_common = rrd_tools.h rrd_tools.c
-endif
-
 handler_render_rrd = \
-$(rrd_common) \
 handler_render_rrd.c \
 handler_render_rrd.h \
 logo.inc
 
 libplugin_render_rrd_la_LDFLAGS = $(module_ldflags)
-libplugin_render_rrd_la_SOURCES = $(handler_render_rrd) $(handler_file)
+libplugin_render_rrd_la_SOURCES = $(rrd_tools) $(handler_render_rrd) $(handler_file)
 
 if STATIC_HANDLER_RENDER_RRD
 static_handler_render_rrd_src = $(handler_render_rrd)
@@ -762,7 +756,6 @@ libplugin_proxy_la_SOURCES = $(handler_proxy)
 
 if STATIC_HANDLER_PROXY
 static_handler_proxy_src = $(handler_proxy)
-static_handler_proxy_lib = libcherokee-client.la
 else
 dynamic_handler_proxy_lib = libplugin_proxy.la
 endif
@@ -1276,7 +1269,7 @@ $(static_validator_ldap_lib) \
 $(static_rule_geoip_lib) \
 $(static_validator_htpasswd_lib) \
 $(static_validator_mysql_lib) \
-$(static_handler_proxy_lib) \
+$(static_client_lib) \
 $(static_handler_dbslayer_lib) \
 $(static_handler_streaming_lib) \
 $(static_cryptor_libssl_lib) \
@@ -1456,6 +1449,77 @@ if STATIC_HANDLER_RENDER_RRD
 				  rrd_tools.c
 endif
 
+# Helper sources for static modules.  Dynamic plugins carry their own
+# copies or load the dependency module; static builds include each helper
+# once in the server library.
+common_file_src =
+common_dirlist_src =
+common_redir_src =
+common_ncsa_src =
+common_post_track_src =
+
+if !STATIC_HANDLER_FILE
+if STATIC_HANDLER_CGI
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_FCGI
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_SCGI
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_UWSGI
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_STREAMING
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_SECDOWNLOAD
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_RENDER_RRD
+common_file_src = $(handler_file)
+endif
+if STATIC_HANDLER_COMMON
+common_file_src = $(handler_file)
+endif
+endif
+
+if !STATIC_HANDLER_DIRLIST
+if STATIC_HANDLER_COMMON
+common_dirlist_src = $(handler_dirlist)
+endif
+endif
+
+if !STATIC_HANDLER_REDIR
+if STATIC_HANDLER_ERROR_REDIR
+common_redir_src = $(handler_redir)
+endif
+endif
+
+if !STATIC_LOGGER_NCSA
+if STATIC_LOGGER_COMBINED
+common_ncsa_src = $(logger_ncsa)
+endif
+endif
+
+if !STATIC_POST_TRACK
+if STATIC_POST_REPORT
+common_post_track_src = $(post_track)
+endif
+endif
+
+static_client_lib =
+if STATIC_HANDLER_ADMIN
+static_client_lib = libcherokee-client.la
+endif
+if STATIC_HANDLER_CUSTOM_ERROR
+static_client_lib = libcherokee-client.la
+endif
+if STATIC_HANDLER_PROXY
+static_client_lib = libcherokee-client.la
+endif
+
 libcherokee_server_la_SOURCES = \
 $(static_rule_directory_src) \
 $(static_rule_extensions_src) \
@@ -1531,6 +1595,11 @@ $(static_balancer_failover_src) \
 $(common_cgi) \
 $(common_val_file) \
 $(common_rrd_tools) \
+$(common_file_src) \
+$(common_dirlist_src) \
+$(common_redir_src) \
+$(common_ncsa_src) \
+$(common_post_track_src) \
 \
 ocsp.h \
 ocsp.c \
@@ -1756,7 +1825,6 @@ EXTRA_DIST = \
 admin_request.c \
 admin_request.h \
 cherokee_show.c \
-fastcgi.deps \
 logger-protected.h \
 pcre/LICENCE \
 errors.py \
