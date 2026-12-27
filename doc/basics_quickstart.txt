@@ -22,9 +22,10 @@ sudo make install
 ----
 
 `./autogen.sh` bootstraps a checkout and runs `./configure`; it needs
-autoconf 2.71 or newer, automake, libtool and Python 3.8 or newer. If
-the build stops on the C23 `true`/`false` keywords, add
-`CFLAGS=-std=gnu11` to the `./autogen.sh` command.
+autoconf 2.71 or newer, automake 1.11.2 or newer, libtool 2.4.2 or
+newer, a C11 compiler and Python 3.8 or newer. Configure selects and
+verifies ISO C11 itself, so no `-std=` override is needed on C23-default
+compilers.
 
 `cherokee-admin` is skipped with a warning when no Python 2 interpreter
 is found, because the admin interface is still written in Python 2.

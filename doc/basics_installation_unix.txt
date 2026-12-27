@@ -27,7 +27,8 @@ your own.
 If you are building from a Git checkout rather than a release tarball,
 run `./autogen.sh` with the same arguments instead. It generates
 `./configure` and runs it for you. That path needs autoconf 2.71 or
-newer, automake, libtool and Python 3.8 or newer.
+newer, automake 1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler
+and Python 3.8 or newer.
 
 . Compile the package:
 +
@@ -68,7 +69,8 @@ used parameters are these:
 |`--enable-admin`        |Require cherokee-admin instead of skipping it when Python 2 is missing
 |`--disable-admin`       |Do not build cherokee-admin
 |`--enable-internal-pcre`|Use the bundled PCRE instead of the system library
-|`--enable-static-module=MODULE`|Link the listed modules statically; `all` builds a self-contained worker
+|`--with-tmpdir=DIR`     |Default temporary directory
+|`--enable-static-module=MODULE`|Link a module statically (repeatable); `all` builds a self-contained worker
 |`--disable-ipv6`        |Disable IPv6 support
 |`--disable-epoll`       |Disable epoll() support
 |`--disable-pthread`     |Disable threading support

@@ -20,6 +20,15 @@ needs, you can always download and compile your own.
 ----------------------------------
 
 
+If you use Homebrew's keg-only OpenSSL, pass its prefix and runtime
+library path explicitly:
+
+----------------------------------
+./configure --prefix=/usr/local \
+            --with-libssl=/opt/homebrew/opt/openssl@3 \
+            LDFLAGS="-Wl,-rpath,/opt/homebrew/opt/openssl@3/lib"
+----------------------------------
+
 . Compile the package:
 +
 -----------------------------------------

@@ -68,8 +68,17 @@ is, and no upgrade script or admin pass is needed.
 * The build, documentation and QA tooling now need Python 3.8 or
   newer. Python 2 is only needed by `cherokee-admin`.
 
-* `./autogen.sh` needs autoconf 2.71 or newer, and it now runs
-  libtoolize itself.
+* `./autogen.sh` needs autoconf 2.71 or newer, automake 1.11.2 or newer
+  and libtool 2.4.2 or newer, and it now runs libtoolize itself. Configure
+  selects and verifies ISO C11 itself, so `CFLAGS=-std=gnu11` overrides
+  are no longer needed.
+
+* Installed headers now include a minimal generated `cherokee-config.h`
+  and all headers they require. `make check` runs the deterministic
+  build, documentation, translation and tool checks; `make test` keeps
+  the full QA suite. Out-of-tree builds and `make distcheck` are
+  supported, and repeated `--enable-static-module=MODULE` options plus
+  exact `all` are validated by configure.
 
 * When no Python 2 interpreter is found, `cherokee-admin` is skipped
   with a warning. Use `--with-admin-python=/path/to/python2` to point at

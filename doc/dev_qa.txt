@@ -12,24 +12,34 @@ else.
 == Running the bench
 
 The bench needs a configured and built tree, because it reads paths and
-ports from the generated `qa/conf.py`. From the top of the source tree:
+ports from the generated `qa/conf.py` (derived from `qa/conf.py.in`).
+Both in-tree and out-of-tree builds are supported. From the build
+directory:
 
 ----
 make
+make check
 make test
 ----
 
-`make test` runs the documentation and admin checks, then the QA bench
-twice: once over plain HTTP and, when OpenSSL is available, once over
-TLS.
+`make check` runs the fast deterministic checks: the build-system
+regression tool `qa/tools/test_build.py`, the documentation checks, the
+po statistics, the admin syntax check (or a skip when disabled) and the
+QA tool self-tests. `make test` runs the full bench twice, once over
+plain HTTP and, when OpenSSL is available, once over TLS, plus the
+documentation, admin, po and tool checks. Out-of-tree builds run all of
+these from the build directory; tests resolve source files through
+`$(srcdir)` and write generated files only under the build tree.
 
-To run the bench on its own:
+To run the bench on its own from the QA build directory:
 
 ----
 cd qa
 ./run-tests.py
 ----
 
+If you invoke the runner or a QA tool directly from another directory,
+point `CHEROKEE_QA_BUILD_DIR` at the configured `qa` build directory.
 Pass test file names to run a subset, and `-q` to print less:
 
 ----
@@ -164,7 +174,11 @@ the interpreter that runs the harness. Avoid depending on PHP for new
 tests; shell scripts that `cat` the request body are enough for most
 cases. TLS tests use the certificates generated under `qa/ssl-keys` by
 `make test-ssl`; the paths are exposed as `SSL_*` constants in
-`qa/conf.py` derived from `qa/conf.py.pre`.
+`qa/conf.py` derived from `qa/conf.py.in`. Generating those fixtures
+needs the `openssl` command-line tool in addition to the TLS library:
+when OpenSSL support or the CLI is unavailable, `make test-ssl` prints
+a clear skip message. The `qa/conf.py` paths are absolute so tests find
+the build binaries and source-tree themes/deps from any directory.
 
 The certificate fixtures form a fixed graph (serials are deterministic so
 tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
@@ -484,8 +498,14 @@ tool samples RSS, file descriptors and threads of the worker process
 tree after a warm-up and fails when growth exceeds the configured
 thresholds; elsewhere it reports resource metrics as unavailable.
 Scenarios that use TLS need the QA SSL fixtures.  When OpenSSL is
-built, `make stress` generates them and runs all scenarios; without
-OpenSSL it selects the non-TLS scenarios.  `make test` does not run the
-long stability scenarios; it runs the short tool self-test
-`qa/tools/test_stability.py` through `make test-tools`.  Tool self-tests
-belong under `qa/tools/` rather than in the numbered functional bench.
+built and its CLI is available, `make stress` generates the fixtures
+and runs all scenarios; otherwise it selects the non-TLS scenarios.
+`make test` does not run the long stability scenarios; it runs the
+short tool self-tests `qa/tools/test_stability.py` and
+`qa/tools/test_build.py` through `make test-tools` (and `make check`
+runs them too). Tool self-tests belong under `qa/tools/` rather than in
+the numbered functional bench. The build-system self-test runs
+out-of-tree configure probes in temporary directories and checks option
+handling, beta version generation, static-module selection and
+compilation of the public headers; it copies an in-tree configured
+source to a temporary source tree when needed.

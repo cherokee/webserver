@@ -30,11 +30,12 @@ If you intend to build Cherokee from source however, you will need
 several tools and libraries.
 
 * Building tools: Cherokee is built on top of the autoconf and
-  automake tools, so you need a shell, make, a C compiler, autoconf
-  2.71 or newer, automake and libtool. When building from a Git
-  checkout, `./autogen.sh` regenerates `./configure` and runs it. The
-  generated build files are not committed, so a release tarball is the
-  only thing you can build with plain `./configure`.
+  automake tools, so you need a shell, make, a C11 compiler, autoconf
+  2.71 or newer, automake 1.11.2 or newer and libtool 2.4.2 or newer.
+  Configure selects and verifies ISO C11 itself. When building from a
+  Git checkout, `./autogen.sh` regenerates `./configure` and runs it.
+  The generated build files are not committed, so a release tarball is
+  the only thing you can build with plain `./configure`.
 
 * Python 3: the build scripts that generate the error tables, the
   documentation tooling and the QA suite all need Python 3.8 or newer.
@@ -61,3 +62,8 @@ several tools and libraries.
   non-standard location, or `--with-libssl=no` to build without TLS.
   Tools that drive the server over TLS (the QA suite, for instance)
   also need an `openssl` binary on the PATH.
+
+* Optional dependencies such as `gettext` (`msgfmt`), PAM, LDAP, MySQL,
+  GeoIP and FFmpeg are detected automatically; a missing auto-detected
+  dependency disables its feature with a warning, while an explicit
+  `--with-...` request that cannot be built fails configure.

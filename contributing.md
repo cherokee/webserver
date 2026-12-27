@@ -60,23 +60,33 @@ privately.
 
 ## Building and testing
 
-Building from a Git checkout needs autoconf 2.71 or newer, automake,
-libtool and Python 3.8 or newer. The README has the package names for
-the common distributions.
+Building from a Git checkout needs autoconf 2.71 or newer, automake
+1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler and Python 3.8
+or newer. The README has the package names for the common distributions
+and the optional dependency notes.
 
     ./autogen.sh
     make
+    make check
 
-The test bench lives in `qa/` and runs against a working build:
+`make check` runs the deterministic build-system, documentation,
+translation and admin checks plus the QA tool self-test. The full bench
+lives in `qa/` and runs against a working build:
+
+    make test
+
+or, from the QA build directory:
 
     cd qa
     ./run-tests.py
 
 Pass test file names to run a subset, add `-s` to run over TLS and `-q`
 for less output; `./run-tests.py -h` lists every option. If you touch
-the core, run the whole suite before sending the change. The
-`doc/dev_qa.txt` page explains what the bench does and how the tests
-are organised.
+the core, run the whole suite before sending the change. Out-of-tree
+builds are supported; run `make check` or `make test` from the build
+directory (or set `CHEROKEE_QA_BUILD_DIR` when invoking the QA tools
+directly). The `doc/dev_qa.txt` page explains what the bench does and
+how the tests are organised.
 
 ## Submitting a change
 
@@ -142,7 +152,7 @@ pointer, and check the return value of every buffer operation.
 ## Documentation
 
 The manual is the AsciiDoc source under `doc/`. Every page is listed in
-`doc/Makefile.am` (in `doc_DATA`) and linked from the index or from one
+`doc/Makefile.am` (in `DOC_HTML`/`nodist_doc_DATA`) and linked from the index or from one
 of the section pages: `basics.txt`, `config.txt`, `cookbook.txt`,
 `modules.txt`, `other.txt`, `dev.txt`.
 

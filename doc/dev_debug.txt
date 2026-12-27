@@ -24,16 +24,14 @@ application), there are some helpful tools available for you.
   make V=1 CFLAGS="-O0 -ggdb3"
 ----
 +
-And then you will be able to execute under a debugger (gdb). On recent
-clang releases the build may stop on the C23 `true`/`false` keywords in
-`cherokee/common.h`; add `-std=gnu11` to `CFLAGS` in that case.
+And then you will be able to execute under a debugger (gdb). Configure
+selects and verifies ISO C11 itself, so no `-std=` override is needed.
 
 * You can use autoconf to set up Cherokee to use static modules:
 +
 ----
   ./autogen.sh --localstatedir=/var --prefix=/usr --sysconfdir=/etc  \
-  --with-wwwroot=/var/www --enable-static-module=all --enable-static \
-  --enable-shared=no
+  --with-wwwroot=/var/www --enable-static-module=all --disable-shared
 ----
 
 * If you want a code backtrace printed each time an error message is
