@@ -2051,7 +2051,7 @@ if test "x$is_beta" = "xyes"; then
 printf 'Beta release          %s\n' "$PACKAGE_PATCH_VERSION"
 fi
 printf '\n'
-printf 'Installation dir      %s\n' "$bindir"
+printf 'Installation dir      %s\n' "$CHEROKEE_PATH_BINDIR"
 printf '============================\n\n'
 if test "x$cherokeepath" != "x" ; then
 	printf 'Warning: You have an old copy of Cherokee at %s.\n\n' "$cherokeepath"

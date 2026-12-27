@@ -112,10 +112,12 @@ def test_configure_options():
         os.makedirs(builddir)
         tmpdir = os.path.join(tmp, "tmp dir")
         os.makedirs(tmpdir)
+        prefix = os.path.join(tmp, "prefix")
         _, output = run_configure(
             builddir,
             ["--disable-trace", "--disable-backtraces",
              "--with-tmpdir=" + tmpdir,
+             "--prefix=" + prefix,
              '--with-wwwgroup=foo"bar\\baz'])
         config = read_config(builddir)
 
@@ -129,6 +131,8 @@ def test_configure_options():
             fail("configure summary does not report trace as disabled")
         if "backtracing           no" not in output:
             fail("configure summary does not report backtrace as disabled")
+        if ("Installation dir      %s/bin" % prefix) not in output:
+            fail("configure summary does not print the expanded bindir")
         if not re.search(r'^#define CHEROKEE_CONFIG_ARGS ".*foo\\"bar\\\\baz.*"',
                          config, re.M):
             fail("CHEROKEE_CONFIG_ARGS quoting/escaping is wrong")
