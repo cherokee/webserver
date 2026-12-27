@@ -37,12 +37,13 @@ class Test (TestBase):
         return out
 
     def _wait_log (self, srv, needle, timeout=4.0):
+        needle = " ".join (needle.split ())
         deadline = time.time () + wrappers.scale_timeout (timeout)
         while time.time () < deadline:
-            if needle in srv.output ():
+            if needle in " ".join (srv.output ().split ()):
                 return True
             time.sleep (0.05)
-        return needle in srv.output ()
+        return needle in " ".join (srv.output ().split ())
 
     def Run (self, host, port):
         # 1. A responder that is down fails open, logs the failure, and

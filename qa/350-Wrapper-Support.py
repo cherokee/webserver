@@ -8,7 +8,7 @@ import sys
 import wrappers
 
 
-FAKE_VALGRIND = """#!/usr/bin/env python3
+FAKE_VALGRIND = """#!{python}
 import os
 import sys
 
@@ -56,7 +56,7 @@ class Test (TestBase):
     def _fake (self, name, error_mode=False):
         path = os.path.join (self.tmp, name)
         with open (path, "w") as f:
-            f.write (FAKE_VALGRIND.format (error_mode=error_mode))
+            f.write (FAKE_VALGRIND.format (python=sys.executable, error_mode=error_mode))
         os.chmod (path, 0o755)
         self.files.append (path)
         return path

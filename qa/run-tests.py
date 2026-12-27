@@ -12,6 +12,7 @@
 import os
 import sys
 import time
+import socket
 import copy
 import signal
 import shutil
@@ -409,8 +410,18 @@ elif port is None:
             done; ) | less -b1024 -O/tmp/cherokee_mem.txt" &' % (pid, pid)
             os.system(cmd)
 
-        # Count down
+        # Count down, then make sure the worker is actually listening.
+        # Cold-start hosts can need longer than the fixed delay.
         count_down ("Tests will start in %d secs", delay)
+        probe_host = listen if listen else "127.0.0.1"
+        wait_until  = time.time () + 30.0
+        while time.time () < wait_until:
+            try:
+                probe = socket.create_connection ((probe_host, PORT), 0.3)
+                probe.close ()
+                break
+            except OSError:
+                time.sleep (0.1)
 
 its_clean = False
 def clean_up():

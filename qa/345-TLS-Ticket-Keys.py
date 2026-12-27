@@ -142,7 +142,7 @@ class Test (TestBase):
             with LocalServer (extra_server=conf) as srv:
                 if not srv.wait_tls ():
                     return -1
-                if "accessible by group or others" not in srv.output ():
+                if "accessible by group or others" not in " ".join (srv.output ().split ()):
                     return -1
                 ctx, session = self._session (srv.port, ssl.TLSVersion.TLSv1_2)
                 srv.restart ()
