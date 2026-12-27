@@ -4,7 +4,8 @@ AUTOMAKE_OPTIONS = subdir-objects
 
 AM_CPPFLAGS = \
 -I${top_srcdir} \
-$(PTHREAD_CFLAGS)
+$(PTHREAD_CFLAGS) \
+$(PCRE_CFLAGS)
 
 #
 # Scripts
@@ -88,8 +89,6 @@ endif
 
 if USE_INTERNAL_PCRE
 internal_pcre_src=$(pcre_src)
-else
-external_pcre_lib=-lpcre
 endif
 
 #
@@ -310,11 +309,13 @@ rule_geoip.h
 
 libplugin_geoip_la_LDFLAGS = $(module_ldflags)
 libplugin_geoip_la_SOURCES = $(rule_geoip)
-libplugin_geoip_la_LIBADD  = -lGeoIP
+libplugin_geoip_la_CFLAGS  = $(GEOIP_CFLAGS)
+libplugin_geoip_la_LIBADD  = $(GEOIP_LIBS)
 
-if STATIC_RULE_HEADER
-static_rule_geoip_src = $(rule_geoip)
-static_rule_geoip_lib = -lGeoIP
+if STATIC_RULE_GEOIP
+static_rule_geoip_src   = $(rule_geoip)
+static_rule_geoip_lib   = $(GEOIP_LIBS)
+static_rule_geoip_flags = $(GEOIP_CFLAGS)
 else
 dynamic_rule_geoip_lib = libplugin_geoip.la
 endif
@@ -867,14 +868,15 @@ handler_dbslayer = \
 handler_dbslayer.h \
 handler_dbslayer.c
 
-libplugin_dbslayer_la_LDFLAGS = $(module_ldflags) $(MYSQL_LDFLAGS)
+libplugin_dbslayer_la_LDFLAGS = $(module_ldflags)
 libplugin_dbslayer_la_SOURCES = $(handler_dbslayer)
 libplugin_dbslayer_la_CFLAGS  = $(MYSQL_CFLAGS)
+libplugin_dbslayer_la_LIBADD  = $(MYSQL_LIBS)
 
 if HAVE_MYSQL
 if STATIC_HANDLER_DBSLAYER
 static_handler_dbslayer_src   = $(handler_dbslayer)
-static_handler_dbslayer_lib   = $(MYSQL_LDFLAGS)
+static_handler_dbslayer_lib   = $(MYSQL_LIBS)
 static_handler_dbslayer_flags = $(MYSQL_CFLAGS)
 else
 dynamic_handler_dbslayer_lib = libplugin_dbslayer.la
@@ -1015,11 +1017,13 @@ validator_pam.h
 
 libplugin_pam_la_LDFLAGS = $(module_ldflags)
 libplugin_pam_la_SOURCES = $(validator_pam)
-libplugin_pam_la_LIBADD  = -lpam
+libplugin_pam_la_CFLAGS  = $(PAM_CFLAGS)
+libplugin_pam_la_LIBADD  = $(PAM_LIBS)
 
 if STATIC_VALIDATOR_PAM
-static_validator_pam_src = $(validator_pam)
-static_validator_pam_lib = -lpam
+static_validator_pam_src   = $(validator_pam)
+static_validator_pam_lib   = $(PAM_LIBS)
+static_validator_pam_flags = $(PAM_CFLAGS)
 else
 dynamic_validator_pam_lib = libplugin_pam.la
 endif
@@ -1036,11 +1040,13 @@ validator_ldap.h
 
 libplugin_ldap_la_LDFLAGS = $(module_ldflags)
 libplugin_ldap_la_SOURCES = $(validator_ldap)
-libplugin_ldap_la_LIBADD  = -lldap
+libplugin_ldap_la_CFLAGS  = $(LDAP_CFLAGS)
+libplugin_ldap_la_LIBADD  = $(LDAP_LIBS)
 
 if STATIC_VALIDATOR_LDAP
-static_validator_ldap_src = $(validator_ldap)
-static_validator_ldap_lib = -lldap
+static_validator_ldap_src   = $(validator_ldap)
+static_validator_ldap_lib   = $(LDAP_LIBS)
+static_validator_ldap_flags = $(LDAP_CFLAGS)
 else
 dynamic_validator_ldap_lib = libplugin_ldap.la
 endif
@@ -1133,14 +1139,15 @@ validator_mysql = \
 validator_mysql.c \
 validator_mysql.h
 
-libplugin_mysql_la_LDFLAGS = $(module_ldflags) $(MYSQL_LDFLAGS)
+libplugin_mysql_la_LDFLAGS = $(module_ldflags)
 libplugin_mysql_la_SOURCES = $(validator_mysql)
 libplugin_mysql_la_CFLAGS  = $(MYSQL_CFLAGS)
+libplugin_mysql_la_LIBADD  = $(MYSQL_LIBS)
 
 if HAVE_MYSQL
 if STATIC_VALIDATOR_MYSQL
 static_validator_mysql_src   = $(validator_mysql)
-static_validator_mysql_lib   = $(MYSQL_LDFLAGS)
+static_validator_mysql_lib   = $(MYSQL_LIBS)
 static_validator_mysql_flags = $(MYSQL_CFLAGS)
 else
 dynamic_validator_mysql_lib = libplugin_mysql.la
@@ -1160,9 +1167,10 @@ cryptor_libssl_dist = \
 cryptor_libssl_dh_2048.c \
 cryptor_libssl_dh_4096.c
 
-libplugin_libssl_la_LDFLAGS = $(module_ldflags) $(LIBSSL_LIBS)
+libplugin_libssl_la_LDFLAGS = $(module_ldflags)
 libplugin_libssl_la_SOURCES = $(cryptor_libssl)
 libplugin_libssl_la_CFLAGS  = $(LIBSSL_CFLAGS)
+libplugin_libssl_la_LIBADD  = $(LIBSSL_LIBS)
 
 if USE_OPENSSL
 if STATIC_CRYPTOR_LIBSSL
@@ -1240,7 +1248,7 @@ libcherokee_base_la_LIBADD = \
 $(RT_LIBS) \
 $(PTHREAD_LIBS) \
 $(PTHREAD_CFLAGS) \
-$(external_pcre_lib)
+$(PCRE_LIBS)
 
 libcherokee_client_la_LDFLAGS = $(common_ldflags) $(library_soname)
 libcherokee_client_la_LIBADD = \
@@ -1252,6 +1260,9 @@ libcherokee_server_la_LDFLAGS = $(common_ldflags) $(library_soname)
 libcherokee_server_la_CFLAGS = \
 $(static_validator_htpasswd_flags) \
 $(static_validator_mysql_flags) \
+$(static_validator_pam_flags) \
+$(static_validator_ldap_flags) \
+$(static_rule_geoip_flags) \
 $(static_cryptor_libssl_flags) \
 $(LIBSSL_CFLAGS) \
 $(static_handler_dbslayer_flags) \

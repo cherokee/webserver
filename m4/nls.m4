@@ -22,10 +22,10 @@ AC_PREREQ([2.71])
 AC_DEFUN([AM_NLS],
 [
   AC_MSG_CHECKING([whether NLS is requested])
-  dnl Default is enabled NLS
   AC_ARG_ENABLE(nls,
     [  --disable-nls           do not use Native Language Support],
-    USE_NLS=$enableval, USE_NLS=yes)
+    [USE_NLS=$enableval; nls_explicit=yes],
+    [if test -n "$nls_default"; then USE_NLS=$nls_default; else USE_NLS=yes; fi; nls_explicit=no])
   AC_MSG_RESULT($USE_NLS)
   AC_SUBST(USE_NLS)
 ])

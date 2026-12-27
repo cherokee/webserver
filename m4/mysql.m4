@@ -1,8 +1,8 @@
 AC_DEFUN([AX_LIB_MYSQL],[
     AC_ARG_WITH([mysql],
-        AS_HELP_STRING([--with-mysql=@<:@ARG@:>@],[use MySQL client library @<:@default=yes@:>@, optionally specify path to mysql_config
-        ]),
+        AS_HELP_STRING([--with-mysql@<:@=ARG@:>@],[use MySQL client library @<:@default=auto@:>@, optionally specify path to mysql_config]),
         [
+        mysql_explicit="yes"
         if test "$withval" = "no"; then
             want_mysql="no"
         elif test "$withval" = "yes"; then
@@ -12,115 +12,128 @@ AC_DEFUN([AX_LIB_MYSQL],[
             MYSQL_CONFIG="$withval"
         fi
         ],
-        [want_mysql="yes"]
+        [want_mysql="auto"; mysql_explicit="no"]
     )
 
     MYSQL_CFLAGS=""
-    MYSQL_LDFLAGS=""
+    MYSQL_LIBS=""
     MYSQL_VERSION=""
+    have_mysql="no"
+    mysql_fail_reason=""
 
-    dnl
-    dnl Check MySQL libraries (libpq)
-    dnl
-
-    if test "$want_mysql" = "yes"; then
-
-        if test -z "$MYSQL_CONFIG" -o test; then
-            AC_PATH_PROG([MYSQL_CONFIG], [mysql_config], [no])
+    if test "x$want_mysql" != "xno"; then
+        if test -z "$MYSQL_CONFIG"; then
+            AC_PATH_PROG([MYSQL_CONFIG], [mysql_config], [])
+            if test "x$MYSQL_CONFIG" = "xno"; then
+                MYSQL_CONFIG=""
+            fi
         fi
 
-        if test "$MYSQL_CONFIG" != "no"; then
-            AC_MSG_CHECKING([for MySQL libraries])
-
-            MYSQL_CFLAGS="`$MYSQL_CONFIG --cflags`"
-            MYSQL_LDFLAGS="`$MYSQL_CONFIG --libs`"
-
-            MYSQL_VERSION=`$MYSQL_CONFIG --version`
-
-            found_mysql="yes"
-            AC_MSG_RESULT([yes])
-        fi
-    fi
-
-    dnl
-    dnl Detect mysql.h - alo
-    dnl
-    if test "$want_mysql" = "yes"; then
-	  AC_MSG_CHECKING([for mysql.h (using mysql_config --cflags)])
-
-       old_CFLAGS="$CFLAGS"
-	  CFLAGS="$CFLAGS $MYSQL_CFLAGS"
-	  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
-	      #include <mysql.h>
-	  ]], [[
-	      int a = 1;
-	  ]])],[have_mysql_h=yes],[have_mysql_h=no
-	  ])
-	  CFLAGS="$old_CFLAGS"
-
-	  if test "x$have_mysql_h" = "xyes" ; then
-	    AC_MSG_RESULT(yes)
-	  else
-	    AC_MSG_RESULT(no)
-	  fi
-    fi
-
-
-    dnl
-    dnl Check if required version of MySQL is available
-    dnl
-
-    mysql_version_req=ifelse([$1], [], [], [$1])
-
-    if test "$found_mysql" = "yes" -a -n "$mysql_version_req"; then
-
-        AC_MSG_CHECKING([if MySQL version is >= $mysql_version_req])
-
-        dnl Decompose required version string of MySQL
-        dnl and calculate its number representation
-        mysql_version_req_major=`expr $mysql_version_req : '\([[0-9]]*\)'`
-        mysql_version_req_minor=`expr $mysql_version_req : '[[0-9]]*\.\([[0-9]]*\)'`
-        mysql_version_req_micro=`expr $mysql_version_req : '[[0-9]]*\.[[0-9]]*\.\([[0-9]]*\)'`
-        if test "x$mysql_version_req_micro" = "x"; then
-            mysql_version_req_micro="0"
-        fi
-
-        mysql_version_req_number=`expr $mysql_version_req_major \* 1000000 \
-                                   \+ $mysql_version_req_minor \* 1000 \
-                                   \+ $mysql_version_req_micro`
-
-        dnl Decompose version string of installed MySQL
-        dnl and calculate its number representation
-        mysql_version_major=`expr $MYSQL_VERSION : '\([[0-9]]*\)'`
-        mysql_version_minor=`expr $MYSQL_VERSION : '[[0-9]]*\.\([[0-9]]*\)'`
-        mysql_version_micro=`expr $MYSQL_VERSION : '[[0-9]]*\.[[0-9]]*\.\([[0-9]]*\)'`
-        if test "x$mysql_version_micro" = "x"; then
-            mysql_version_micro="0"
-        fi
-
-        mysql_version_number=`expr $mysql_version_major \* 1000000 \
-                                   \+ $mysql_version_minor \* 1000 \
-                                   \+ $mysql_version_micro`
-
-        mysql_version_check=`expr $mysql_version_number \>\= $mysql_version_req_number`
-        if test "$mysql_version_check" = "1"; then
-            AC_MSG_RESULT([yes])
+        if test -z "$MYSQL_CONFIG"; then
+            mysql_fail_reason="mysql_config was not found"
+        elif test ! -x "$MYSQL_CONFIG"; then
+            mysql_fail_reason="mysql_config '$MYSQL_CONFIG' is not executable"
         else
-            AC_MSG_RESULT([no])
+            AC_MSG_CHECKING([for MySQL libraries])
+            mysql_config_ok="yes"
+            if ! MYSQL_CFLAGS=`"$MYSQL_CONFIG" --cflags 2>/dev/null`; then
+                mysql_config_ok="no"
+            fi
+            if ! MYSQL_LIBS=`"$MYSQL_CONFIG" --libs 2>/dev/null`; then
+                mysql_config_ok="no"
+            fi
+            if ! MYSQL_VERSION=`"$MYSQL_CONFIG" --version 2>/dev/null`; then
+                mysql_config_ok="no"
+            fi
+            if test "x$mysql_config_ok" = "xyes"; then
+                AC_MSG_RESULT([yes])
+            else
+                AC_MSG_RESULT([no])
+                mysql_fail_reason="mysql_config failed to report cflags, libs or version"
+            fi
+        fi
+
+        if test -z "$mysql_fail_reason"; then
+            AC_MSG_CHECKING([for mysql.h and MySQL client library])
+            saved_CPPFLAGS="$CPPFLAGS"
+            saved_LIBS="$LIBS"
+            CPPFLAGS="$CPPFLAGS $MYSQL_CFLAGS"
+            LIBS="$MYSQL_LIBS $LIBS"
+            AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stddef.h>
+#include <mysql.h>]], [[
+                MYSQL *conn = mysql_init(NULL);
+                if (conn != NULL) {
+                    mysql_close(conn);
+                }
+            ]])], [mysql_compile_ok="yes"], [mysql_compile_ok="no"])
+            CPPFLAGS="$saved_CPPFLAGS"
+            LIBS="$saved_LIBS"
+            AC_MSG_RESULT([$mysql_compile_ok])
+            if test "x$mysql_compile_ok" != "xyes"; then
+                mysql_fail_reason="MySQL headers or library did not compile and link"
+            fi
+        fi
+
+        if test -z "$mysql_fail_reason"; then
+            mysql_version_req=ifelse([$1], [], [], [$1])
+            if test -n "$mysql_version_req"; then
+                AC_MSG_CHECKING([if MySQL version is >= $mysql_version_req])
+                mysql_version_parse="$MYSQL_VERSION"
+                case "$mysql_version_parse" in
+                    *MariaDB*)
+                        mysql_version_parse=`printf '%s\n' "$mysql_version_parse" | sed -e 's/^5\.5\.5-//' -e 's/[[^0-9.]].*$//'`
+                        ;;
+                    *)
+                        mysql_version_parse=`printf '%s\n' "$mysql_version_parse" | sed -e 's/[[^0-9.]].*$//'`
+                        ;;
+                esac
+
+                mysql_version_req_major=`expr "$mysql_version_req" : '\([[0-9]][[0-9]]*\)'`
+                mysql_version_req_minor=`expr "$mysql_version_req" : '[[0-9]][[0-9]]*\.\([[0-9]][[0-9]]*\)'`
+                mysql_version_req_micro=`expr "$mysql_version_req" : '[[0-9]][[0-9]]*\.[[0-9]][[0-9]]*\.\([[0-9]][[0-9]]*\)'`
+                if test -z "$mysql_version_req_minor"; then mysql_version_req_minor="0"; fi
+                if test -z "$mysql_version_req_micro"; then mysql_version_req_micro="0"; fi
+                mysql_version_req_number=`expr $mysql_version_req_major \* 1000000 + $mysql_version_req_minor \* 1000 + $mysql_version_req_micro`
+
+                mysql_version_major=`expr "$mysql_version_parse" : '\([[0-9]][[0-9]]*\)'`
+                mysql_version_minor=`expr "$mysql_version_parse" : '[[0-9]][[0-9]]*\.\([[0-9]][[0-9]]*\)'`
+                mysql_version_micro=`expr "$mysql_version_parse" : '[[0-9]][[0-9]]*\.[[0-9]][[0-9]]*\.\([[0-9]][[0-9]]*\)'`
+                if test -z "$mysql_version_minor"; then mysql_version_minor="0"; fi
+                if test -z "$mysql_version_micro"; then mysql_version_micro="0"; fi
+
+                if test -z "$mysql_version_major"; then
+                    AC_MSG_RESULT([no])
+                    mysql_fail_reason="could not parse MySQL version '$MYSQL_VERSION'"
+                else
+                    mysql_version_number=`expr $mysql_version_major \* 1000000 + $mysql_version_minor \* 1000 + $mysql_version_micro`
+                    if test "$mysql_version_number" -ge "$mysql_version_req_number"; then
+                        AC_MSG_RESULT([yes])
+                    else
+                        AC_MSG_RESULT([no])
+                        mysql_fail_reason="MySQL version $MYSQL_VERSION is older than $mysql_version_req"
+                    fi
+                fi
+            fi
+        fi
+
+        if test -z "$mysql_fail_reason"; then
+            have_mysql="yes"
+        else
+            have_mysql="no"
+            MYSQL_CFLAGS=""
+            MYSQL_LIBS=""
+            MYSQL_VERSION=""
+            if test "x$mysql_explicit" = "xyes"; then
+                AC_MSG_ERROR([MySQL was requested but $mysql_fail_reason])
+            else
+                AC_MSG_WARN([MySQL not available: $mysql_fail_reason; disabling MySQL support])
+            fi
         fi
     fi
 
-    if test "$found_mysql $have_mysql_h $mysql_version_check" = "yes yes 1";
-    then
-	   have_mysql="yes"
-    else
-	   have_mysql="no"
-    fi
-
-    AM_CONDITIONAL(HAVE_MYSQL, test $have_mysql = "yes")
+    AM_CONDITIONAL(HAVE_MYSQL, test "x$have_mysql" = "xyes")
 
     AC_SUBST([MYSQL_VERSION])
     AC_SUBST([MYSQL_CFLAGS])
-    AC_SUBST([MYSQL_LDFLAGS])
+    AC_SUBST([MYSQL_LIBS])
 ])
-
