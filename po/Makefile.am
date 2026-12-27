@@ -5,7 +5,7 @@ SUBDIRS =
 endif
 
 test:
-	./po_stats.py admin/*.po
+	$(PYTHON) $(srcdir)/po_stats.py $(srcdir)/admin/*.po
 
 EXTRA_DIST = \
 po_stats.py \

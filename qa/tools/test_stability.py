@@ -20,8 +20,15 @@ import subprocess
 import sys
 import tempfile
 
-QA_DIR  = os.path.dirname (os.path.dirname (os.path.abspath (__file__)))
-TOOL    = os.path.join (QA_DIR, "tools", "stability.py")
+TOOL_DIR      = os.path.dirname (os.path.abspath (__file__))
+QA_SOURCE_DIR = os.path.dirname (TOOL_DIR)
+QA_DIR        = os.environ.get ("CHEROKEE_QA_BUILD_DIR")
+if not QA_DIR:
+    for _candidate in (os.getcwd (), QA_SOURCE_DIR):
+        if os.path.exists (os.path.join (_candidate, "conf.py")):
+            QA_DIR = _candidate
+            break
+TOOL    = os.path.join (QA_SOURCE_DIR, "tools", "stability.py")
 TIMEOUT = 90
 # Give the tool enough time to unwind its scenario, stop the private
 # worker and remove the worker's temporary directory before forcing it.
@@ -191,9 +198,9 @@ def _validate_report (report):
 
 
 def main ():
-    if not os.path.exists (os.path.join (QA_DIR, "conf.py")):
+    if not QA_DIR or not os.path.exists (os.path.join (QA_DIR, "conf.py")):
         sys.stderr.write ("ERROR: qa/conf.py is missing; configure and "
-                          "build the tree first\n")
+                          "build the tree first (or set CHEROKEE_QA_BUILD_DIR)\n")
         return 2
 
     with tempfile.TemporaryDirectory (prefix="cherokee_stability_smoke_") as tmp:
@@ -210,9 +217,12 @@ def main ():
             "--report", report_path,
         ]
 
+        env = dict (os.environ)
+        env.setdefault ("CHEROKEE_QA_BUILD_DIR", QA_DIR or "")
         proc = subprocess.Popen (command,
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT,
+                                 env=env,
                                  start_new_session=(os.name == "posix"))
         try:
             stdout, _ = proc.communicate (timeout=TIMEOUT)

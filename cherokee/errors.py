@@ -9,7 +9,8 @@ import os, re, sys
 # parameters matches between the error definition and the source code.
 #
 
-SOURCE_DIRS = ['.', '../cget']
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SOURCE_DIRS = [SCRIPT_DIR, os.path.normpath(os.path.join(SCRIPT_DIR, '..', 'cget'))]
 
 #
 # Error reading
@@ -43,7 +44,8 @@ def e (error_id, title, **kwargs):
 
 
 def read_errors():
-    exec (open ("error_list.py", 'r').read())
+    with open (os.path.join (SCRIPT_DIR, "error_list.py"), 'r') as f:
+        exec (f.read())
 
 
 def check_source_code (dirs):

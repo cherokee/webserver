@@ -20,6 +20,14 @@ import string
 import random
 import tempfile
 
+sys.dont_write_bytecode = True
+
+HERE = os.path.dirname (os.path.abspath (__file__))
+CWD  = os.getcwd ()
+for path in (CWD, HERE):
+    if path and path not in sys.path:
+        sys.path.insert (0, path)
+
 from base import *
 from help import *
 import tls_helpers
@@ -75,13 +83,17 @@ if len(sys.argv) > 1:
     files = [x for x in argv if x[0] != '-']
     param = [x for x in argv if x[0] == '-']
 
-# If not files were specified, use all of them
+# If not files were specified, use all of them from the source tree
 if len(files) == 0:
-    files = os.listdir('.')
-    files = [x for x in files if x[-3:] == '.py']
-    files = [x for x in files if len(x) > 3 and x[3] == '-']
-    files = [x for x in files if len(x) > 2 and x[2] in string.digits]
-    files.sort()
+    names = os.listdir (HERE)
+    names = [x for x in names if x[-3:] == '.py']
+    names = [x for x in names if len(x) > 3 and x[3] == '-']
+    names = [x for x in names if len(x) > 2 and x[2] in string.digits]
+    names.sort()
+    files = [os.path.join (HERE, x) for x in names]
+else:
+    files = [f if os.path.exists (f) else os.path.join (HERE, f)
+             for f in files]
 
 # Process the parameters
 for p in param:

@@ -31,13 +31,23 @@ import sys
 import threading
 import time
 
-QA_DIR = os.path.dirname (os.path.dirname (os.path.abspath (__file__)))
-if not os.path.exists (os.path.join (QA_DIR, "conf.py")):
+sys.dont_write_bytecode = True
+
+TOOL_DIR = os.path.dirname (os.path.abspath (__file__))
+QA_SOURCE_DIR = os.path.dirname (TOOL_DIR)
+QA_DIR = os.environ.get ("CHEROKEE_QA_BUILD_DIR")
+if not QA_DIR:
+    for candidate in (os.getcwd (), QA_SOURCE_DIR):
+        if os.path.exists (os.path.join (candidate, "conf.py")):
+            QA_DIR = candidate
+            break
+if not QA_DIR or not os.path.exists (os.path.join (QA_DIR, "conf.py")):
     sys.stderr.write ("ERROR: qa/conf.py is missing; configure and "
-                      "build the tree first\n")
+                      "build the tree first (or set CHEROKEE_QA_BUILD_DIR)\n")
     sys.exit (2)
-if QA_DIR not in sys.path:
-    sys.path.insert (0, QA_DIR)
+for path in (QA_DIR, QA_SOURCE_DIR):
+    if path not in sys.path:
+        sys.path.insert (0, path)
 
 from conf import (SSL_CERT_FILE, SSL_CERT_KEY_FILE, SSL_CA_FILE,
                   SSL_CHAIN_CERT_FULL_FILE, SSL_CHAIN_CERT_KEY_FILE)

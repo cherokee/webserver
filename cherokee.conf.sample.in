@@ -16,22 +16,22 @@ server!timeout = 15
 server!keepalive = 1
 server!keepalive_max_requests = 500
 server!server_tokens = full
-server!panic_action = %prefix%/bin/cherokee-panic
-server!pid_file = %localstatedir%/run/cherokee.pid
+server!panic_action = @prefix@/bin/cherokee-panic
+server!pid_file = @localstatedir@/run/cherokee.pid
 
 # Default virtual server
 #
 vserver!1!nick = default
-vserver!1!document_root = %wwwroot%
+vserver!1!document_root = @WWW_ROOT@
 vserver!1!directory_index = index.html
 
 vserver!1!logger = combined
 vserver!1!logger!access!type = file
-vserver!1!logger!access!filename = %localstatedir%/log/cherokee.access
+vserver!1!logger!access!filename = @localstatedir@/log/cherokee.access
 vserver!1!logger!access!buffsize = 16384
 
 vserver!1!error_writer!type = file
-vserver!1!error_writer!filename = %localstatedir%/log/cherokee.error
+vserver!1!error_writer!filename = @localstatedir@/log/cherokee.error
 
 vserver!1!rule!1!match = default
 vserver!1!rule!1!handler = common
@@ -40,16 +40,16 @@ vserver!1!rule!1!handler!iocache = 1
 vserver!1!rule!2!match = directory
 vserver!1!rule!2!match!directory = /cherokee_icons
 vserver!1!rule!2!handler = file
-vserver!1!rule!2!document_root = %prefix%/share/cherokee/icons
+vserver!1!rule!2!document_root = @prefix@/share/cherokee/icons
 
 vserver!1!rule!3!match = directory
 vserver!1!rule!3!match!directory = /cherokee_themes
-vserver!1!rule!3!document_root = %prefix%/share/cherokee/themes
+vserver!1!rule!3!document_root = @prefix@/share/cherokee/themes
 vserver!1!rule!3!handler = file
 
 vserver!1!rule!4!match = directory
 vserver!1!rule!4!match!directory = /cgi-bin
-vserver!1!rule!4!document_root = %cgiroot%
+vserver!1!rule!4!document_root = @CGI_ROOT@
 vserver!1!rule!4!handler = cgi
 
 vserver!1!rule!5!match = directory

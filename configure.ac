@@ -1629,14 +1629,6 @@ fi
 AM_CONDITIONAL(NLS_ENABLED, test "x$USE_NLS" = "xyes")
 
 dnl
-dnl Clean files generated from *.pre
-dnl
-pres="constants.h cherokee.conf.sample performance.conf.sample http-cherokee.xml admin/configured.py contrib/cherokee"
-
-AC_MSG_NOTICE([Deleting .pre files])
-rm -f $pres
-
-dnl
 dnl Options
 dnl
 use_static_module=""
@@ -1768,6 +1760,7 @@ AM_CONDITIONAL(STATIC_RULE_OR,                grep _or_           $conf_h >/dev/
 
 AC_CONFIG_FILES([Makefile
                  admin/CTK/CTK/Makefile
+                 admin/CTK/CTK-run
                  admin/CTK/Makefile
                  admin/CTK/static/Makefile
                  admin/CTK/static/css/Makefile
@@ -1784,12 +1777,19 @@ AC_CONFIG_FILES([Makefile
                  admin/static/images/wizards/Makefile
                  admin/static/js/Makefile
                  admin/wizards/Makefile
+                 admin/configured.py
                  cget/Makefile
                  cherokee-config
                  cherokee.pc
                  cherokee.spec
                  cherokee/Makefile
+                 constants.h
+                 cherokee.conf.sample
+                 performance.conf.sample
+                 http-cherokee.xml
                  contrib/Makefile
+                 contrib/cherokee_init-script
+                 contrib/cherokee_upstart-script
                  dbslayer/Makefile
                  doc/Makefile
                  icons/Makefile
@@ -1802,6 +1802,7 @@ AC_CONFIG_FILES([Makefile
                  po/Makefile
                  po/admin/Makefile.in
                  qa/Makefile
+                 qa/conf.py
                  themes/Makefile
                  themes/default/Makefile
                  themes/firefox3/Makefile

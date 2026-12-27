@@ -73,11 +73,11 @@ BUILT_SOURCES = \
 errors.h \
 errors_defs.h
 
-errors.h: errors.py error_list.py
-	$(PYTHON) errors.py --errors $@
+errors.h: $(srcdir)/errors.py $(srcdir)/error_list.py
+	$(PYTHON) $(srcdir)/errors.py --errors $@
 
-errors_defs.h: errors.py error_list.py
-	$(PYTHON) errors.py --defines $@
+errors_defs.h: $(srcdir)/errors.py $(srcdir)/error_list.py
+	$(PYTHON) $(srcdir)/errors.py --defines $@
 
 
 #
@@ -1748,7 +1748,9 @@ cherokee_admin_LDFLAGS = $(cherokee_worker_LDFLAGS)
 
 
 CLEANFILES = \
-config.h
+config.h \
+errors.h \
+errors_defs.h
 
 EXTRA_DIST = \
 admin_request.c \
@@ -1759,8 +1761,6 @@ logger-protected.h \
 pcre/LICENCE \
 errors.py \
 error_list.py \
-errors.h \
-errors_defs.h \
 $(pcre_src) \
 $(getopt_src) \
 $(bin_SCRIPTS) \
@@ -1770,4 +1770,4 @@ $(cherokeedeps_DATA) \
 $(cryptor_libssl_dist)
 
 distclean-local:
-	$(RM) -f loader.autoconf.h loader.autoconf.inc errors.h errors_defs.h
+	$(RM) -f loader.autoconf.h loader.autoconf.inc

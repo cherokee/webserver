@@ -1,7 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
 SUBDIRS = po m4 www icons themes qa doc . admin contrib cherokee cget packages dbslayer
-SUFFIXES = .sample.pre .sample .h.pre .h .xml.pre .xml
 ACLOCAL_AMFLAGS = -I m4
 
 bin_SCRIPTS = cherokee-config
@@ -27,40 +26,18 @@ pkgconfig_DATA = cherokee.pc
 cherokeeconfdir = $(sysconfdir)/cherokee
 cherokeeadmindir = $(datadir)/cherokee/admin
 
-.h.pre.h:
-	sed -e "s|%sysconfdir%|${sysconfdir}|g; s|%sbindir%|${sbindir}|g; s|%docdir%|${docdir}|g; s|%prefix%|${prefix}|g; s|%localstatedir%|${localstatedir}|g; s|%libdir%|${libdir}|g; s|%wwwroot%|${WWW_ROOT}|g; s|%cgiroot%|${CGI_ROOT}|g; s|%version%|${PACKAGE_VERSION}|g; s|%phpcgi%|${PHPCGI}|g; s|%datadir%|${datadir}|g; s|%localedir%|${localedir}|g" $< > $@
-.sample.pre.sample:
-	sed -e "s|%sysconfdir%|${sysconfdir}|g; s|%sbindir%|${sbindir}|g; s|%docdir%|${docdir}|g; s|%prefix%|${prefix}|g; s|%localstatedir%|${localstatedir}|g; s|%libdir%|${libdir}|g; s|%wwwroot%|${WWW_ROOT}|g; s|%cgiroot%|${CGI_ROOT}|g; s|%version%|${PACKAGE_VERSION}|g; s|%phpcgi%|${PHPCGI}|g; s|%datadir%|${datadir}|g; s|%localedir%|${localedir}|g" $< > $@
-.xml.pre.xml:
-	sed -e "s|%sysconfdir%|${sysconfdir}|g; s|%sbindir%|${sbindir}|g; s|%docdir%|${docdir}|g; s|%prefix%|${prefix}|g; s|%localstatedir%|${localstatedir}|g; s|%libdir%|${libdir}|g; s|%wwwroot%|${WWW_ROOT}|g; s|%cgiroot%|${CGI_ROOT}|g; s|%version%|${PACKAGE_VERSION}|g; s|%phpcgi%|${PHPCGI}|g; s|%datadir%|${datadir}|g; s|%localedir%|${localedir}|g" $< > $@
-
-
-CONSTANTS_PRE = \
-constants.h.pre
-
-CONSTANTS = \
-$(CONSTANTS_PRE:.h.pre=.h)
-
-CONFS_PRE =              \
-cherokee.conf.sample.pre \
-performance.conf.sample.pre
-
-CONFS = \
-$(CONFS_PRE:.sample.pre=.sample)
-
-XMLS_PRE = \
-http-cherokee.xml.pre
-
-XMLS = \
-$(XMLS_PRE:.xml.pre=.xml)
-
-CLEANFILES = \
-$(XMLS) \
-$(CONFS) \
-$(CONSTANTS)
+CONFIGS =                \
+constants.h              \
+cherokee.conf.sample     \
+performance.conf.sample  \
+http-cherokee.xml
 
 DISTCLEANFILES = \
-cherokee.pc
+cherokee.pc \
+cherokee-config \
+cherokee.spec \
+org.cherokee.webserver.plist \
+$(CONFIGS)
 
 COMPILATION_TESTS = \
 debian_testing.sh   \
@@ -75,23 +52,22 @@ contributing.md                 \
 mods-admin.sample               \
 pam.samba.m4                    \
 SECURITY.md                     \
-http-cherokee.xml               \
-cherokee.spec                   \
 cherokee.spec.in                \
-org.cherokee.webserver.plist    \
 org.cherokee.webserver.plist.in \
 SUNWcherokee.spec               \
 pam.d_cherokee                  \
+cherokee-config.in              \
 cherokee.pc.in                  \
 developers.py                   \
+constants.h.in                  \
+cherokee.conf.sample.in         \
+performance.conf.sample.in      \
+http-cherokee.xml.in            \
 $(m4data_DATA)                  \
-$(XMLS_PRE)                     \
-$(CONFS_PRE)                    \
-$(CONSTANTS_PRE)                \
 $(man_MANS)                     \
 $(COMPILATION_TESTS)
 
-all-local: $(CONSTANTS) $(CONFS) $(XMLS) add_user_group
+all-local: add_user_group
 
 add_user_group: cherokee.conf.sample
 	@if test "x$(WWW_USER)" != "x" ; then \
@@ -117,7 +93,7 @@ uninstall-local-config:
 		$(RM) -f $(DESTDIR)$(pkgincludedir)/cherokee-config.h; \
 	fi
 
-install-data-local: $(CONFS) install-data-local-config
+install-data-local: install-data-local-config
 	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)
 	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)/run
 	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)/log

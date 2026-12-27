@@ -1,11 +1,11 @@
-ASCIIDOC=PYTHONPATH="$(top_srcdir)/doc/build" $(PYTHON) -m asciidoc.asciidoc --conf-file=$(top_srcdir)/doc/build/doc.conf
+ASCIIDOC=PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(top_srcdir)/doc/build" $(PYTHON) -B -m asciidoc.asciidoc --conf-file=$(top_srcdir)/doc/build/doc.conf
 
 SUFFIXES = .txt .html
 
 .txt.html:
-	$(ASCIIDOC) -o $@ $(top_srcdir)/doc/$<
+	$(ASCIIDOC) -o $@ $<
 
-doc_DATA = \
+DOC_HTML = \
 index.html \
 basics.html \
 basics_why_cherokee.html \
@@ -134,6 +134,8 @@ dev_qa.html \
 dev_code.html \
 dev_quickstart.html \
 dev_ctk.html
+
+nodist_doc_DATA = $(DOC_HTML)
 
 docmediacssdir = $(docdir)/media/css/
 docmediacss_DATA = \
@@ -287,8 +289,7 @@ media/images/other_graphs_logging.png \
 media/images/other_graphs_traffic.png
 
 EXTRA_DIST = \
-$(doc_DATA) \
-$(doc_DATA:.html=.txt) \
+$(DOC_HTML:.html=.txt) \
 $(docmediacss_DATA) \
 $(docmediaimages_DATA) \
 media/js/toc.js \
@@ -296,13 +297,14 @@ media/images/README.txt \
 test_docs.py
 
 dist-hook:
+	distdir_abs=`cd "$(distdir)" && pwd` || exit 1; \
 	cd $(srcdir) && find build -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print | while read file; do \
-		$(MKDIR_P) "$(distdir)/$$(dirname $$file)" || exit 1; \
-		cp -p "$$file" "$(distdir)/$$file" || exit 1; \
+		$(MKDIR_P) "$$distdir_abs/$$(dirname $$file)" || exit 1; \
+		cp -p "$$file" "$$distdir_abs/$$file" || exit 1; \
 	done
 
 serve:
 	../cherokee/cherokee -r .
 
 test:
-	$(PYTHON) ./test_docs.py
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/test_docs.py

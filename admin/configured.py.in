@@ -1,14 +1,14 @@
 from os.path import join
 
-PREFIX          = "%prefix%"
-LIBDIR          = "%libdir%"
-DATADIR         = "%datadir%"
-DOCDIR          = "%docdir%"
-LOCALEDIR       = "%localedir%"
-WWWROOT         = "%wwwroot%"
-SYSCONFDIR      = "%sysconfdir%"
-LOCALSTATE      = "%localstatedir%"
-VERSION         = "%version%"
+PREFIX          = "@prefix@"
+LIBDIR          = "@libdir@"
+DATADIR         = "@datadir@"
+DOCDIR          = "@docdir@"
+LOCALEDIR       = "@localedir@"
+WWWROOT         = "@WWW_ROOT@"
+SYSCONFDIR      = "@sysconfdir@"
+LOCALSTATE      = "@localstatedir@"
+VERSION         = "@PACKAGE_VERSION@"
 
 CHEROKEE_SERVER       = join (PREFIX, "sbin/cherokee")
 CHEROKEE_WORKER       = join (PREFIX, "sbin/cherokee-worker")

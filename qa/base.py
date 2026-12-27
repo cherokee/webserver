@@ -66,7 +66,7 @@ def importfile(path):
 
 class TestBase:
     def __init__ (self, file):
-        self.file                    = file    # 001-basic.py
+        self.file                    = os.path.basename (file)    # 001-basic.py
         self.name                    = None    # Test 01: Basic functionality
         self.conf                    = None    # Directory /test { .. }
         self.private_server          = False   # True: test runs its own worker

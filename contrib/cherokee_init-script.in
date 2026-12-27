@@ -20,11 +20,11 @@
 
 # PATH should only include /usr/* if it runs after the mountnfs.sh script
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
-DESC="Cherokee web server %version%"
+DESC="Cherokee web server @PACKAGE_VERSION@"
 NAME=cherokee
-DAEMON=%sbindir%/$NAME
+DAEMON=@sbindir@/$NAME
 DAEMON_ARGS="-d"
-PIDFILE=%localstatedir%/run/$NAME.pid
+PIDFILE=@localstatedir@/run/$NAME.pid
 SCRIPTNAME=/etc/init.d/$NAME
 
 # Exit if the package is not installed

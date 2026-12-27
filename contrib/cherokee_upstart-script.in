@@ -6,7 +6,7 @@
 
 author "Daniel Niccoli <daniel.niccoli@gmail.com>"
 description "Cherokee web server"
-version "%version%"
+version "@PACKAGE_VERSION@"
 
 start on (
     net-device-up
@@ -17,10 +17,10 @@ stop on runlevel [016]
 respawn
 
 pre-start script
-    %sbindir%/cherokee -t
+    @sbindir@/cherokee -t
     if [ $? -ne 0 ]
         then exit $?
     fi
 end script
 
-exec %sbindir%/cherokee
+exec @sbindir@/cherokee

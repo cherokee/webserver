@@ -1,0 +1,91 @@
+
+# Ports
+PORT              = 1978
+PORT_TLS          = 1979
+HOST              = "localhost"
+
+# Basic paths (absolute so out-of-tree builds work from any directory)
+CHEROKEE_PATH     = "@abs_top_builddir@/cherokee/cherokee-worker"
+CHEROKEE_SRV_PATH = CHEROKEE_PATH
+CHEROKEE_MODS     = "@abs_top_builddir@/cherokee/.libs/"
+CHEROKEE_PLUGINDIR = CHEROKEE_MODS
+CHEROKEE_DEPS     = "@abs_top_srcdir@/cherokee/"
+CHEROKEE_PANIC    = "@abs_top_srcdir@/cherokee/cherokee-panic"
+CHEROKEE_THEMES   = "@abs_top_srcdir@/themes"
+
+# Logging
+LOGGER_TYPE       = "combined"
+LOGGER_ACCESS     = "access.log"
+LOGGER_ERROR      = "error.log"
+
+# TLS/SSL
+SSL_CERT_FILE              = "@abs_builddir@/ssl-keys/set-1.pem"
+SSL_CERT_KEY_FILE          = "@abs_builddir@/ssl-keys/set-1.key"
+SSL_CERT2_FILE             = "@abs_builddir@/ssl-keys/set-2.pem"
+SSL_CERT2_KEY_FILE         = "@abs_builddir@/ssl-keys/set-2.key"
+SSL_CA_FILE                = "@abs_builddir@/ssl-keys/ca.pem"
+SSL_CLIENT_CERT_FILE       = "@abs_builddir@/ssl-keys/client.pem"
+SSL_CLIENT_KEY_FILE        = "@abs_builddir@/ssl-keys/client.key"
+
+# Intermediate chain fixtures: the QA root CA signs the intermediate CA,
+# which signs the chain server and client certificates.
+SSL_INT_CA_FILE            = "@abs_builddir@/ssl-keys/int.pem"
+SSL_INT_CA_KEY_FILE        = "@abs_builddir@/ssl-keys/int.key"
+SSL_CHAIN_CERT_FILE        = "@abs_builddir@/ssl-keys/chain.pem"
+SSL_CHAIN_CERT_FULL_FILE   = "@abs_builddir@/ssl-keys/chain-full.pem"
+SSL_CHAIN_CERT_KEY_FILE    = "@abs_builddir@/ssl-keys/chain.key"
+SSL_INT_CLIENT_CERT_FILE      = "@abs_builddir@/ssl-keys/int-client.pem"
+SSL_INT_CLIENT_CERT_FULL_FILE = "@abs_builddir@/ssl-keys/int-client-full.pem"
+SSL_INT_CLIENT_KEY_FILE       = "@abs_builddir@/ssl-keys/int-client.key"
+
+# Validity boundary fixtures, both signed by the QA root CA so only the
+# dates are wrong.  Use with mismatch checks against the current time.
+SSL_EXPIRED_CERT_FILE  = "@abs_builddir@/ssl-keys/expired.pem"
+SSL_EXPIRED_KEY_FILE   = "@abs_builddir@/ssl-keys/expired.key"
+SSL_FUTURE_CERT_FILE   = "@abs_builddir@/ssl-keys/future.pem"
+SSL_FUTURE_KEY_FILE    = "@abs_builddir@/ssl-keys/future.key"
+
+# set-1.key encrypted with RSA AES-256; the passphrase matches the
+# -passout argument in qa/Makefile.am.
+SSL_ENCRYPTED_KEY_FILE = "@abs_builddir@/ssl-keys/encrypted.key"
+SSL_KEY_PASSPHRASE     = "cherokee-qa-tls"
+
+# A syntactically PEM-shaped file that is not a valid certificate or key:
+# used for startup-failure cases (certificate, key, CA list, DH params).
+SSL_CORRUPT_FILE       = "@abs_builddir@/ssl-keys/corrupt.pem"
+
+# Misc options
+SERVER_DELAY      = 10
+
+# Third party utilities
+PYTHON_PATH       = "@PYTHON@"
+PHPCGI_PATH       = "@PHPCGI@"
+OPENSSL_BIN       = "@OPENSSL_BIN@"
+PHP_FCGI_PORT     = 1980
+
+PHP_DIRS          = ["/usr/lib/cgi-bin/",
+                     "/usr/bin/",
+                     "/usr/sbin/",
+                     "/usr/local/bin/",
+                     "/opt/csw/php5/bin/",
+                     "/opt/local/bin"]
+
+PYTHON_DIRS       = ["/usr/bin",
+                     "/usr/local/bin",
+                     "/opt/csw/bin",
+                     "/opt/local/bin"]
+
+PHP_NAMES         = ["php5-cgi",
+                     "php-cgi",
+                     "php4-cgi",
+                     "php5",
+                     "php",
+                     "php4"]
+
+PYTHON_NAMES      = ["python3",
+                     "python3.13",
+                     "python3.12",
+                     "python3.11",
+                     "python3.10",
+                     "python3.9",
+                     "python3.8"]

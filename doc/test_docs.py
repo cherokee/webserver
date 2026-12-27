@@ -173,9 +173,10 @@ def check_build(pages):
     errors = []
     env = dict(os.environ)
     env['PYTHONPATH'] = os.path.abspath('build')
+    env['PYTHONDONTWRITEBYTECODE'] = '1'
     for page in pages:
         proc = subprocess.run(
-            [sys.executable, '-m', 'asciidoc.asciidoc',
+            [sys.executable, '-B', '-m', 'asciidoc.asciidoc',
              '--conf-file=' + BUILD_CONF, '-o', '-', page],
             capture_output=True, text=True, env=env)
         if proc.returncode != 0:
