@@ -160,6 +160,49 @@ def test_configure_options():
         if not static_before.startswith(libs):
             fail("cherokee-config static output lacks normal library flags")
 
+        # Check the generated pkg-config metadata as well, and use the
+        # pkg-config tool when available.
+        pc_path = os.path.join(builddir, "cherokee.pc")
+        pc_text = open(pc_path, encoding="utf-8").read()
+        if re.search(r"@[A-Za-z0-9_]+@", pc_text):
+            fail("cherokee.pc contains unsubstituted placeholders")
+        libs_match = re.search(r"^Libs: (.*)$", pc_text, re.M)
+        if not libs_match:
+            fail("cherokee.pc has no Libs line")
+        pc_libs = libs_match.group(1).split()
+        pc_positions = [pc_libs.index(lib) if lib in pc_libs else -1
+                        for lib in ("-lcherokee-server",
+                                    "-lcherokee-client",
+                                    "-lcherokee-base")]
+        if any(pos < 0 for pos in pc_positions) or \
+           pc_positions != sorted(pc_positions):
+            fail("cherokee.pc has wrong library order: %s"
+                 % libs_match.group(1))
+        if not re.search(r"^Libs\.private:", pc_text, re.M):
+            fail("cherokee.pc has no Libs.private line")
+        pkg_config = shutil.which("pkg-config")
+        if pkg_config:
+            pcdir = os.path.join(tmp, "pcdir")
+            os.makedirs(pcdir)
+            shutil.copyfile(pc_path, os.path.join(pcdir, "cherokee.pc"))
+            pc_env = os.environ.copy()
+            pc_env["PKG_CONFIG_PATH"] = pcdir
+            pc_env["PKG_CONFIG_LIBDIR"] = pcdir
+            proc = subprocess.run(
+                [pkg_config, "--print-errors", "--libs", "cherokee"],
+                env=pc_env, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True)
+            if proc.returncode != 0:
+                fail("pkg-config --libs cherokee failed: %s"
+                     % proc.stdout.strip())
+            proc = subprocess.run(
+                [pkg_config, "--print-errors", "--libs", "--static",
+                 "cherokee"], env=pc_env, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True)
+            if proc.returncode != 0:
+                fail("pkg-config --libs --static cherokee failed: %s"
+                     % proc.stdout.strip())
+
         # QA tools must honor CHEROKEE_QA_BUILD_DIR when invoked from a
         # different working directory instead of relying on cwd for conf.py.
         foreign = os.path.join(tmp, "elsewhere")
@@ -390,45 +433,110 @@ def test_static_modules():
 
 
 
+def installed_header_names():
+    path = os.path.join(SRC_DIR, "cherokee", "Makefile.am")
+    headers = []
+    in_list = False
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh.read().splitlines():
+            if not in_list:
+                if not re.match(r"^libcherokeeinclude_HEADERS\s*=", line):
+                    continue
+                in_list = True
+                rest = line.split("=", 1)[1]
+            else:
+                rest = line
+            rest = rest.rstrip()
+            continued = rest.endswith("\\")
+            if continued:
+                rest = rest[:-1]
+            for token in rest.split():
+                if token.endswith(".h") and not token.startswith("$"):
+                    headers.append(token)
+            if not continued:
+                break
+    if not headers:
+        fail("could not read libcherokeeinclude_HEADERS")
+    return headers
+
+
 def test_public_headers():
     c_compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
                                 "gcc"])
-    if c_compiler:
-        with tempfile.TemporaryDirectory(prefix="cherokee_header_") as tmp:
-            src = os.path.join(tmp, "header_test.c")
-            with open(src, "w", encoding="utf-8") as fh:
-                fh.write('#include <cherokee/cherokee.h>\n'
-                         'int main(void) { cherokee_boolean_t b = cherokee_true;\n'
-                         '    return b ? 0 : 1; }\n')
+    cxx = find_compiler([os.environ.get("CXX", "c++"), "clang++", "g++"])
+    if not c_compiler and not cxx:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_header_") as tmp:
+        incroot = os.path.join(tmp, "include")
+        incdir = os.path.join(incroot, "cherokee")
+        os.makedirs(incdir)
+
+        # Stage the installed header closure plus the generated public
+        # config and error definitions, just as make install lays them out.
+        public_config = os.path.join(BUILD_DIR, "cherokee",
+                                     "cherokee-config.h")
+        if not os.path.exists(public_config):
+            fail("configured cherokee-config.h is missing: %s"
+                 % public_config)
+        shutil.copyfile(public_config,
+                        os.path.join(incdir, "cherokee-config.h"))
+        pub_text = open(public_config, "r", encoding="utf-8").read()
+        for forbidden in ("SIZEOF_", "TMPDIR", "CHEROKEE_CONFIG_ARGS",
+                          "PATH_PYTHON2"):
+            if forbidden in pub_text:
+                fail("public cherokee-config.h contains %s" % forbidden)
+        if re.search(r"@[A-Za-z0-9_]+@", pub_text):
+            fail("public cherokee-config.h has unsubstituted placeholders")
+        for host_path in (BUILD_DIR, SRC_DIR):
+            if host_path and host_path in pub_text:
+                fail("public cherokee-config.h contains host path %s"
+                     % host_path)
+
+        errors_py = os.path.join(SRC_DIR, "cherokee", "errors.py")
+        errors_defs = os.path.join(incdir, "errors_defs.h")
+        proc = subprocess.run(
+            [sys.executable, "-B", errors_py, "--skip-tests", "--defines",
+             errors_defs], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail("could not generate staged errors_defs.h: %s"
+                 % proc.stdout.strip())
+
+        for header in installed_header_names():
+            source = os.path.join(SRC_DIR, "cherokee", header)
+            if not os.path.exists(source):
+                fail("installed header is missing from source: %s" % header)
+            shutil.copyfile(source, os.path.join(incdir, header))
+
+        src = os.path.join(tmp, "header_test.c")
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write('#include <cherokee/cherokee.h>\n'
+                     'int main(void) { cherokee_boolean_t b = cherokee_true;\n'
+                     '    return b ? 0 : 1; }\n')
+        if c_compiler:
             for flag in ("-std=c11", "-std=c17", "-std=c2x"):
                 if not supports_flag(c_compiler, flag):
                     continue
                 proc = subprocess.run(
-                    [c_compiler, flag, "-include",
-                     os.path.join(BUILD_DIR, "config.h"),
-                     "-I", BUILD_DIR, "-I", SRC_DIR,
-                     "-c", src, "-o", src + ".o"],
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    [c_compiler, flag, "-I", incroot, "-c", src, "-o",
+                     src + ".o"], stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, text=True)
                 if proc.returncode != 0:
-                    fail("public headers fail under %s: %s"
+                    fail("installed headers fail under %s: %s"
                          % (flag, proc.stdout.strip()))
 
-    cxx = find_compiler([os.environ.get("CXX", "c++"), "clang++", "g++"])
-    if cxx and supports_flag(cxx, "-std=c++17"):
-        with tempfile.TemporaryDirectory(prefix="cherokee_header_cxx_") as tmp:
+        if cxx and supports_flag(cxx, "-std=c++17"):
             src = os.path.join(tmp, "header_test.cpp")
             with open(src, "w", encoding="utf-8") as fh:
                 fh.write('#include <cherokee/cherokee.h>\n'
                          'int main() { cherokee_boolean_t b = cherokee_true;\n'
                          '    return b ? 0 : 1; }\n')
             proc = subprocess.run(
-                [cxx, "-std=c++17", "-include",
-                 os.path.join(BUILD_DIR, "config.h"),
-                 "-I", BUILD_DIR, "-I", SRC_DIR,
-                 "-c", src, "-o", src + ".o"],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                [cxx, "-std=c++17", "-I", incroot, "-c", src, "-o",
+                 src + ".o"], stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True)
             if proc.returncode != 0:
-                fail("public headers fail under C++17: %s"
+                fail("installed headers fail under C++17: %s"
                      % proc.stdout.strip())
 
 
