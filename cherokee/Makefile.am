@@ -1337,8 +1337,6 @@ util.h \
 util.c \
 error_log.h \
 error_log.c \
-errors.h \
-errors_defs.h \
 human_strcmp.h \
 human_strcmp.c \
 trace.h \
