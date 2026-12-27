@@ -25,7 +25,19 @@ sys.dont_write_bytecode = True
 
 HERE = os.path.dirname (os.path.abspath (__file__))
 CWD  = os.getcwd ()
-for path in (CWD, HERE):
+QA_DIR = os.environ.get ("CHEROKEE_QA_BUILD_DIR")
+if not QA_DIR:
+    if os.path.exists (os.path.join (CWD, "conf.py")):
+        QA_DIR = CWD
+    elif os.path.exists (os.path.join (HERE, "conf.py")):
+        QA_DIR = HERE
+if not QA_DIR or not os.path.exists (os.path.join (QA_DIR, "conf.py")):
+    sys.stderr.write ("ERROR: qa/conf.py is missing; configure and "
+                      "build the tree first (or set CHEROKEE_QA_BUILD_DIR)\n")
+    sys.exit (2)
+# Load the configured conf.py from the build directory before any source
+# fallback, then find the uninstalled helper modules in the source tree.
+for path in (CWD, HERE, QA_DIR):
     if path and path not in sys.path:
         sys.path.insert (0, path)
 

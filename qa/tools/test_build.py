@@ -160,6 +160,28 @@ def test_configure_options():
         if not static_before.startswith(libs):
             fail("cherokee-config static output lacks normal library flags")
 
+        # QA tools must honor CHEROKEE_QA_BUILD_DIR when invoked from a
+        # different working directory instead of relying on cwd for conf.py.
+        foreign = os.path.join(tmp, "elsewhere")
+        os.makedirs(foreign)
+        qa_env = os.environ.copy()
+        qa_env["CHEROKEE_QA_BUILD_DIR"] = os.path.join(builddir, "qa")
+        qa_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        for script, expected in (
+            (os.path.join(SRC_DIR, "qa", "run-tests.py"), "Usage:"),
+            (os.path.join(SRC_DIR, "qa", "tools", "stability.py"),
+             "usage:"),
+        ):
+            proc = subprocess.run(
+                [sys.executable, "-B", script, "-h"], cwd=foreign,
+                env=qa_env, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True)
+            if "Traceback (most recent call last)" in proc.stdout or \
+               expected not in proc.stdout:
+                fail("%s failed from another directory with "
+                     "CHEROKEE_QA_BUILD_DIR:\n%s"
+                     % (os.path.basename(script), proc.stdout[-1000:]))
+
 
 def test_beta_version():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_beta_") as tmp:

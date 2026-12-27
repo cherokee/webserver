@@ -45,7 +45,7 @@ if not QA_DIR or not os.path.exists (os.path.join (QA_DIR, "conf.py")):
     sys.stderr.write ("ERROR: qa/conf.py is missing; configure and "
                       "build the tree first (or set CHEROKEE_QA_BUILD_DIR)\n")
     sys.exit (2)
-for path in (QA_DIR, QA_SOURCE_DIR):
+for path in (QA_SOURCE_DIR, QA_DIR):
     if path not in sys.path:
         sys.path.insert (0, path)
 
