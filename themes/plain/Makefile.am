@@ -6,7 +6,7 @@ footer.html  \
 entry.html   \
 theme.css
 
-cherokeethemesdir = "$(prefix)/share/cherokee/themes/plain/"
+cherokeethemesdir = $(datadir)/cherokee/themes/plain
 cherokeethemes_DATA = $(THEME)
 
 EXTRA_DIST = $(THEME)

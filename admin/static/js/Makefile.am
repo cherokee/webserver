@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-adminstaticdir = "$(datadir)/cherokee/admin/static/js"
+adminstaticdir = $(datadir)/cherokee/admin/static/js
 adminstatic_DATA = \
 SelectionPanel.js
 

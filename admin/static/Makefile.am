@@ -5,7 +5,7 @@ SUBDIRS = js css images
 HTMLS = \
 help_404.html
 
-adminstaticdir = "$(datadir)/cherokee/admin/static"
+adminstaticdir = $(datadir)/cherokee/admin/static
 adminstatic_DATA = \
 $(HTMLS)
 

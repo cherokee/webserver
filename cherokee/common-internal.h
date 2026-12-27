@@ -25,8 +25,12 @@
 #ifndef CHEROKEE_COMMON_INTERNAL_H
 #define CHEROKEE_COMMON_INTERNAL_H
 
-#include <config.h>
-#include <constants.h>
+#ifdef CHEROKEE_BUILD
+# include <config.h>
+# include <constants.h>
+#else
+# include <cherokee/cherokee-config.h>
+#endif
 
 #include "common.h"
 #include "threading.h"

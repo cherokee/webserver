@@ -30,6 +30,7 @@
 #ifndef CHEROKEE_MACROS_H
 #define CHEROKEE_MACROS_H
 
+#include <cherokee/cherokee-config.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -349,28 +350,40 @@ cherokee_ ## klass ## _free (cherokee_ ## klass ## _t *obj) { \
 
 /* Format string for off_t and size_t
 */
-#if (SIZEOF_OFF_T == SIZEOF_UNSIGNED_LONG_LONG)
-# define FMT_OFFSET "%llu"
-# define FMT_OFFSET_HEX "%llx"
-# define CST_OFFSET unsigned long long
-#elif (SIZEOF_OFF_T == SIZEOF_UNSIGNED_LONG)
-# define FMT_OFFSET "%lu"
-# define FMT_OFFSET_HEX "%lx"
-# define CST_OFFSET unsigned long
+#ifdef CHEROKEE_CST_OFFSET
+# define FMT_OFFSET     CHEROKEE_FMT_OFFSET
+# define FMT_OFFSET_HEX CHEROKEE_FMT_OFFSET_HEX
+# define CST_OFFSET     CHEROKEE_CST_OFFSET
 #else
-# error Unknown size of off_t
+# if (SIZEOF_OFF_T == SIZEOF_UNSIGNED_LONG_LONG)
+#  define FMT_OFFSET "%llu"
+#  define FMT_OFFSET_HEX "%llx"
+#  define CST_OFFSET unsigned long long
+# elif (SIZEOF_OFF_T == SIZEOF_UNSIGNED_LONG)
+#  define FMT_OFFSET "%lu"
+#  define FMT_OFFSET_HEX "%lx"
+#  define CST_OFFSET unsigned long
+# else
+#  error Unknown size of off_t
+# endif
 #endif
 
-#if (SIZEOF_SIZE_T == SIZEOF_UNSIGNED_INT)
-# define FMT_SIZE "%d"
-# define FMT_SIZE_HEX "%x"
-# define CST_SIZE unsigned int
-#elif (SIZEOF_SIZE_T == SIZEOF_UNSIGNED_LONG_LONG)
-# define FMT_SIZE "%llu"
-# define FMT_SIZE_HEX "%llx"
-# define CST_SIZE unsigned long long
+#ifdef CHEROKEE_CST_SIZE
+# define FMT_SIZE     CHEROKEE_FMT_SIZE
+# define FMT_SIZE_HEX CHEROKEE_FMT_SIZE_HEX
+# define CST_SIZE     CHEROKEE_CST_SIZE
 #else
-# error Unknown size of size_t
+# if (SIZEOF_SIZE_T == SIZEOF_UNSIGNED_INT)
+#  define FMT_SIZE "%d"
+#  define FMT_SIZE_HEX "%x"
+#  define CST_SIZE unsigned int
+# elif (SIZEOF_SIZE_T == SIZEOF_UNSIGNED_LONG_LONG)
+#  define FMT_SIZE "%llu"
+#  define FMT_SIZE_HEX "%llx"
+#  define CST_SIZE unsigned long long
+# else
+#  error Unknown size of size_t
+# endif
 #endif
 
 

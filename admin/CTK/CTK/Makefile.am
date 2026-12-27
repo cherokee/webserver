@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-ctkdir = "$(datadir)/cherokee/admin/CTK/CTK"
+ctkdir = $(datadir)/cherokee/admin/CTK/CTK
 ctk_DATA = \
 __init__.py \
 Box.py \

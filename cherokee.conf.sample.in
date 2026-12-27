@@ -40,11 +40,11 @@ vserver!1!rule!1!handler!iocache = 1
 vserver!1!rule!2!match = directory
 vserver!1!rule!2!match!directory = /cherokee_icons
 vserver!1!rule!2!handler = file
-vserver!1!rule!2!document_root = @prefix@/share/cherokee/icons
+vserver!1!rule!2!document_root = @datadir@/cherokee/icons
 
 vserver!1!rule!3!match = directory
 vserver!1!rule!3!match!directory = /cherokee_themes
-vserver!1!rule!3!document_root = @prefix@/share/cherokee/themes
+vserver!1!rule!3!document_root = @datadir@/cherokee/themes
 vserver!1!rule!3!handler = file
 
 vserver!1!rule!4!match = directory

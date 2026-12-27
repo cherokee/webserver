@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-adminstaticdir = "$(datadir)/cherokee/admin/static/css"
+adminstaticdir = $(datadir)/cherokee/admin/static/css
 adminstatic_DATA = \
 cherokee-admin.css
 

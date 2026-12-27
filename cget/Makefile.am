@@ -3,6 +3,7 @@
 AM_CPPFLAGS = -I. \
 -I${top_srcdir} \
 -I${top_srcdir}/cherokee \
+-DCHEROKEE_BUILD \
 $(PTHREAD_CFLAGS)
 
 bin_PROGRAMS = cget

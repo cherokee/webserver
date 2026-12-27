@@ -3,59 +3,46 @@
 
 Name:           @PACKAGE@
 Version:        @VERSION@
-Release:        1
-License:        GPL
-BuildRoot:      %{_tmppath}/%{name}-%{version}-build
-Docdir:         %{_datadir}/doc
-Autoreqprov:    on
-Source:         %{name}-%{version}.tar.gz
-Summary:        Flexible and Fast web server
-Group:          Productivity/Networking/Web/Servers
-URL:            http://www.cherokee-project.com
+Release:        1%{?dist}
+Summary:        Flexible and fast web server
+License:        GPLv2
+URL:            https://github.com/cherokee/webserver
+Source0:        %{name}-%{version}.tar.gz
+BuildRequires:  gcc, make
 
 %description
-Cherokee is a very fast, flexible and easy to configure Web Server. It
-supports the widespread technologies nowadays: FastCGI, SCGI, PHP,
-CGI, uWSGI, SSI, TLS and SSL encrypted connections, Virtual hosts,
-Authentication, on the fly encoding, Load Balancing, Apache compatible
-log files, Data Base Balancing, Reverse HTTP Proxy, Traffic Shaper,
-Video Streaming and much more.
+Cherokee is a very fast, flexible and easy to configure web server. It
+supports FastCGI, SCGI, PHP, CGI, uWSGI, SSI, TLS and SSL encrypted
+connections, virtual hosts, authentication, on-the-fly encoding, load
+balancing, Apache-compatible log files, database balancing, reverse HTTP
+proxying, traffic shaping, video streaming and much more.
 
 %prep
 %setup -q
-gzip -dc %SOURCE | tar xvf -
 
 %build
-CFLAGS="$RPM_OPT_FLAGS"                 \
-./configure --prefix=%{_prefix}         \
-            --sysconfdir=%{_sysconfdir} \
-            --mandir=%{_mandir}         \
-            --sbindir=%{_sbindir}       \
-		  --with-wwwroot=/home/httpd
-make CFLAGS="-O0 -ggdb"
+%configure --with-wwwroot=/home/httpd
+%make_build
 
 %install
-make install DESTDIR=$RPM_BUILD_ROOT
+%make_install
 
 %clean
-rm -rf $RPM_BUILD_ROOT
+rm -rf %{buildroot}
 
-%post
-/sbin/ldconfig
-mkdir -p /home/httpd
-mkdir -p %{_localstatedir}/log
-mkdir -p %{_localstatedir}/run
+%post -p /sbin/ldconfig
 
-%postun
-/sbin/ldconfig
+%postun -p /sbin/ldconfig
 
 %files
-%{_mandir}/*
+%{_mandir}/man*/*
 %{_bindir}/*
 %{_libdir}/*
 %{_datadir}/*
 %{_sbindir}/*
 %{_includedir}/*
 %{_sysconfdir}/*
-/home/httpd/*
 
+%dir %{_localstatedir}/log
+%dir %{_localstatedir}/run
+%dir /home/httpd

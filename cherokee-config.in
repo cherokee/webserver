@@ -4,8 +4,10 @@ prefix=@prefix@
 exec_prefix=@exec_prefix@
 exec_prefix_set=no
 
+static_libs=no
+
 usage="\
-Usage: @PACKAGE@-config [--prefix[=DIR]] [--exec-prefix[=DIR]] [--version] [--libs] [--cflags]"
+Usage: @PACKAGE@-config [--prefix[=DIR]] [--exec-prefix[=DIR]] [--version] [--libs] [--static] [--cflags]"
 
 if test $# -eq 0; then
       echo "${usage}" 1>&2
@@ -19,6 +21,9 @@ while test $# -gt 0; do
   esac
 
   case $1 in
+    --static)
+      static_libs=yes
+      ;;
     --prefix=*)
       prefix=$optarg
       if test $exec_prefix_set = no ; then
@@ -26,23 +31,23 @@ while test $# -gt 0; do
       fi
       ;;
     --prefix)
-      echo $prefix
+      echo "$prefix"
       ;;
     --exec-prefix=*)
       exec_prefix=$optarg
       exec_prefix_set=yes
       ;;
     --exec-prefix)
-      echo $exec_prefix
+      echo "$exec_prefix"
       ;;
     --version)
-      echo @VERSION@
+      echo "@VERSION@"
       ;;
     --cflags)
-      if test @includedir@ != /usr/include ; then
+      if test "x@includedir@" != "x/usr/include" ; then
         includes=-I@includedir@
       fi
-      echo $includes -I@includedir@/cherokee
+      echo "$includes -I@includedir@/cherokee @PTHREAD_CFLAGS@"
       ;;
     --libs)
       if [ "`uname`" = "SunOS" ]; then
@@ -50,7 +55,11 @@ while test $# -gt 0; do
       else
         libdirs="-L@libdir@"
       fi
-      echo $libdirs -lcherokee-base -lcherokee-server -lcherokee-client
+      if test "$static_libs" = yes; then
+        echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base @PTHREAD_LIBS@ @RT_LIBS@ @LIBDL@ @PCRE_LIBS@ @LIBSSL_LIBS@ @CRYPT_LIBS@"
+      else
+        echo "$libdirs -lcherokee-server -lcherokee-client -lcherokee-base"
+      fi
       ;;
     *)
       echo "${usage}" 1>&2

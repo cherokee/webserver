@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-otherdir = "$(datadir)/cherokee/admin/static/images/other"
+otherdir = $(datadir)/cherokee/admin/static/images/other
 other_DATA = \
 contact-bug.png \
 contact-list.png \

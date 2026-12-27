@@ -1,8 +1,7 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-cherokeewwwdir = "@WWW_ROOT@"
-
-cherokeewwwimagesdir = "@WWW_ROOT@/images"
+cherokeewwwdir = @WWW_ROOT@
+cherokeewwwimagesdir = @WWW_ROOT@/images
 cherokeewwwimages_DATA = \
 favicon.ico \
 default-bg.png \
@@ -13,17 +12,17 @@ HTMLS = \
 index.html
 
 install-data-local: $(HTMLS)
-	@$(mkinstalldirs) $(DESTDIR)$(cherokeewwwdir)
-	@if test -f $(DESTDIR)$(cherokeewwwdir)/index.html ; then \
+	@$(mkinstalldirs) "$(DESTDIR)$(cherokeewwwdir)"
+	@if test -f "$(DESTDIR)$(cherokeewwwdir)/index.html" ; then \
 		echo "$@ will not overwrite existing $(cherokeewwwdir)/index.html"; \
 	else \
-		$(INSTALL_DATA) $(top_srcdir)/www/index.html $(DESTDIR)$(cherokeewwwdir)/index.html; \
+		$(INSTALL_DATA) "$(top_srcdir)/www/index.html" "$(DESTDIR)$(cherokeewwwdir)/index.html"; \
 	fi
 
 uninstall-local:
-	@if test -f $(DESTDIR)$(cherokeewwwdir)/index.html ; then \
+	@if test -f "$(DESTDIR)$(cherokeewwwdir)/index.html" ; then \
 		echo "rm -f $(DESTDIR)$(cherokeewwwdir)/index.html"; \
-		$(RM) -f $(DESTDIR)$(cherokeewwwdir)/index.html; \
+		$(RM) -f "$(DESTDIR)$(cherokeewwwdir)/index.html"; \
 	fi
 
 

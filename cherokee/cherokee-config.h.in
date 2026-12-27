@@ -1,0 +1,51 @@
+/* Cherokee public configuration header.
+ *
+ * Only definitions required to compile and link against the installed
+ * Cherokee headers are exposed here.  Internal build, host and configure
+ * details remain in the build-only config.h.
+ */
+
+#ifndef CHEROKEE_CONFIG_H
+#define CHEROKEE_CONFIG_H
+
+#define CHEROKEE_PUBLIC_CONFIG_INCLUDED 1
+
+#ifndef PACKAGE_NAME
+# define PACKAGE_NAME "@PACKAGE_NAME@"
+#endif
+#ifndef PACKAGE_TARNAME
+# define PACKAGE_TARNAME "@PACKAGE_TARNAME@"
+#endif
+#ifndef PACKAGE_STRING
+# define PACKAGE_STRING "@PACKAGE_STRING@"
+#endif
+#ifndef PACKAGE_BUGREPORT
+# define PACKAGE_BUGREPORT "@PACKAGE_BUGREPORT@"
+#endif
+#ifndef PACKAGE_VERSION
+# define PACKAGE_VERSION "@PACKAGE_VERSION@"
+#endif
+#ifndef PACKAGE_MAJOR_VERSION
+# define PACKAGE_MAJOR_VERSION "@PACKAGE_MAJOR_VERSION@"
+#endif
+#ifndef PACKAGE_MINOR_VERSION
+# define PACKAGE_MINOR_VERSION "@PACKAGE_MINOR_VERSION@"
+#endif
+#ifndef PACKAGE_MICRO_VERSION
+# define PACKAGE_MICRO_VERSION "@PACKAGE_MICRO_VERSION@"
+#endif
+#ifndef PACKAGE_PATCH_VERSION
+# define PACKAGE_PATCH_VERSION "@PACKAGE_PATCH_VERSION@"
+#endif
+
+@CHEROKEE_PUBLIC_CONFIG_DEFINES@
+
+#define CHEROKEE_FMT_OFFSET     "@CHEROKEE_PUBLIC_FMT_OFFSET@"
+#define CHEROKEE_FMT_OFFSET_HEX "@CHEROKEE_PUBLIC_FMT_OFFSET_HEX@"
+#define CHEROKEE_CST_OFFSET     @CHEROKEE_PUBLIC_CST_OFFSET@
+
+#define CHEROKEE_FMT_SIZE       "@CHEROKEE_PUBLIC_FMT_SIZE@"
+#define CHEROKEE_FMT_SIZE_HEX   "@CHEROKEE_PUBLIC_FMT_SIZE_HEX@"
+#define CHEROKEE_CST_SIZE       @CHEROKEE_PUBLIC_CST_SIZE@
+
+#endif /* CHEROKEE_CONFIG_H */

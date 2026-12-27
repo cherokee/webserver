@@ -8,12 +8,10 @@ endif
 
 gen_data = configured.py
 
-generateddir = "$(datadir)/cherokee/admin"
-
+generateddir = $(datadir)/cherokee/admin
 admin_scripts = server.py upgrade_config.py
 
-adminpydir = "$(datadir)/cherokee/admin"
-
+adminpydir = $(datadir)/cherokee/admin
 admin_data = \
 About.py \
 Auth.py \
@@ -64,8 +62,7 @@ theme.html
 
 template_data =
 
-adminhelpdir = "$(datadir)/cherokee/admin"
-
+adminhelpdir = $(datadir)/cherokee/admin
 if INSTALL_ADMIN
 generated_DATA = $(gen_data)
 adminpy_SCRIPTS = $(admin_scripts)

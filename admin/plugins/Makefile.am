@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-adminpluginsdir = "$(datadir)/cherokee/admin/plugins"
+adminpluginsdir = $(datadir)/cherokee/admin/plugins
 adminplugins_DATA = \
 admin.py \
 authlist.py \

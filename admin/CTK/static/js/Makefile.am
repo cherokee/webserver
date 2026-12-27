@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-jsdir = "$(datadir)/cherokee/admin/CTK/static/js"
+jsdir = $(datadir)/cherokee/admin/CTK/static/js
 js_DATA = \
 Help.js \
 Submitter.js \

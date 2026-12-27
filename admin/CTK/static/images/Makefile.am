@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-imagesdir = "$(datadir)/cherokee/admin/CTK/static/images"
+imagesdir = $(datadir)/cherokee/admin/CTK/static/images
 images_DATA = \
 arrow_ns.png \
 bg-dialog-buttonpane.png \

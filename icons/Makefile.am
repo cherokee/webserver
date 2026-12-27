@@ -3,7 +3,7 @@
 LICENSE = \
 README.txt
 
-cherokeeiconsdir = "$(prefix)/share/cherokee/icons/"
+cherokeeiconsdir = $(datadir)/cherokee/icons
 cherokeeicons_DATA = \
 $(LICENSE) \
 arrow_turn_left.png \

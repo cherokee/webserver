@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-flagsdir = "$(datadir)/cherokee/admin/static/images/flags"
+flagsdir = $(datadir)/cherokee/admin/static/images/flags
 flags_DATA = \
 ad.png \
 ae.png \

@@ -27,6 +27,8 @@
 
 #define CHEROKEE_INSIDE_CHEROKEE_H 1
 
+#include <cherokee/cherokee-config.h>
+
 /* Base library
  */
 #include <cherokee/macros.h>

@@ -2,7 +2,7 @@
 
 SUBDIRS = flags wizards other
 
-adminstaticdir = "$(datadir)/cherokee/admin/static/images"
+adminstaticdir = $(datadir)/cherokee/admin/static/images
 adminstatic_DATA = \
 advanced.png \
 backup.png \

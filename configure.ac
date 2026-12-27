@@ -228,6 +228,11 @@ fi
 dnl
 dnl Dynamic library loading library
 dnl
+RT_LIBS=""
+PKG_REQUIRES_PRIVATE=""
+AC_SUBST([RT_LIBS])
+AC_SUBST([PKG_REQUIRES_PRIVATE])
+AC_SUBST([LIBDL], ["$libdl"])
 LIBS="$LIBS $libdl"
 AC_DEFINE_UNQUOTED(SO_SUFFIX, "${so_suffix}", [Dynamic loading libraries extension])
 AC_DEFINE_UNQUOTED(MOD_SUFFIX, "${mod_suffix}", [Dynamic modules extension])
@@ -490,6 +495,8 @@ dnl Pthread
 dnl
 with_pthread="yes"
 have_pthread="no"
+PTHREAD_CFLAGS=""
+PTHREAD_LIBS=""
 AC_ARG_ENABLE(pthread, AS_HELP_STRING([--disable-pthread],[Disable threading support]),
 		    with_pthread="$enableval", with_pthread="yes")
 
@@ -603,10 +610,10 @@ then
 	CFLAGS="$oldcflags"
 fi
 
+AC_SUBST(PTHREAD_CFLAGS)
+AC_SUBST(PTHREAD_LIBS)
 if test "$have_pthread" = "yes"; then
 	AC_DEFINE(HAVE_PTHREAD, 1, [Have pthread support])
-	AC_SUBST(PTHREAD_CFLAGS)
-	AC_SUBST(PTHREAD_LIBS)
 fi
 
 
@@ -1484,7 +1491,7 @@ AC_ARG_WITH(wwwroot, AS_HELP_STRING([--with-wwwroot=DIR],[Set the WWW root direc
 AC_SUBST(WWW_ROOT)
 
 AC_ARG_WITH(cgiroot, AS_HELP_STRING([--with-cgiroot=DIR],[Set the CGI directory]),
-		  CGI_ROOT="$withval", CGI_ROOT="$prefix/lib/cgi-bin")
+		  CGI_ROOT="$withval", CGI_ROOT="$libdir/cgi-bin")
 AC_SUBST(CGI_ROOT)
 
 AC_ARG_WITH(wwwuser, AS_HELP_STRING([--with-wwwuser=USER],[Set default execution user]),
@@ -1802,6 +1809,54 @@ AM_CONDITIONAL(STATIC_RULE_NOT,               is_static_selected not)
 AM_CONDITIONAL(STATIC_RULE_AND,               is_static_selected and)
 AM_CONDITIONAL(STATIC_RULE_OR,                is_static_selected or)
 
+dnl
+dnl Public configuration header (installed cherokee-config.h)
+dnl
+CHEROKEE_PUBLIC_CONFIG_DEFINES=""
+public_config_macros="HAVE_ARPA_INET_H HAVE_DLFCN_H HAVE_ENDIAN_H HAVE_FCNTL_H HAVE_GRP_H HAVE_INLINE HAVE_INTTYPES_H HAVE_MACHINE_ENDIAN_H HAVE_MALLOC HAVE_NETINET_IN_H HAVE_PTHREAD HAVE_PTHREAD_H HAVE_PTHREAD_MUTEXATTR_SETKIND_NP HAVE_PTHREAD_MUTEXATTR_SETTYPE HAVE_PWD_H HAVE_SCHED_H HAVE_SCHED_YIELD HAVE_SOCKADDR_IN6 HAVE_SOCKADDR_UN HAVE_STDINT_H HAVE_STRCASESTR HAVE_STRLCAT HAVE_STRNSTR HAVE_STRSEP HAVE_SYS_ENDIAN_H HAVE_SYS_FCNTL_H HAVE_SYS_ISA_DEFS_H HAVE_SYS_MACHINE_H HAVE_SYS_SOCKET_H HAVE_SYS_TIME_H HAVE_SYS_UIO_H HAVE_VA_LIST_AS_ARRAY"
+for public_macro in $public_config_macros; do
+  public_line=$(awk -v m="$public_macro" '$1 == "#define" && $2 == m { line = $0 } END { if (line != "") print line }' confdefs.h)
+  if test -n "$public_line"; then
+    CHEROKEE_PUBLIC_CONFIG_DEFINES="${CHEROKEE_PUBLIC_CONFIG_DEFINES}
+$public_line"
+  fi
+done
+AC_SUBST([CHEROKEE_PUBLIC_CONFIG_DEFINES])
+
+if test "$ac_cv_sizeof_off_t" = "$ac_cv_sizeof_unsigned_long_long"; then
+  CHEROKEE_PUBLIC_FMT_OFFSET="%llu"
+  CHEROKEE_PUBLIC_FMT_OFFSET_HEX="%llx"
+  CHEROKEE_PUBLIC_CST_OFFSET="unsigned long long"
+elif test "$ac_cv_sizeof_off_t" = "$ac_cv_sizeof_unsigned_long"; then
+  CHEROKEE_PUBLIC_FMT_OFFSET="%lu"
+  CHEROKEE_PUBLIC_FMT_OFFSET_HEX="%lx"
+  CHEROKEE_PUBLIC_CST_OFFSET="unsigned long"
+else
+  AC_MSG_ERROR([unable to determine an output format for off_t])
+fi
+
+if test "$ac_cv_sizeof_size_t" = "$ac_cv_sizeof_unsigned_int"; then
+  CHEROKEE_PUBLIC_FMT_SIZE="%d"
+  CHEROKEE_PUBLIC_FMT_SIZE_HEX="%x"
+  CHEROKEE_PUBLIC_CST_SIZE="unsigned int"
+elif test "$ac_cv_sizeof_size_t" = "$ac_cv_sizeof_unsigned_long_long"; then
+  CHEROKEE_PUBLIC_FMT_SIZE="%llu"
+  CHEROKEE_PUBLIC_FMT_SIZE_HEX="%llx"
+  CHEROKEE_PUBLIC_CST_SIZE="unsigned long long"
+elif test "$ac_cv_sizeof_size_t" = "$ac_cv_sizeof_unsigned_long"; then
+  CHEROKEE_PUBLIC_FMT_SIZE="%lu"
+  CHEROKEE_PUBLIC_FMT_SIZE_HEX="%lx"
+  CHEROKEE_PUBLIC_CST_SIZE="unsigned long"
+else
+  AC_MSG_ERROR([unable to determine an output format for size_t])
+fi
+AC_SUBST([CHEROKEE_PUBLIC_FMT_OFFSET])
+AC_SUBST([CHEROKEE_PUBLIC_FMT_OFFSET_HEX])
+AC_SUBST([CHEROKEE_PUBLIC_CST_OFFSET])
+AC_SUBST([CHEROKEE_PUBLIC_FMT_SIZE])
+AC_SUBST([CHEROKEE_PUBLIC_FMT_SIZE_HEX])
+AC_SUBST([CHEROKEE_PUBLIC_CST_SIZE])
+
 AC_CONFIG_FILES([Makefile
                  admin/CTK/CTK/Makefile
                  admin/CTK/CTK-run
@@ -1826,6 +1881,7 @@ AC_CONFIG_FILES([Makefile
                  cherokee-config
                  cherokee.pc
                  cherokee.spec
+                 cherokee/cherokee-config.h
                  cherokee/Makefile
                  constants.h
                  cherokee.conf.sample

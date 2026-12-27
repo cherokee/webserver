@@ -4,6 +4,7 @@ AUTOMAKE_OPTIONS = subdir-objects
 
 AM_CPPFLAGS = \
 -I${top_srcdir} \
+-DCHEROKEE_BUILD \
 $(PTHREAD_CFLAGS) \
 $(PCRE_CFLAGS)
 
@@ -19,7 +20,7 @@ cherokee-admin-launcher
 #
 # Data
 #
-cherokeedepsdir = "$(datadir)/cherokee/deps"
+cherokeedepsdir = $(datadir)/cherokee/deps
 cherokeedeps_DATA = \
 common.deps \
 combined.deps \
@@ -1452,11 +1453,6 @@ endif
 # Helper sources for static modules.  Dynamic plugins carry their own
 # copies or load the dependency module; static builds include each helper
 # once in the server library.
-common_file_src =
-common_dirlist_src =
-common_redir_src =
-common_ncsa_src =
-common_post_track_src =
 
 if !STATIC_HANDLER_FILE
 if STATIC_HANDLER_CGI
@@ -1509,7 +1505,6 @@ common_post_track_src = $(post_track)
 endif
 endif
 
-static_client_lib =
 if STATIC_HANDLER_ADMIN
 static_client_lib = libcherokee-client.la
 endif
@@ -1672,6 +1667,10 @@ avl_flcache.c
 # Header files
 #
 libcherokeeincludedir = $(includedir)/cherokee
+nodist_libcherokeeinclude_HEADERS = \
+cherokee-config.h \
+errors_defs.h
+
 libcherokeeinclude_HEADERS = \
 cherokee.h \
 \
@@ -1717,13 +1716,27 @@ downloader.h \
 connection_info.h \
 \
 avl.h \
-avl_r.h
+avl_generic.h \
+avl_flcache.h \
+avl_r.h \
+collector.h \
+common-internal.h \
+error_log.h \
+flcache.h \
+gen_evhost.h \
+logger_writer.h \
+rule_list.h \
+socket.h \
+socket_lowlevel.h \
+threading.h \
+virtual_server.h \
+vrule.h
 
 
 #
 # Cherokee plugins
 #
-plugindir = "$(libdir)/cherokee"
+plugindir = $(libdir)/cherokee
 plugin_LTLIBRARIES = \
 $(dynamic_rule_directory_lib) \
 $(dynamic_rule_extensions_lib) \
@@ -1829,6 +1842,7 @@ logger-protected.h \
 pcre/LICENCE \
 errors.py \
 error_list.py \
+cherokee-config.h.in \
 $(pcre_src) \
 $(getopt_src) \
 $(bin_SCRIPTS) \

@@ -1,6 +1,6 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-cssdir = "$(datadir)/cherokee/admin/CTK/static/css"
+cssdir = $(datadir)/cherokee/admin/CTK/static/css
 css_DATA = \
 CTK.css \
 datepicker.css \

@@ -6,7 +6,7 @@ ACLOCAL_AMFLAGS = -I m4
 bin_SCRIPTS = cherokee-config
 
 # M4 macro file for inclusion with autoconf
-m4datadir = "$(datadir)/aclocal"
+m4datadir = $(datadir)/aclocal
 m4data_DATA = cherokee.m4
 
 # Man pag
@@ -83,51 +83,41 @@ add_user_group: cherokee.conf.sample
 		); \
 	fi
 
-install-data-local-config:
-	@$(mkinstalldirs) $(DESTDIR)$(pkgincludedir);
-	$(INSTALL_DATA) $(top_builddir)/config.h $(DESTDIR)$(pkgincludedir)/cherokee-config.h
-
-uninstall-local-config:
-	@if test -f $(DESTDIR)$(pkgincludedir)/cherokee-config.h; then \
-		echo "rm -f $(DESTDIR)$(pkgincludedir)/cherokee-config.h"; \
-		$(RM) -f $(DESTDIR)$(pkgincludedir)/cherokee-config.h; \
-	fi
-
-install-data-local: install-data-local-config
-	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)
-	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)/run
-	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)/log
-	@$(mkinstalldirs) $(DESTDIR)$(localstatedir)/lib/cherokee/graphs/images
-	@$(mkinstalldirs) $(DESTDIR)$(cherokeeconfdir)
-	@$(mkinstalldirs) $(DESTDIR)$(cherokeeadmindir)
-	@if test -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf ; then \
+install-data-local:
+	@$(mkinstalldirs) "$(DESTDIR)$(localstatedir)"
+	@$(mkinstalldirs) "$(DESTDIR)$(localstatedir)/run"
+	@$(mkinstalldirs) "$(DESTDIR)$(localstatedir)/log"
+	@$(mkinstalldirs) "$(DESTDIR)$(localstatedir)/lib/cherokee/graphs/images"
+	@$(mkinstalldirs) "$(DESTDIR)$(cherokeeconfdir)"
+	@$(mkinstalldirs) "$(DESTDIR)$(cherokeeadmindir)"
+	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf" ; then \
 		echo "$@ will not overwrite existing $(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
 	else \
-		$(INSTALL_DATA) $(top_builddir)/cherokee.conf.sample $(DESTDIR)$(cherokeeconfdir)/cherokee.conf; \
+		$(INSTALL_DATA) "$(top_builddir)/cherokee.conf.sample" "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
 	fi
-	$(INSTALL_DATA) $(top_builddir)/cherokee.conf.sample $(DESTDIR)$(cherokeeadmindir)/cherokee.conf.sample
-	$(INSTALL_DATA) $(top_builddir)/performance.conf.sample $(DESTDIR)$(cherokeeadmindir)/performance.conf.sample
-	@if test -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample ; then \
+	$(INSTALL_DATA) "$(top_builddir)/cherokee.conf.sample" "$(DESTDIR)$(cherokeeadmindir)/cherokee.conf.sample"
+	$(INSTALL_DATA) "$(top_builddir)/performance.conf.sample" "$(DESTDIR)$(cherokeeadmindir)/performance.conf.sample"
+	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample" ; then \
 		echo "$@ will not overwrite existing $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
 	else \
-		$(INSTALL_DATA) $(top_builddir)/performance.conf.sample $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample; \
+		$(INSTALL_DATA) "$(top_builddir)/performance.conf.sample" "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
 	fi
-	@if test -d $(DESTDIR)$(sysconfdir)/pam.d && test ! -d $(DESTDIR)$(sysconfdir)/pam.d/cherokee ; then \
-		$(INSTALL_DATA) $(top_srcdir)/pam.d_cherokee $(DESTDIR)$(sysconfdir)/pam.d/cherokee; \
+	@if test -d "$(DESTDIR)$(sysconfdir)/pam.d" && test ! -d "$(DESTDIR)$(sysconfdir)/pam.d/cherokee" ; then \
+		$(INSTALL_DATA) "$(top_srcdir)/pam.d_cherokee" "$(DESTDIR)$(sysconfdir)/pam.d/cherokee"; \
 	fi
-	$(mkinstalldirs) $(DESTDIR)$(localstatedir)
+	$(mkinstalldirs) "$(DESTDIR)$(localstatedir)"
 
-uninstall-local: uninstall-local-config
-#	@if test -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf ; then \
+uninstall-local:
+#	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf" ; then \
 #		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
-#		$(RM) -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf; \
+#		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf"; \
 #	fi
-	@if test -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample ; then \
+	@if test -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample" ; then \
 		echo "rm -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
-		$(RM) -f $(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample; \
+		$(RM) -f "$(DESTDIR)$(cherokeeconfdir)/cherokee.conf.perf_sample"; \
 	fi
-	$(RM) -f $(DESTDIR)$(cherokeeadmindir)/cherokee.conf.sample
-	$(RM) -f $(DESTDIR)$(cherokeeadmindir)/performance.conf.sample
+	$(RM) -f "$(DESTDIR)$(cherokeeadmindir)/cherokee.conf.sample"
+	$(RM) -f "$(DESTDIR)$(cherokeeadmindir)/performance.conf.sample"
 
 test:
 	$(MAKE) -C doc test
