@@ -74,7 +74,6 @@
 
 /* Config library
  */
-#include <cherokee/admin_client.h>
 #include <cherokee/connection_info.h>
 
 

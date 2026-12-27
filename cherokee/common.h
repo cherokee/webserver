@@ -30,14 +30,15 @@
 #ifndef CHEROKEE_COMMON_H
 #define CHEROKEE_COMMON_H
 
+#include <stdbool.h>
 #include <cherokee/macros.h>
 
 
 CHEROKEE_BEGIN_DECLS
 
 typedef enum {
-	false = 0,
-	true  = 1
+	cherokee_false = 0,
+	cherokee_true  = 1
 } cherokee_boolean_t;
 
 typedef enum {

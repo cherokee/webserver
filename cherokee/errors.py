@@ -217,10 +217,10 @@ def generate_C_errors ():
         else:
             txt += 'NULL, '
 
-        txt += ('false', 'true')[err.show_bt]
+        txt += ('cherokee_false', 'cherokee_true')[err.show_bt]
 
         txt += ' },\n'
-    txt += '  {  -1, NULL, NULL, NULL, NULL, true }\n'
+    txt += '  {  -1, NULL, NULL, NULL, NULL, cherokee_true }\n'
     txt += '};\n'
     return txt
 

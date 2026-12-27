@@ -1743,11 +1743,11 @@ cherokee_mkstemp (cherokee_buffer_t *buffer, int *fd)
 
 
 ret_t
-cherokee_mkdtemp (char *template)
+cherokee_mkdtemp (char *tmpl)
 {
 	char *re;
 
-	re = mkdtemp (template);
+	re = mkdtemp (tmpl);
 	if (unlikely (re == NULL)) {
 		return ret_error;
 	}

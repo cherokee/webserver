@@ -37,9 +37,11 @@
 #ifdef  __cplusplus
 #  define CHEROKEE_BEGIN_DECLS  extern "C" {
 #  define CHEROKEE_END_DECLS    }
+#  define CHEROKEE_RESTRICT
 #else
 #  define CHEROKEE_BEGIN_DECLS
 #  define CHEROKEE_END_DECLS
+#  define CHEROKEE_RESTRICT     restrict
 #endif
 
 #define __cherokee_func__ __func__
@@ -294,10 +296,10 @@ cherokee_ ## klass ## _free (cherokee_ ## klass ## _t *obj) { \
 */
 #if defined(__GNUC__) || ( defined(__SUNPRO_C) && __SUNPRO_C > 0x590 )
 # define PRINT_MSG(fmt,arg...)    do { fprintf(stderr, fmt, ##arg); fflush(stderr); } while(0)
-# define PRINT_ERROR(fmt,arg...)  do { fprintf(stderr, "%s:%d - "fmt, __FILE__, __LINE__, ##arg); fflush(stderr); } while(0)
+# define PRINT_ERROR(fmt,arg...)  do { fprintf(stderr, "%s:%d - " fmt, __FILE__, __LINE__, ##arg); fflush(stderr); } while(0)
 #else
 # define PRINT_MSG(fmt,...)       do { fprintf(stderr, fmt, __VA_ARGS__); fflush(stderr); } while(0)
-# define PRINT_ERROR(fmt,...)     do { fprintf(stderr, "%s:%d - "fmt, __FILE__, __LINE__, __VA_ARGS__); fflush(stderr); } while(0)
+# define PRINT_ERROR(fmt,...)     do { fprintf(stderr, "%s:%d - " fmt, __FILE__, __LINE__, __VA_ARGS__); fflush(stderr); } while(0)
 #endif
 
 #ifdef DEBUG

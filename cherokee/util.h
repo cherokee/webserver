@@ -149,8 +149,8 @@ DIR * cherokee_opendir       (const char *dirname);
 int   cherokee_readdir       (DIR *dirstream, struct dirent *entry, struct dirent **result);
 int   cherokee_closedir      (DIR *dirstream);
 
-int   cherokee_stat          (const char *restrict path, struct stat *buf);
-int   cherokee_lstat         (const char *restrict path, struct stat *buf);
+int   cherokee_stat          (const char *CHEROKEE_RESTRICT path, struct stat *buf);
+int   cherokee_lstat         (const char *CHEROKEE_RESTRICT path, struct stat *buf);
 int   cherokee_fstat         (int filedes, struct stat *buf);
 int   cherokee_access        (const char *pathname, int mode);
 int   cherokee_open          (const char *path, int oflag, int mode);
@@ -171,7 +171,7 @@ ret_t cherokee_getgrgid      (gid_t gid, struct group *pwbuf, char *buf, size_t 
 ret_t cherokee_getgrnam_gid  (const char *name, struct group *pwbuf, char *buf, size_t buflen);
 
 ret_t cherokee_mkstemp       (cherokee_buffer_t *buffer, int *fd);
-ret_t cherokee_mkdtemp       (char *template);
+ret_t cherokee_mkdtemp       (char *tmpl);
 
 ret_t cherokee_mkdir         (const char *path, int mode);
 ret_t cherokee_mkdir_p       (cherokee_buffer_t *path, int mode);
