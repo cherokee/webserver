@@ -15,8 +15,10 @@ Building from the repository
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 To build from the repository you need ``autoconf`` (2.71 or newer),
-``automake``, ``libtool`` and ``python3`` (3.8 or newer), plus the
-``libssl`` development files if you want TLS support. On Debian-based
+``automake`` (1.20 or newer), ``libtool``, a C11 compiler and
+``python3`` (3.8 or newer), plus the ``libssl`` development files if
+you want TLS support. ``configure`` selects and verifies an ISO C11
+mode, so the compiler must accept ``-std=c11``. On Debian-based
 systems::
 
     sudo apt-get install autoconf automake libtool libtool-bin python3 libssl-dev
@@ -28,10 +30,6 @@ For Yum-based systems, such as RedHat, CentOS or Fedora::
 or, for Pacman-based systems such as ArchLinux::
 
     sudo pacman -Sy autoconf automake libtool openssl
-
-On recent clang releases, ``cherokee/common.h`` can clash with the C23
-``true``/``false`` keywords. If the build stops there, pass
-``CFLAGS=-std=gnu11`` to ``./autogen.sh`` or ``make``.
 
 To check out the code from GitHub, run::
 

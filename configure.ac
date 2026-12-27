@@ -32,7 +32,8 @@ dnl Init autoconf and automake
 AC_INIT([cherokee],[cherokee_version],[https://github.com/cherokee/webserver/issues],[cherokee])
 AC_CONFIG_SRCDIR([cherokee/server.c])
 AC_CONFIG_MACRO_DIR([m4])
-AM_INIT_AUTOMAKE([no-define])
+AC_USE_SYSTEM_EXTENSIONS
+AM_INIT_AUTOMAKE([foreign no-define])
 
 dnl Define version
 AC_DEFINE(PACKAGE_MAJOR_VERSION, "cherokee_major_version", [Version string])
@@ -204,20 +205,14 @@ AC_SUBST(VERSION)
 
 dnl Paths
 AC_PROG_CC
-AC_PROG_CXX
+CHEROKEE_C_STANDARD
+AM_PROG_AR
 AC_PROG_INSTALL
 AC_PROG_MAKE_SET
-AC_PROG_YACC
-AC_PROG_LEX(noyywrap)
 AC_PROG_LN_S
 LT_INIT(dlopen)
 
 AC_PATH_PROG(cherokeepath, cherokee)
-
-AC_FUNC_CLOSEDIR_VOID
-AC_FUNC_MALLOC
-AC_FUNC_REALLOC
-AC_FUNC_VPRINTF
 
 AC_C_CONST
 AC_C_BIGENDIAN
@@ -235,7 +230,7 @@ AC_HEADER_SYS_WAIT
 AC_CHECK_HEADERS(endian.h machine/endian.h sys/machine.h sys/endian.h sys/isa_defs.h sys/utsname.h sys/poll.h poll.h )
 AC_CHECK_HEADERS(sys/socket.h sys/un.h netinet/in.h arpa/inet.h netinet/tcp.h sys/ioctl.h fcntl.h sys/ofcntl.h sys/time.h)
 AC_CHECK_HEADERS(sys/resource.h resource.h unistd.h syslog.h stdint.h inttypes.h error.h pwd.h sys/uio.h)
-AC_CHECK_HEADERS(pthread.h netdb.h stdarg.h sys/filio.h sys/varargs.h sys/select.h sys/mman.h sys/uio.h grp.h)
+AC_CHECK_HEADERS(pthread.h netdb.h stdarg.h sys/filio.h sys/varargs.h sys/select.h sys/mman.h grp.h)
 AC_CHECK_HEADERS(sched.h execinfo.h)
 AC_CHECK_HEADERS(fenv.h float.h libintl.h limits.h locale.h stddef.h stdlib.h string.h strings.h sys/param.h wchar.h wctype.h)
 
@@ -243,7 +238,6 @@ AC_SYS_LARGEFILE
 
 AC_CHECK_HEADER_STDBOOL
 AC_TYPE_UID_T
-AC_C_INLINE
 AC_TYPE_INT16_T
 AC_TYPE_INT32_T
 AC_TYPE_OFF_T
@@ -255,37 +249,19 @@ AC_TYPE_UINT16_T
 AC_TYPE_UINT32_T
 AC_TYPE_UINT64_T
 AC_TYPE_UINT8_T
-AC_CHECK_TYPE(ino_t, unsigned)
-AC_CHECK_TYPE(loff_t, off_t)
-AC_CHECK_TYPE(offset_t, loff_t)
-AC_CHECK_TYPE(ssize_t, int)
-AC_CHECK_TYPE(wchar_t, unsigned short)
+AC_CHECK_TYPES([ino_t, loff_t, offset_t], [], [], [[#include <sys/types.h>]])
+AC_CHECK_TYPES([wchar_t], [], [], [[#include <stddef.h>]])
 
 AC_CHECK_SIZEOF(int)
 AC_CHECK_SIZEOF(long)
 AC_CHECK_SIZEOF(unsigned int)
 AC_CHECK_SIZEOF(unsigned long)
 AC_CHECK_SIZEOF(unsigned long long)
-AC_CHECK_SIZEOF(unsigned int)
 AC_CHECK_SIZEOF(off_t)
 AC_CHECK_SIZEOF(size_t)
 AC_CHECK_SIZEOF(time_t)
 
-AC_CACHE_CHECK([for long long],samba_cv_have_longlong,[
-AC_RUN_IFELSE([AC_LANG_SOURCE([[#include <stdio.h>
-main() { long long x = 1000000; x *= x; exit(((x/1000000) == 1000000)? 0: 1); }]])],[samba_cv_have_longlong=yes],[samba_cv_have_longlong=no],[samba_cv_have_longlong=cross])])
-if test x"$samba_cv_have_longlong" = x"yes"; then
-    AC_DEFINE(HAVE_LONGLONG,1,[Whether the host supports long long])
-fi
-
-AC_FUNC_MEMCMP
-AC_FUNC_MMAP
-AC_FUNC_FORK
-AC_FUNC_CHOWN
-AC_FUNC_ERROR_AT_LINE
-AC_FUNC_LSTAT_FOLLOWS_SLASHED_SYMLINK
-
-AC_CHECK_FUNCS(dup2 ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pstat_getdynamic realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
+AC_CHECK_FUNCS(dup2 fork ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize malloc memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pstat_getdynamic realloc realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
 
 FW_CHECK_PWD
 FW_CHECK_GRP
@@ -452,8 +428,18 @@ HYDRA_TCP_NOPUSH
 dnl
 dnl Check for GNU getopt_long()
 dnl
-AC_CHECK_HEADERS(getopt.h)
-AC_CHECK_FUNC(getopt_long, have_getopt_long="yes")
+have_getopt_long=no
+AC_CHECK_HEADER([getopt.h], [
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <getopt.h>
+#include <stddef.h>]], [[
+      struct option opts[] = { { "help", no_argument, NULL, 'h' }, { NULL, 0, NULL, 0 } };
+      (void) getopt_long(0, NULL, "h", opts, NULL);
+      (void) getopt_long_only(0, NULL, "h", opts, NULL);
+  ]])], [have_getopt_long="yes"], [have_getopt_long="no"])
+])
+if test "x$have_getopt_long" = "xyes"; then
+  AC_DEFINE([HAVE_GETOPT_LONG], [1], [Define if the system provides getopt_long])
+fi
 AM_CONDITIONAL(HAVE_GETOPT_LONG, test "x$have_getopt_long" = "xyes")
 
 
@@ -604,7 +590,6 @@ AC_PREPROC_IFELSE([AC_LANG_SOURCE([
 #endif
 ])], [
     AC_DEFINE([HAVE_GLIBC], [1], [Define to 1 if you have glibc.])
-    AC_DEFINE([_GNU_SOURCE], [1], [Define to 1 if you have glibc.])
 ])
 
 dnl
@@ -1027,13 +1012,6 @@ if test "$use_crypt_r" = "yes"; then
 
    if test "$crypt_r_style" = "none"; then
       AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <crypt.h>]], [[struct crypt_data buffer;]])],[crypt_r_style=struct_crypt_data],[])
-   fi
-
-   if test "$crypt_r_style" = "none"; then
-      AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#define _GNU_SOURCE
-	 			  #include <crypt.h>]], [[struct crypt_data buffer;]])],[crypt_r_style=struct_crypt_data
-			       CRYPT_CFLAGS="-D_GNU_SOURCE"
-				  AC_SUBST(CRYPT_CFLAGS)],[])
    fi
 
    AC_MSG_RESULT([$crypt_r_style])
