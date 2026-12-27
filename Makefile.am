@@ -132,7 +132,10 @@ uninstall-local: uninstall-local-config
 test:
 	$(MAKE) -C doc test
 	$(MAKE) -C admin test
+	$(MAKE) -C po test
 	$(MAKE) -C qa test
 
 update-po:
 	$(MAKE) -C po/admin update-po
+
+.PHONY: test update-po

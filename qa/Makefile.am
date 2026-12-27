@@ -372,6 +372,7 @@ tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
 tools/stability.py \
+tools/test_build.py \
 tools/test_stability.py \
 openssl.cnf \
 ca-sign.cnf \
@@ -380,6 +381,7 @@ leaf.ext \
 client.ext
 
 if USE_OPENSSL
+if HAVE_OPENSSL_BIN
 ssl-keys/set-1.pem: ssl-keys/set-1.key $(srcdir)/openssl.cnf
 	@OPENSSL_BIN@ req -batch -config $(srcdir)/openssl.cnf -new -x509 -key ssl-keys/set-1.key -out ssl-keys/set-1.pem -days 1095
 ssl-keys/set-1.key:
@@ -462,11 +464,11 @@ QA_SSL_FIXTURES = ssl-keys/set-1.pem ssl-keys/set-2.pem ssl-keys/ca.pem \
 	ssl-keys/future.pem ssl-keys/encrypted.key ssl-keys/corrupt.pem
 
 test-ssl: $(QA_SSL_FIXTURES)
-	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" $(PYTHON) $(srcdir)/run-tests.py -s
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/run-tests.py -s
 test: test-non-ssl test-ssl test-tools
 
 stress: $(QA_SSL_FIXTURES)
-	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" $(PYTHON) $(srcdir)/tools/stability.py
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/stability.py
 
 DISTCLEANFILES += ssl-keys/set-1.pem ssl-keys/set-1.key ssl-keys/set-2.pem ssl-keys/set-2.key ssl-keys/ca.pem ssl-keys/ca.key ssl-keys/client.pem ssl-keys/client.key ssl-keys/client.csr
 DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
@@ -476,21 +478,35 @@ DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
 	ssl-keys/expired.pem ssl-keys/expired.key ssl-keys/expired.csr \
 	ssl-keys/future.pem ssl-keys/future.key ssl-keys/future.csr \
 	ssl-keys/encrypted.key ssl-keys/corrupt.pem
-
 else
+test-ssl:
+	@echo "Skipping SSL tests: OpenSSL command-line tool (openssl) not found"
+test: test-non-ssl test-ssl test-tools
+
+stress:
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/stability.py --scenarios http,chunked,failures
+endif
+else
+test-ssl:
+	@echo "Skipping SSL tests: OpenSSL support is not available"
 test: test-non-ssl test-tools
 
 stress:
-	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" $(PYTHON) $(srcdir)/tools/stability.py --scenarios http,chunked,failures
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/stability.py --scenarios http,chunked,failures
 endif
 
-.PHONY: test-tools stress
-test-tools:
-	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" $(PYTHON) $(srcdir)/tools/test_stability.py
+.PHONY: test test-ssl test-non-ssl test-tools test-build stress check-local
+test-tools: test-build
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/test_stability.py
+
+test-build:
+	CHEROKEE_BUILD_DIR="$(abs_top_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/test_build.py
 
 test-non-ssl:
 	$(PYTHON) -B -c "import glob,os,sys; [compile(open(f,'rb').read(),f,'exec') for f in glob.glob(os.path.join(sys.argv[1],'*.py')) + glob.glob(os.path.join(sys.argv[1],'tools','*.py'))]" $(srcdir)
 	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/run-tests.py
+
+check-local: test-tools
 
 clean-local:
 	find . -type f -name "*.pyc" -exec rm -f {} \;

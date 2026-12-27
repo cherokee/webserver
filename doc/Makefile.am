@@ -308,3 +308,7 @@ serve:
 
 test:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/test_docs.py
+
+check-local: test
+
+.PHONY: test check-local serve

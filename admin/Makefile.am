@@ -90,5 +90,9 @@ else
 	@echo "Skipping admin tests: Cherokee-admin is disabled"
 endif
 
+check-local: test
+
+.PHONY: test check-local
+
 clean-local:
 	find . -type f -name "*.pyc" -exec rm -f {} \;
