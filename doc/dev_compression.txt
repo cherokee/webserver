@@ -1,0 +1,120 @@
+= Development: Compression
+
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
+
+This page describes the response-compression pipeline: the encoder
+plugin API, the streaming flush policy, codec framing choices and how
+the encoder modules fit into the server.  See link:dev_qa.html[Quality
+Assurance] for the test bench and `qa/tools/compress_bench.py` for the
+benchmark tool.
+
+[[encoder_api]]
+== Encoder API and lifecycle
+
+Encoders are plugins loaded per rule through `vserver!N!rule!M!encoder!NAME`.
+`connection.c:cherokee_connection_create_encoder()` negotiates the
+request's `Accept-Encoding` header against the rule's allowed encoders
+after the connection has a handler, and
+`cherokee_connection_instance_encoder()` instantiates and initializes
+the selected encoder when headers are built.
+
+A `cherokee_encoder_t` has these callbacks:
+
+* `encode(enc, in, out)`: process the available input without ending the
+  stream (`Z_NO_FLUSH` for zlib, `BROTLI_OPERATION_PROCESS` for Brotli,
+  `ZSTD_e_continue` for Zstandard).  It may legitimately produce zero
+  bytes.
+* `sync_flush(enc, in, out)` (optional, `NULL` for legacy plugins): emit
+  pending compressed bytes without ending the stream (`Z_SYNC_FLUSH`,
+  `BROTLI_OPERATION_FLUSH`, `ZSTD_e_flush`).  It may produce zero bytes
+  when there is nothing pending.
+* `flush(enc, in, out)`: finish the stream (`Z_FINISH`,
+  `BROTLI_OPERATION_FINISH`, `ZSTD_e_end`).  It is called once at EOF and
+  must not be called again afterwards.
+* `add_headers(enc, buf)`: append `Content-Encoding`.  `Vary` is emitted
+  by the connection layer, not by the encoder plugins.
+
+The `sync_flush` callback and the `sync_pending` state were appended to
+`cherokee_encoder_t` in 1.4.0.  The shared library version-info was
+bumped; external encoder plugins must be rebuilt.
+
+[[flush_policy]]
+== Streaming flush and backpressure policy
+
+`connection.c:cherokee_connection_step()` drives the encoder:
+
+* Handler data is fed to `encode()`.  The connection sets
+  `encoder->sync_pending` whenever non-empty input is consumed and
+  clears it only after a successful `sync_flush()` or `flush()`.  Output
+  emission is not a valid proxy for "nothing pending": zlib can emit
+  part of a block while retaining a trailing unflushed bit sequence.
+* When the handler returns `ret_eagain` and `sync_pending` is set, the
+  connection calls `sync_flush()` with empty input.  If bytes are
+  produced they are swapped into `conn->buffer` and go through the
+  normal chunked/keep-alive send path; if no bytes are produced the
+  pending flag is cleared and `ret_eagain` is returned.  Repeated polls
+  without new input do not call `sync_flush()` again.
+* `Z_NO_FLUSH` makes zero-byte encode results normal.  When `encode()`
+  consumes input but produces no output, the connection loops to the
+  next handler step in bounded iterations (up to 64 per call) instead of
+  returning `ret_ok` with an empty buffer.  Returning no input and no
+  output yields `ret_eagain` rather than spinning.  `thread.c` also
+  ignores empty non-final buffers, and the chunked framing path is
+  never allowed to build a zero-size terminal chunk before EOF.
+* At EOF the final handler data is passed to `flush()`; chunked
+  responses append their trailer only once, and `chunked_last_package`
+  keeps its existing meaning for the TLS in-memory framing path.
+
+Encoder cleanup is symmetric: each zlib/Brotli/Zstandard context is
+freed by `free()`, including early connection close or an initialization
+failure (`initialized`/`ended` flags ensure `deflateEnd()` runs exactly
+once).  `chunked`/`Content-Length` behaviour and `ret_eof` versus
+`ret_eof_have_data` transitions remain unchanged for non-encoded
+responses.
+
+[[framing]]
+== Codec framing
+
+* **gzip** (`encoder_gzip.c`): zlib's gzip wrapper
+  (`deflateInit2(..., 15 + 16, ...)`) with a persistent, zero-initialized
+  `gz_header` passed to `deflateSetHeader()`.  The header uses
+  `time = 0`, OS_UNIX and no name/comment/extra fields; zlib emits the
+  gzip header, CRC32, ISIZE and trailer.  The old manual header/footer
+  and byte-at-a-time CRC loop were removed.
+* **deflate** (`encoder_deflate.c`): raw DEFLATE (`windowBits = -15`)
+  is kept for wire compatibility with existing `Content-Encoding:
+  deflate` clients and tests.  Switching to the zlib wrapper is a
+  separate compatibility decision.
+* **Brotli** and **Zstandard** are optional encoders documented in
+  their module pages; both use their libraries' streaming APIs with the
+  same `encode`/`sync_flush`/`flush` state machine.
+
+[[range_no_encoding]]
+== Range, no-encoding handlers and flush audit
+
+`hsupport_no_encoding` in `handler.h` marks handlers that always produce
+an identity representation (the streaming media handler sets it).  The
+flag is checked at the start of
+`cherokee_connection_create_encoder()`, before negotiation or a 406
+decision.  Range requests (`Range: bytes=`) set `conn_op_cant_encoder`
+in the range parser and skip negotiation, so `handler_file` emits
+`Content-Range` and `Content-Length` on the identity partial response.
+`ret_ok_and_sent` paths (proxy X-Sendfile, file sendfile/mmapped
+bypasses) return before encoder instancing and are not encoded.
+
+[[benchmark]]
+== Benchmarks and QA
+
+`qa/tools/compress_bench.py` generates a deterministic corpus (tiny and
+typical HTML, 1 MiB text, incompressible binary/JPEG data, a 10 MiB
+file, and a CGI-like chunked writer) and compares codecs, levels and
+zlib implementations.  Run it outside Valgrind and sanitizers; the QA
+tests for compression use decompression checks rather than golden
+compressed bytes, because compressed output differs between zlib
+versions and platforms.
+
+Validated paths include the existing gzip/deflate/IE/double-encode/
+forbid/unset/decoder flcache tests, Range bypass, invalid compression
+level rejection at configuration load, multi-chunk and slow CGI
+streaming with sync flush, and early-close/init-failure leak checks.

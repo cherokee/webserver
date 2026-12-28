@@ -1655,6 +1655,7 @@ cherokee_connection_step (cherokee_connection_t *conn)
 {
 	ret_t ret;
 	ret_t step_ret = ret_ok;
+	int   iterations;
 
 	/* Need to 'read' from handler ?
 	 */
@@ -1693,56 +1694,114 @@ cherokee_connection_step (cherokee_connection_t *conn)
 	 */
 	return_if_fail (conn->handler != NULL, ret_error);
 
-	step_ret = cherokee_handler_step (conn->handler, &conn->buffer);
-	switch (step_ret) {
-	case ret_ok:
-		break;
+	for (iterations = 0; ; iterations++) {
+		cherokee_boolean_t had_input = (conn->buffer.len > 0);
+		cherokee_boolean_t flushed   = false;
 
-	case ret_eof:
-	case ret_eof_have_data:
-		BIT_SET (conn->options, conn_op_got_eof);
-		break;
-
-	case ret_error:
-	case ret_eagain:
-	case ret_ok_and_sent:
-		return step_ret;
-
-	default:
-		RET_UNKNOWN(step_ret);
-		return step_ret;
-	}
-
-	/* Return now if no encoding is needed.
-	 */
-	if (conn->encoder != NULL) {
-		/* Encode handler output.
-		 */
+		step_ret = cherokee_handler_step (conn->handler, &conn->buffer);
 		switch (step_ret) {
+		case ret_ok:
+			break;
+
 		case ret_eof:
 		case ret_eof_have_data:
-			ret = cherokee_encoder_flush (conn->encoder, &conn->buffer, &conn->encoder_buffer);
-			step_ret = (conn->encoder_buffer.len == 0) ? ret_eof : ret_eof_have_data;
-
-			TRACE (ENTRIES",encoder", "Flush: in=(len %d, size %d) >> out=(len %d, size %d)\n",
-			       conn->buffer.len, conn->buffer.size,
-			       conn->encoder_buffer.len, conn->encoder_buffer.size);
+			BIT_SET (conn->options, conn_op_got_eof);
 			break;
+
+		case ret_eagain:
+			/* If compressed input was consumed since the last
+			 * sync/finish, push the pending block out before
+			 * waiting for more handler data.
+			 */
+			if ((conn->encoder != NULL) &&
+			    (conn->encoder->sync_flush != NULL) &&
+			    (conn->encoder->sync_pending))
+			{
+				cherokee_buffer_t empty = CHEROKEE_BUF_INIT;
+
+				ret = cherokee_encoder_sync_flush (conn->encoder, &empty, &conn->encoder_buffer);
+				if (unlikely (ret < ret_ok))
+					return ret;
+
+				conn->encoder->sync_pending = false;
+
+				TRACE (ENTRIES",encoder", "Sync flush: out=(len %d, size %d)\n",
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+
+				if (conn->encoder_buffer.len > 0) {
+					cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
+					cherokee_buffer_clean (&conn->encoder_buffer);
+					step_ret = ret_ok;
+					flushed  = true;
+					break;
+				}
+			}
+			return ret_eagain;
+
+		case ret_error:
+		case ret_ok_and_sent:
+			return step_ret;
+
 		default:
-			ret = cherokee_encoder_encode (conn->encoder, &conn->buffer, &conn->encoder_buffer);
-
-			TRACE (ENTRIES",encoder", "Encode: in=(len %d, size %d) >> out=(len %d, size %d)\n",
-			       conn->buffer.len, conn->buffer.size,
-			       conn->encoder_buffer.len, conn->encoder_buffer.size);
-			break;
+			RET_UNKNOWN(step_ret);
+			return step_ret;
 		}
-		if (ret < ret_ok)
-			return ret;
 
-		/* Swap buffers
+		/* Return now if no encoding is needed.
 		 */
-		cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
-		cherokee_buffer_clean (&conn->encoder_buffer);
+		if ((conn->encoder != NULL) && (! flushed)) {
+			/* Encode handler output.
+			 */
+			switch (step_ret) {
+			case ret_eof:
+			case ret_eof_have_data:
+				ret = cherokee_encoder_flush (conn->encoder, &conn->buffer, &conn->encoder_buffer);
+				conn->encoder->sync_pending = false;
+				step_ret = (conn->encoder_buffer.len == 0) ? ret_eof : ret_eof_have_data;
+
+				TRACE (ENTRIES",encoder", "Flush: in=(len %d, size %d) >> out=(len %d, size %d)\n",
+				       conn->buffer.len, conn->buffer.size,
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+				break;
+			default:
+				if (conn->buffer.len > 0) {
+					conn->encoder->sync_pending = true;
+				}
+				ret = cherokee_encoder_encode (conn->encoder, &conn->buffer, &conn->encoder_buffer);
+
+				TRACE (ENTRIES",encoder", "Encode: in=(len %d, size %d) >> out=(len %d, size %d)\n",
+				       conn->buffer.len, conn->buffer.size,
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+				break;
+			}
+			if (ret < ret_ok)
+				return ret;
+
+			/* Swap buffers
+			 */
+			cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
+			cherokee_buffer_clean (&conn->encoder_buffer);
+
+			/* Z_NO_FLUSH may legitimately produce no output.  Keep
+			 * polling the handler in bounded steps so callers never
+			 * receive an empty non-final ret_ok buffer.
+			 */
+			if ((step_ret == ret_ok) && (conn->buffer.len == 0)) {
+				if (had_input && (iterations < 64)) {
+					continue;
+				}
+				return ret_eagain;
+			}
+		}
+
+		break;
+	}
+
+	/* Never emit a zero-size non-final body or chunk frame. */
+	if ((step_ret == ret_eof_have_data) && (conn->buffer.len == 0)) {
+		step_ret = ret_eof;
+	} else if ((step_ret == ret_ok) && (conn->buffer.len == 0)) {
+		return ret_eagain;
 	}
 
 	/* Front-line cache: Store content

@@ -18,6 +18,15 @@ Compression
   startup instead of every request.
 - The shared library version-info was bumped for encoder ABI changes;
   external encoder plugins built against 1.3.0 must be rebuilt.
+- Streaming response compression no longer flushes a deflate block on
+  every handler read: encoders process input with `Z_NO_FLUSH`, a
+  pending-input state triggers `Z_SYNC_FLUSH` only when a handler would
+  block, and `Z_FINISH` closes the stream at EOF.  Zero-output encode
+  steps never emit an empty chunk or spin, and gzip now uses zlib's
+  gzip wrapper (header, CRC32 and trailer) instead of the manual
+  header/footer loop.  Raw DEFLATE is unchanged for wire compatibility.
+- Range/206 responses and handlers that always produce identity output
+  (media streaming) bypass response encoding.
 
 TLS
 ---

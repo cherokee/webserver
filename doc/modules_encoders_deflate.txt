@@ -15,6 +15,10 @@ Other values are rejected when the configuration is loaded.
 The module links against the system zlib 1.2.12 or newer and is not
 built when Cherokee is configured with `--without-zlib`.
 
+`Content-Encoding: deflate` keeps the raw DEFLATE wire format
+(`windowBits = -15`) for compatibility with existing clients. Switching
+to the zlib-wrapped format is a separate compatibility decision.
+
 Just as with `gzip`, the encoding support is based on modules. The
 configuration file must tell the server to load a module or it won't
 be supported.

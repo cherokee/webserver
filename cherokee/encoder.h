@@ -50,6 +50,7 @@ typedef ret_t (* encoder_func_free_t)        (void  *encoder);
 typedef ret_t (* encoder_func_add_headers_t) (void  *encoder, cherokee_buffer_t *buf);
 typedef ret_t (* encoder_func_init_t)        (void  *encoder, void *conn);
 typedef ret_t (* encoder_func_encode_t)      (void  *encoder, cherokee_buffer_t *in, cherokee_buffer_t *out);
+typedef ret_t (* encoder_func_sync_flush_t)  (void  *encoder, cherokee_buffer_t *in, cherokee_buffer_t *out);
 typedef ret_t (* encoder_func_flush_t)       (void  *encoder, cherokee_buffer_t *in, cherokee_buffer_t *out);
 typedef ret_t (* encoder_func_configure_t)   (cherokee_config_node_t *, cherokee_server_t *, cherokee_module_props_t **);
 
@@ -79,6 +80,12 @@ typedef struct {
 	/* Properties
 	 */
 	void                      *conn;
+
+	/* Optional streaming sync flush and pending-input state.  Appended
+	 * for the 1.4.0 ABI; external encoder plugins must be rebuilt.
+	 */
+	encoder_func_sync_flush_t  sync_flush;
+	cherokee_boolean_t         sync_pending;
 } cherokee_encoder_t;
 
 #define ENCODER(x)      ((cherokee_encoder_t *)(x))
@@ -128,6 +135,7 @@ ret_t cherokee_encoder_free        (cherokee_encoder_t *enc);
 ret_t cherokee_encoder_add_headers (cherokee_encoder_t *enc, cherokee_buffer_t *buf);
 ret_t cherokee_encoder_init        (cherokee_encoder_t *enc, void *conn);
 ret_t cherokee_encoder_encode      (cherokee_encoder_t *enc, cherokee_buffer_t *in, cherokee_buffer_t *out);
+ret_t cherokee_encoder_sync_flush  (cherokee_encoder_t *enc, cherokee_buffer_t *in, cherokee_buffer_t *out);
 ret_t cherokee_encoder_flush       (cherokee_encoder_t *enc, cherokee_buffer_t *in, cherokee_buffer_t *out);
 
 

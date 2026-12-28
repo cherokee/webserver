@@ -369,6 +369,11 @@ run-tests.py \
 359-TLS-Groups-SecurityLevel.py \
 365-Range-Gzip.py \
 366-Invalid-Encoder-Level.py \
+367-Gzip-Multichunk.py \
+368-Deflate-CGI-Keepalive.py \
+369-Slow-CGI-Gzip.py \
+370-Compression-Empty.py \
+371-Tiny-Gzip.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

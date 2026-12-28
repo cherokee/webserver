@@ -134,3 +134,41 @@ A complete commit message is a hard requirement for every commit, including smal
   identifiers or trigger details in repository history before
   publication is allowed. Add reporter or coordinator credit trailers
   only after the owner approves them.
+
+## Response compression
+
+- Encoder plugins live in `encoder_*.c` and implement `encode()`,
+  optional `sync_flush()` and `flush()` on `cherokee_encoder_t`.
+  `encode()` processes input with no flush and may legitimately emit
+  zero bytes; `sync_flush()` flushes pending compressed data without
+  ending the stream; `flush()` finishes the stream and is called once.
+  `cherokee_encoder_t` now carries `sync_flush` and `sync_pending`
+  (appended in 1.4.0; the soname was bumped, external encoder plugins
+  must be rebuilt).
+- `connection.c:cherokee_connection_step()` sets `sync_pending` when
+  non-empty input is consumed and clears it only after a successful
+  `sync_flush()` or `flush()`.  On handler `ret_eagain` it calls
+  `sync_flush()` once with empty input, sends any bytes through the
+  normal chunked path, and then stops calling it until more input is
+  consumed.  Zero-output encode results are handled by a bounded handler
+  loop; never return `ret_ok` with an empty non-final buffer or build a
+  zero-size chunk frame.  `thread.c` also ignores empty non-final
+  buffers.
+- Codec framing: gzip uses zlib's gzip wrapper (`windowBits = 15 + 16`)
+  with a persistent zero-initialized `gz_header` and `deflateSetHeader()`;
+  deflate deliberately stays raw DEFLATE (`-15`) for wire
+  compatibility.  Encoder cleanup calls `deflateEnd()` exactly once
+  (`initialized`/`ended` flags), including early connection close and
+  init failure.
+- `handler.h` has `hsupport_no_encoding` for handlers that always emit
+  identity (streaming sets it); `create_encoder()` checks it before
+  negotiation.  Range requests (`Range: bytes=`) set
+  `conn_op_cant_encoder` and bypass encoding so `handler_file` keeps
+  `Content-Range`/`Content-Length`.
+- `compression_level` accepts only integers 0..9 and is validated in the
+  encoder `_configure()` functions; invalid values fail configuration
+  load.  The bundled zlib 1.1.3 copy is gone; gzip/deflate link the
+  system zlib >= 1.2.12 and are omitted with `--without-zlib`.
+- See `doc/dev_compression.txt` for the full pipeline description,
+  `qa/tools/compress_bench.py` for benchmarks and `doc/dev_qa.txt` for
+  the QA preconditions/configuration rules.

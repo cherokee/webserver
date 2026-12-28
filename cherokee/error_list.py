@@ -1529,3 +1529,7 @@ e('SSL_DH_UNSUPPORTED',
 e('ENCODER_BAD_LEVEL',
   title = "Invalid compression level '%s': expected an integer from 0 to 9",
   desc  = "The compression_level setting of the gzip or deflate encoder must be an integer from 0 (no compression) to 9 (best compression). Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_HEADER',
+  title = "deflateSetHeader(): %s",
+  desc  = SYSTEM_ISSUE)

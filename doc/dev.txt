@@ -8,4 +8,5 @@ link:index.html[Index]
   . link:dev_debug.html[Debugging]: Resources available to debug Cherokee.
   . link:dev_cherokee.conf.html[cherokee.conf]: Internal configuration specs.
   . link:dev_qa.html[Quality Assurance]: How the test bench works and how to add a test.
+  . link:dev_compression.html[Compression]: Encoder API, flush policy, codecs and negotiation.
   . link:dev_ctk.html[CTK]: Dive into the Cherokee ToolKit

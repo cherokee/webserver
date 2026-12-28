@@ -1397,6 +1397,10 @@ process_active_connections (cherokee_thread_t *thd)
 				break;
 
 			case ret_eof_have_data:
+				if (cherokee_buffer_is_empty (&conn->buffer)) {
+					maybe_purge_closed_connection (thd, conn);
+					continue;
+				}
 				ret = cherokee_connection_send (conn);
 
 				switch (ret) {
@@ -1415,6 +1419,9 @@ process_active_connections (cherokee_thread_t *thd)
 				break;
 
 			case ret_ok:
+				if (cherokee_buffer_is_empty (&conn->buffer)) {
+					continue;
+				}
 				ret = cherokee_connection_send (conn);
 
 				switch (ret) {

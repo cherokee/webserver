@@ -98,6 +98,8 @@ cherokee_encoder_init_base (cherokee_encoder_t       *enc,
 	enc->encode        = NULL;
 	enc->add_headers   = NULL;
 	enc->flush         = NULL;
+	enc->sync_flush    = NULL;
+	enc->sync_pending  = false;
 
 	return ret_ok;
 }
@@ -107,6 +109,8 @@ ret_t
 cherokee_encoder_free (cherokee_encoder_t *enc)
 {
 	ret_t ret;
+
+	enc->sync_pending = false;
 
 	if (MODULE(enc)->free == NULL)
 		return ret_error;
@@ -156,6 +160,17 @@ cherokee_encoder_encode (cherokee_encoder_t *enc,
 	return enc->encode (enc, in, out);
 }
 
+
+ret_t
+cherokee_encoder_sync_flush (cherokee_encoder_t *enc,
+                             cherokee_buffer_t  *in,
+                             cherokee_buffer_t  *out)
+{
+	if (enc->sync_flush == NULL)
+		return ret_ok;
+
+	return enc->sync_flush (enc, in, out);
+}
 
 ret_t
 cherokee_encoder_flush (cherokee_encoder_t *enc,
