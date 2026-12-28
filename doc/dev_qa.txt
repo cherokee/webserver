@@ -182,7 +182,9 @@ the build binaries and source-tree themes/deps from any directory.
 
 The certificate fixtures form a fixed graph (serials are deterministic so
 tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
-`qa/ca-sign.cnf` and the `qa/*.ext` files the extensions):
+`qa/ca-sign.cnf` and the `qa/*.ext` files the extensions; `qa/openssl.cnf`
+omits the legacy empty `engines` entry because OpenSSL 4's `req` then
+tries to load an engines module that is not shipped by Homebrew):
 
 - `set-1` - self-signed default server certificate.
 - `set-2` - self-signed `CN=second.local`, used for SNI.

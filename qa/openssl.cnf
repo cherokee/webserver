@@ -4,7 +4,6 @@ openssl_conf			= openssl_init
 
 [ openssl_init ]
 oid_section			= new_oids
-engines				= engine_section
 
 [ new_oids ]
 
@@ -135,7 +134,4 @@ basicConstraints		= CA:true
 [ crl_ext ]
 
 authorityKeyIdentifier		= keyid:always,issuer:always
-
-[ engine_section ]
-
 
