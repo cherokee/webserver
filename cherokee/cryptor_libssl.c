@@ -48,6 +48,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -64,9 +65,9 @@
 #endif
 
 /* TLS 1.3 support and its separate cipher-suite configuration exist
- * since OpenSSL 1.1.1. LibreSSL does not implement that configuration
- * interface. */
-#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L
+ * since OpenSSL 1.1.1 and in LibreSSL builds with TLS 1.3. */
+#if (!defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L) || \
+    (defined(LIBRESSL_VERSION_NUMBER) && defined(LIBRESSL_HAS_TLS1_3))
 # define CRYPTOR_HAS_TLS13 1
 #else
 # define CRYPTOR_HAS_TLS13 0
@@ -80,8 +81,12 @@
 #endif
 
 /* Client session caching helpers (SSL_SESSION_dup, is_resumable) exist
- * since OpenSSL 1.1.1. */
-#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L
+ * since OpenSSL 1.1.1 and in LibreSSL 4.3 and newer (SSL_SESSION_dup
+ * was added in 4.3; older builds keep the library's internal client
+ * cache). LibreSSL's SSL_SESSION_is_resumable() always returns 0, so
+ * it is not consulted on LibreSSL. */
+#if (!defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L) || \
+    (defined(LIBRESSL_VERSION_NUMBER) && LIBRESSL_VERSION_NUMBER >= 0x4030000fL)
 # define CRYPTOR_CLIENT_SESSION_CACHE 1
 #else
 # define CRYPTOR_CLIENT_SESSION_CACHE 0
@@ -602,6 +607,22 @@ _cryptor_options_mask (void)
 }
 
 
+/* LibreSSL counts the leaf certificate in the verification chain depth,
+ * while OpenSSL counts intermediate links. Adjust the configured depth
+ * so ssl_verify_depth has the same meaning on both libraries. */
+static int
+_verify_depth (cherokee_virtual_server_t *vsrv)
+{
+#if defined(LIBRESSL_VERSION_NUMBER)
+	if (vsrv->verify_depth < (cuint_t) INT_MAX)
+		return (int) vsrv->verify_depth + 1;
+	return INT_MAX;
+#else
+	return (int) vsrv->verify_depth;
+#endif
+}
+
+
 /* Protocol and option policy shared by the server and client contexts:
  * SSLv2/SSLv3 are always disabled and versions follow the server-wide
  * server!tls!protocol!* settings.
@@ -695,7 +716,7 @@ cherokee_cryptor_libssl_find_vserver (SSL *ssl,
 	SSL_set_options (ssl, SSL_CTX_get_options (ctx));
 	SSL_set_verify (ssl, SSL_CTX_get_verify_mode (ctx),
 	                SSL_CTX_get_verify_callback (ctx));
-	SSL_set_verify_depth (ssl, (int) vsrv->verify_depth);
+	SSL_set_verify_depth (ssl, _verify_depth (vsrv));
 
 	{
 		const char *ciphers = cherokee_buffer_is_empty (&vsrv->ciphers) ?
@@ -1546,7 +1567,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 #endif
 	}
 
-	SSL_CTX_set_verify_depth (n->context, (int) vsrv->verify_depth);
+	SSL_CTX_set_verify_depth (n->context, _verify_depth (vsrv));
 
 	/* Read ahead is left off: measured over TLS it made no difference
 	 * to upload, download or small-request throughput, and it makes
@@ -2084,6 +2105,8 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 		 * shut down controlled and by the specifications of
 		 * the TLS/SSL protocol.
 		 */
+		handshake_log_failure (peer, handshake_dir_server,
+		                       handshake_fail_eof, "connection closed");
 		return ret_eof;
 
 	} else if (re <= 0) {
@@ -2123,6 +2146,8 @@ _socket_init_tls (cherokee_cryptor_socket_libssl_t *cryp,
 		}
 
 		case SSL_ERROR_ZERO_RETURN:
+			handshake_log_failure (peer, handshake_dir_server,
+			                       handshake_fail_eof, "connection closed");
 			return ret_eof;
 
 		case SSL_ERROR_SSL:
@@ -2478,6 +2503,13 @@ static void
 client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
                           SSL                                  *session)
 {
+#if !CRYPTOR_CLIENT_SESSION_CACHE
+	/* Older OpenSSL and LibreSSL lack the manual session copy helpers;
+	 * let the TLS library's internal client cache handle resumption. */
+	UNUSED (ctx);
+	UNUSED (session);
+	return;
+#else
 	SSL_SESSION *sess;
 
 	if (session == NULL) {
@@ -2489,7 +2521,6 @@ client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
 		return;
 	}
 
-#if CRYPTOR_CLIENT_SESSION_CACHE
 	{
 		/* SSL_free() marks the session attached to the connection as not
 		 * resumable, so keep an independent copy for the cache. */
@@ -2502,6 +2533,7 @@ client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
 		}
 	}
 
+#if !defined(LIBRESSL_VERSION_NUMBER)
 	if (! SSL_SESSION_is_resumable (sess)) {
 		SSL_SESSION_free (sess);
 		return;
@@ -2514,6 +2546,7 @@ client_ctx_session_store (cherokee_cryptor_client_ctx_libssl_t *ctx,
 	}
 	ctx->session = sess;
 	CHEROKEE_MUTEX_UNLOCK (&ctx->session_mutex);
+#endif
 }
 
 
@@ -2521,11 +2554,17 @@ static void
 client_ctx_session_apply (cherokee_cryptor_client_ctx_libssl_t *ctx,
                           SSL                                  *session)
 {
+#if !CRYPTOR_CLIENT_SESSION_CACHE
+	UNUSED (ctx);
+	UNUSED (session);
+	return;
+#else
 	CHEROKEE_MUTEX_LOCK (&ctx->session_mutex);
 	if (ctx->session != NULL) {
 		SSL_set_session (session, ctx->session);
 	}
 	CHEROKEE_MUTEX_UNLOCK (&ctx->session_mutex);
+#endif
 }
 
 
@@ -2803,6 +2842,8 @@ _client_init (cherokee_cryptor_client_libssl_t       *cryp,
 		return ret_eagain;
 
 	case SSL_ERROR_ZERO_RETURN:
+		handshake_log_failure (target->label, handshake_dir_client,
+		                       handshake_fail_eof, "connection closed");
 		return ret_eof;
 
 	case SSL_ERROR_SYSCALL: {
