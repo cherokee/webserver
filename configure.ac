@@ -1666,7 +1666,7 @@ AC_ARG_WITH([admin-python], AS_HELP_STRING([--with-admin-python=/path/to/python2
 
 admin_python_ok="no"
 if test "x$ADMIN_PYTHON" != "x"; then
-   if $ADMIN_PYTHON -c 'import sys; sys.exit(0 if sys.version_info[0] == 2 else 1)' >/dev/null 2>&1; then
+   if $ADMIN_PYTHON -c 'import sys; sys.exit(0 if sys.version_info[[0]] == 2 else 1)' >/dev/null 2>&1; then
       admin_python_ok="yes"
       AC_DEFINE_UNQUOTED(PATH_PYTHON2, ["$ADMIN_PYTHON"], [Define path to Python 2.x interpreter for admin])
    fi
