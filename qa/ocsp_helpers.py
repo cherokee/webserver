@@ -19,7 +19,9 @@ from conf import OPENSSL_BIN
 from tls_helpers import free_port, s_client
 
 STAPLE_OK = "OCSP Response Status: successful"
-STAPLE_NONE = "no response sent"
+# OpenSSL 4 reports "no OCSP response received"; OpenSSL 1.1.1/3.x and
+# LibreSSL report "no response sent".
+STAPLE_NONE = ("no response sent", "no OCSP response received")
 
 
 class OCSPFixture:
@@ -181,4 +183,4 @@ def has_staple (out):
 
 
 def no_staple (out):
-    return STAPLE_NONE in out
+    return any (token in out for token in STAPLE_NONE)

@@ -257,7 +257,8 @@ def test_beta_version():
             fail("PACKAGE_PATCH_VERSION is missing")
         if not re.match(r"^b[0-9]{8}_([0-9a-f]+|nogit)$", match.group(1)):
             fail("unexpected beta version: %s" % match.group(1))
-        if not re.search(r'^#define PACKAGE_VERSION "1\.3\.0b', config, re.M):
+        if not re.search(r'^#define PACKAGE_VERSION "[0-9]+\.[0-9]+\.[0-9]+b',
+                         config, re.M):
             fail("PACKAGE_VERSION does not contain the beta suffix")
         if re.search(r"^#define VERSION\b", config, re.M):
             fail("config.h still defines VERSION")

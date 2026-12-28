@@ -4,6 +4,33 @@ Cherokee 1.4.0
 Not yet released.
 This file summarises the user-visible changes since 1.3.0.
 
+TLS
+---
+
+- Added `server!tls!groups` and `server!tls!security_level` to configure
+  the key-exchange group preference list and the OpenSSL/LibreSSL
+  security level server-wide for both vserver and upstream TLS contexts.
+  Both default to the TLS library defaults, and invalid values or values
+  unsupported by the TLS library stop server startup.
+- OpenSSL 3/4 builds configure explicit Diffie-Hellman parameters through
+  EVP_PKEY (`PEM_read_bio_Parameters()`, `SSL_CTX_set0_tmp_dh_pkey()`),
+  using the RFC 7919 ffdhe2048/ffdhe4096 groups when no PEM file is set,
+  and no longer compile the deprecated low-level DH API or embedded
+  parameter sets. Builds against a TLS library compiled without DH
+  (`OPENSSL_NO_DH`) compile out all DH code and reject configured
+  `server!tls!dh_param*` PEM files and explicit `ssl_dh_length` values
+  2048/4096 at startup; 512/1024 still warn and fall back to automatic
+  selection.
+- LibreSSL compatibility: TLS 1.3 cipher-suite configuration is enabled
+  when `LIBRESSL_HAS_TLS1_3` is defined; the manual upstream client
+  session cache is used on LibreSSL 4.3 and newer (older builds keep the
+  library's internal cache); `ssl_verify_depth` is mapped consistently;
+  and controlled handshake shutdowns are logged as EOF handshake
+  failures. The QA suite handles OpenSSL 4's OCSP wording and config
+  loading as well.
+- The installed `cherokee/cryptor.h` layout is unchanged: the new
+  server-wide TLS policy state is private to the libssl plugin.
+
 Cherokee 1.3.0
 ==============
 

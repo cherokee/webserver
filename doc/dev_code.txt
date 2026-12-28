@@ -186,6 +186,20 @@ Policy notes that are easy to get wrong:
   them on TLS libraries without the API. Do not add per-vserver
   protocol, TLS 1.3 cipher-suite, group or security-level keys.
   Defaults allow TLS 1.2 and 1.3 only; SSLv2/SSLv3 are always disabled.
+* LibreSSL compatibility: `CRYPTOR_HAS_TLS13` is enabled when the
+  LibreSSL build defines `LIBRESSL_HAS_TLS1_3` (LibreSSL 3.4+
+  declares and implements `SSL_CTX_set_ciphersuites`);
+  `CRYPTOR_CLIENT_SESSION_CACHE` uses the manual session cache only on
+  LibreSSL 4.3 and newer, where `SSL_SESSION_dup()` exists (older
+  builds keep the library's internal client cache), and skips
+  `SSL_SESSION_is_resumable()` because LibreSSL always returns 0 from
+  it. LibreSSL sends no TLS 1.3 session tickets. LibreSSL counts the
+  leaf certificate in the verification chain depth while OpenSSL
+  counts intermediate links, so `_verify_depth()` adds one on LibreSSL
+  to keep `ssl_verify_depth` consistent. Controlled handshake shutdown
+  paths (0 or `SSL_ERROR_ZERO_RETURN`, as LibreSSL reports for a
+  truncated handshake) are logged as `eof` handshake failures like the
+  OpenSSL unexpected-EOF path.
 * Per-vserver cipher lists, verification mode and verification depth
   must be re-applied in `cherokee_cryptor_libssl_find_vserver()`:
   `SSL_set_SSL_CTX()` does not copy context options, verify mode or

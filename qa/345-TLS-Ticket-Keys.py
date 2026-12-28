@@ -1,7 +1,8 @@
 from base import *
 
+from conf import TLS_LIBRESSL
 from tls_helpers import (LocalServer, client_context, http_get, s_client,
-                         ticket_key_length)
+                         ticket_key_length, tls13_supported)
 import os
 import shutil
 import socket
@@ -20,9 +21,9 @@ class Test (TestBase):
     def Precondition (self):
         return self.is_ssl
 
-    def _versions (self):
+    def _versions (self, server_tls13):
         versions = [ssl.TLSVersion.TLSv1_2]
-        if getattr (ssl, "HAS_TLSv1_3", False):
+        if getattr (ssl, "HAS_TLSv1_3", False) and server_tls13:
             versions.append (ssl.TLSVersion.TLSv1_3)
         return versions
 
@@ -58,6 +59,10 @@ class Test (TestBase):
         finally:
             sock.close ()
 
+    def _has_ticket (self, session):
+        return (session is not None and
+                getattr (session, "has_ticket", True))
+
     def Run (self, host, port):
         workdir = tempfile.mkdtemp (prefix="cherokee_tickets_")
         try:
@@ -71,21 +76,34 @@ class Test (TestBase):
             os.chmod (key_file, 0o600)
 
             conf = "server!tls!ticket_key_file = %s\n" % key_file
+            tls13_tickets = False
             with LocalServer (extra_server=conf) as srv:
                 if not srv.wait_tls ():
                     return -1
 
-                for version in self._versions ():
+                server_tls13 = tls13_supported (srv.port)
+                for version in self._versions (server_tls13):
                     ctx, session = self._session (srv.port, version)
+                    if version == ssl.TLSVersion.TLSv1_3:
+                        # LibreSSL serves TLS 1.3 but sends no tickets;
+                        # any other library must issue them.
+                        tls13_tickets = self._has_ticket (session)
+                        if not tls13_tickets:
+                            if not TLS_LIBRESSL:
+                                return -1
+                            continue
                     srv.restart ()
                     if not srv.wait_ready ():
                         return -1
                     if not self._resumed (srv.port, ctx, session):
                         return -1
 
+                ticket_version = (ssl.TLSVersion.TLSv1_3 if tls13_tickets
+                                  else ssl.TLSVersion.TLSv1_2)
+
                 # 2. Replacing the key file rotates the keys: a session
                 # from the old key no longer resumes.
-                ctx, session = self._session (srv.port, ssl.TLSVersion.TLSv1_3)
+                ctx, session = self._session (srv.port, ticket_version)
                 with open (key_file, "wb") as f:
                     f.write (os.urandom (key_len))
                 srv.restart ()
@@ -98,7 +116,7 @@ class Test (TestBase):
             with LocalServer () as srv:
                 if not srv.wait_tls ():
                     return -1
-                ctx, session = self._session (srv.port, ssl.TLSVersion.TLSv1_3)
+                ctx, session = self._session (srv.port, ticket_version)
                 srv.restart ()
                 if not srv.wait_ready ():
                     return -1
@@ -123,7 +141,7 @@ class Test (TestBase):
                 if len (first) != key_len:
                     return -1
 
-                ctx, session = self._session (srv.port, ssl.TLSVersion.TLSv1_3)
+                ctx, session = self._session (srv.port, ticket_version)
                 srv.restart ()
                 if not srv.wait_ready ():
                     return -1
