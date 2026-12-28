@@ -2676,6 +2676,10 @@ cherokee_connection_parse_range (cherokee_connection_t *conn)
 		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
 		if (ret == ret_ok) {
 			if (strncmp (ptr, "bytes=", 6) == 0) {
+				/* Partial and Range responses are always served identity:
+				 * the offsets refer to the uncompressed entity.
+				 */
+				BIT_SET (conn->options, conn_op_cant_encoder);
 				ret = get_range (conn, ptr+6, ptr_len-6);
 				if (ret < ret_ok) {
 					conn->error_code = http_range_not_satisfiable;
@@ -2696,6 +2700,15 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 	char    *ptr;
 	cuint_t  ptr_len;
 
+	/* Handlers that always produce an identity representation never
+	 * negotiate an encoding or emit Vary: Accept-Encoding.
+	 */
+	if ((conn->handler != NULL) &&
+	    HANDLER_SUPPORTS (conn->handler, hsupport_no_encoding))
+	{
+		return ret_ok;
+	}
+
 	/* No encoders are accepted
 	 */
 	if ((encoders_accepted == NULL) ||
@@ -2712,6 +2725,20 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 	    HANDLER_SUPPORTS (conn->handler, hsupport_length))
 	{
 		return ret_ok;
+	}
+
+	/* Range/partial responses stay identity; skip negotiation so no
+	 * encoder is selected and no Vary is emitted.
+	 */
+	if (HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
+		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
+		if ((ret == ret_ok) &&
+		    (ptr_len >= 6) &&
+		    (strncmp (ptr, "bytes=", 6) == 0))
+		{
+			BIT_SET (conn->options, conn_op_cant_encoder);
+			return ret_ok;
+		}
 	}
 
 	/* Process the "Accept-Encoding" header

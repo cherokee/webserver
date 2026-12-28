@@ -142,7 +142,7 @@ cherokee_handler_streaming_new (cherokee_handler_t      **hdl,
 
 	/* Supported features
 	*/
-	HANDLER(n)->support = HANDLER(n->handler_file)->support;
+	HANDLER(n)->support = HANDLER(n->handler_file)->support | hsupport_no_encoding;
 
 	/* Init props
 	 */
@@ -503,7 +503,7 @@ cherokee_handler_streaming_add_headers (cherokee_handler_streaming_t *hdl,
 
 	/* The handler support flags might have changed. Re-sync.
 	 */
-	HANDLER(hdl)->support = HANDLER(hdl->handler_file)->support;
+	HANDLER(hdl)->support = HANDLER(hdl->handler_file)->support | hsupport_no_encoding;
 
 	return ret;
 }
