@@ -2676,6 +2676,15 @@ cherokee_connection_parse_range (cherokee_connection_t *conn)
 		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
 		if (ret == ret_ok) {
 			if (strncmp (ptr, "bytes=", 6) == 0) {
+				/* Multiple ranges are not supported: RFC 9110
+				 * allows ignoring the Range header, so serve
+				 * the full representation.
+				 */
+				if ((ptr_len > 6) &&
+				    (memchr (ptr + 6, ',', ptr_len - 6) != NULL))
+				{
+					return ret_ok;
+				}
 				ret = get_range (conn, ptr+6, ptr_len-6);
 				if (ret < ret_ok) {
 					conn->error_code = http_range_not_satisfiable;
@@ -2695,6 +2704,13 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 	ret_t    ret;
 	char    *ptr;
 	cuint_t  ptr_len;
+
+	/* Handlers that serve byte exact media must stay identity
+	 * encoded (Range and seek accounting depends on it).
+	 */
+	if (HANDLER_SUPPORTS (conn->handler, hsupport_no_encoding)) {
+		return ret_ok;
+	}
 
 	/* No encoders are accepted
 	 */

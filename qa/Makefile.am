@@ -367,7 +367,10 @@ run-tests.py \
 357-Proxy-Chunked.py \
 358-Chunked-Bad-Framing.py \
 359-TLS-Groups-SecurityLevel.py \
+360-Streaming-Range.py \
+361-Streaming-Seek.py \
 http_backend.py \
+media_helpers.py \
 tls_backend.py \
 tls_helpers.py \
 ocsp_helpers.py \

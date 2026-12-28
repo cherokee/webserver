@@ -37,24 +37,18 @@
  */
 typedef struct {
 	cherokee_handler_props_t       base;
-	cherokee_boolean_t             auto_rate;
-	float                          auto_rate_factor;
-	cuint_t                        auto_rate_boost;
+	cherokee_boolean_t             rate;
+	double                         rate_factor;
+	double                         rate_boost;
 	cherokee_handler_file_props_t *props_file;
 } cherokee_handler_streaming_props_t;
 
 typedef struct {
 	cherokee_handler_t             handler;
 	cherokee_handler_file_t       *handler_file;
-	cherokee_buffer_t              local_file;
 	cherokee_media_identity_t      media_identity;
 	cherokee_media_info_t          media_info;
 	cherokee_boolean_t             media_identity_valid;
-	cint_t                         auto_rate_bps;
-	off_t                          start;
-	cherokee_boolean_t             start_flv;
-	float                          start_time;
-	off_t                          boost_until;
 } cherokee_handler_streaming_t;
 
 

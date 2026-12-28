@@ -126,12 +126,14 @@ cherokee_handler_file_new (cherokee_handler_t     **hdl,
 
 	/* Init
 	 */
-	n->fd             = -1;
-	n->offset         = 0;
-	n->mime           = NULL;
-	n->info           = NULL;
-	n->using_sendfile = false;
-	n->not_modified   = false;
+	n->fd                = -1;
+	n->offset            = 0;
+	n->mime              = NULL;
+	n->info              = NULL;
+	n->using_sendfile    = false;
+	n->not_modified      = false;
+	n->bypass_iocache    = false;
+	n->disable_sendfile  = false;
 
 	/* Return the object
 	 */
@@ -379,7 +381,8 @@ stat_local_directory (cherokee_handler_file_t   *fhdl,
 	/* I/O cache
 	 */
 	if ((srv->iocache != NULL) &&
-	    (HDL_FILE_PROP(fhdl)->use_cache))
+	    (HDL_FILE_PROP(fhdl)->use_cache) &&
+	    (! fhdl->bypass_iocache))
 	{
 		ret = cherokee_iocache_autoget (srv->iocache, local_file, iocache_stat, io_entry);
 		TRACE (ENTRIES, "%s, use_iocache=1 ret=%d\n", local_file->buf, ret);
@@ -515,6 +518,7 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 	use_io = ((srv->iocache != NULL) &&
 		  (conn->encoder_new_func == NULL) &&
 		  (HDL_FILE_PROP(fhdl)->use_cache) &&
+		  (! fhdl->bypass_iocache) &&
 		  (conn->socket.is_tls == non_TLS) &&
 		  (conn->flcache.mode == flcache_mode_undef) &&
 		  (http_method_with_body (conn->header.method)) &&
@@ -673,6 +677,7 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 	 */
 #ifdef WITH_SENDFILE
 	fhdl->using_sendfile = ((conn->mmaped == NULL) &&
+				(! fhdl->disable_sendfile) &&
 				(conn->encoder == NULL) &&
 				(conn->encoder_new_func == NULL) &&
 				(conn->socket.is_tls == non_TLS) &&
@@ -803,6 +808,10 @@ cherokee_handler_file_add_headers (cherokee_handler_file_t *fhdl,
 	}
 
 
+	/* Accept-Ranges
+	 */
+	cherokee_buffer_add_str (buffer, "Accept-Ranges: bytes" CRLF);
+
 	if (cherokee_connection_should_include_length(conn)) {
 
 		HANDLER(fhdl)->support |= hsupport_length;
@@ -896,7 +905,7 @@ cherokee_handler_file_step (cherokee_handler_file_t *fhdl, cherokee_buffer_t *bu
 		 */
 		cherokee_connection_tx_add (conn, sent);
 
-		if (fhdl->offset >= conn->range_end) {
+		if (fhdl->offset > conn->range_end) {
 			return ret_eof;
 		}
 
@@ -932,7 +941,7 @@ exit_sendfile:
 
 	/* Maybe it was the last file chunk
 	 */
-	if (fhdl->offset >= conn->range_end) {
+	if (fhdl->offset > conn->range_end) {
 		return ret_eof_have_data;
 	}
 
