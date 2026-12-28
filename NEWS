@@ -38,6 +38,12 @@ Compression
   shared Accept-Encoding negotiator (q-values, wildcards, x-gzip only,
   no prefix matches), keeping an identity fallback; the cache remains
   volatile and is removed at worker shutdown.
+- Added the optional Brotli encoder module (`Content-Encoding: br`)
+  using libbrotlienc 1.0.9+, with quality (default 5) and lgwin
+  (default 22) settings validated at configuration load.  Configure via
+  `--with-brotli[=auto|yes|no|DIR]`; it is disabled with a warning when
+  auto-detected and missing, and participates in negotiation at priority
+  above gzip.
 - `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
   responses (including identity and HEAD), merged with existing Vary
   values, left untouched for `Vary: *` and upstream Content-Encoding, and

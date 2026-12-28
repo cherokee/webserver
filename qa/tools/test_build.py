@@ -379,6 +379,150 @@ def test_zlib_probe():
                  % output[-1000:])
 
 
+def write_fake_brotli(root):
+    incdir = os.path.join(root, "include", "brotli")
+    libdir = os.path.join(root, "lib")
+    os.makedirs(incdir)
+    os.makedirs(libdir)
+    header = """#ifndef FAKE_BROTLI_ENCODE_H
+#define FAKE_BROTLI_ENCODE_H
+#include <stddef.h>
+#include <stdint.h>
+typedef int BROTLI_BOOL;
+typedef struct BrotliEncoderStateStruct BrotliEncoderState;
+typedef enum {
+    BROTLI_OPERATION_PROCESS = 0,
+    BROTLI_OPERATION_FLUSH = 1,
+    BROTLI_OPERATION_FINISH = 2
+} BrotliEncoderOperation;
+typedef enum {
+    BROTLI_PARAM_QUALITY = 1,
+    BROTLI_PARAM_LGWIN = 2
+} BrotliEncoderParameter;
+BrotliEncoderState *BrotliEncoderCreateInstance (void *, void *, void *);
+void BrotliEncoderDestroyInstance (BrotliEncoderState *);
+BROTLI_BOOL BrotliEncoderSetParameter (BrotliEncoderState *, BrotliEncoderParameter, uint32_t);
+BROTLI_BOOL BrotliEncoderCompressStream (BrotliEncoderState *, BrotliEncoderOperation,
+    size_t *, const uint8_t **, size_t *, uint8_t **, size_t *);
+BROTLI_BOOL BrotliEncoderIsFinished (BrotliEncoderState *);
+BROTLI_BOOL BrotliEncoderHasMoreOutput (BrotliEncoderState *);
+uint32_t BrotliEncoderVersion (void);
+#endif
+"""
+    with open(os.path.join(incdir, "encode.h"), "w", encoding="utf-8") as fh:
+        fh.write(header)
+    body = """#include <brotli/encode.h>
+BrotliEncoderState *BrotliEncoderCreateInstance (void *a, void *b, void *c)
+{ (void)a; (void)b; (void)c; return NULL; }
+void BrotliEncoderDestroyInstance (BrotliEncoderState *s) { (void)s; }
+BROTLI_BOOL BrotliEncoderSetParameter (BrotliEncoderState *s,
+    BrotliEncoderParameter p, uint32_t v) { (void)s; (void)p; (void)v; return 1; }
+BROTLI_BOOL BrotliEncoderCompressStream (BrotliEncoderState *s,
+    BrotliEncoderOperation op, size_t *ai, const uint8_t **ni,
+    size_t *ao, uint8_t **no, size_t *t)
+{ (void)s; (void)op; (void)ai; (void)ni; (void)ao; (void)no; (void)t; return 1; }
+BROTLI_BOOL BrotliEncoderIsFinished (BrotliEncoderState *s) { (void)s; return 1; }
+BROTLI_BOOL BrotliEncoderHasMoreOutput (BrotliEncoderState *s) { (void)s; return 0; }
+uint32_t BrotliEncoderVersion (void) { return 1002000; }
+"""
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    fake_c = os.path.join(root, "fake.c")
+    fake_o = os.path.join(root, "fake.o")
+    dummy_c = os.path.join(root, "dummy.c")
+    dummy_o = os.path.join(root, "dummy.o")
+    with open(fake_c, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    with open(dummy_c, "w", encoding="utf-8") as fh:
+        fh.write("static int dummy_unused;\n")
+    for src, obj in ((fake_c, fake_o), (dummy_c, dummy_o)):
+        proc = subprocess.run(
+            [compiler, "-c", src, "-I", os.path.join(root, "include"),
+             "-o", obj], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail("could not build fake Brotli object: %s"
+                 % proc.stdout.strip())
+    for libname, obj in (("libbrotlienc.a", fake_o),
+                         ("libbrotlicommon.a", dummy_o)):
+        proc = subprocess.run(
+            [ar, "rcs", os.path.join(libdir, libname), obj],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail("could not create fake %s: %s"
+                 % (libname, proc.stdout.strip()))
+
+
+def test_brotli_probe():
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_brotli_") as tmp:
+        valid = os.path.join(tmp, "brotli-valid")
+        write_fake_brotli(valid)
+        builddir = os.path.join(tmp, "build-valid")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-brotli=" + valid,
+                       "--enable-static-module=brotli"])
+        config = read_config(builddir)
+        if not re.search(r"^#define HAVE_BROTLI 1", config, re.M):
+            fail("Brotli was not enabled with valid fake libraries")
+        if "Brotli compression    yes" not in output:
+            fail("configure summary does not report Brotli support")
+        makefile = open(os.path.join(builddir, "Makefile"),
+                        encoding="utf-8").read()
+        expected = "BROTLI_LIBS = -L%s/lib -lbrotlienc -lbrotlicommon" % valid
+        if expected not in makefile:
+            fail("BROTLI_LIBS does not include the explicit library flags")
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        if "cherokee_brotli_info" not in loader:
+            fail("static brotli missing from loader with Brotli")
+
+        empty = os.path.join(tmp, "brotli-empty")
+        os.makedirs(empty)
+        builddir = os.path.join(tmp, "build-empty")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-brotli=" + empty], expect_success=False)
+        if "Brotli 1.0.9 or newer was requested" not in output:
+            fail("configure accepted a prefix without Brotli:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-missing-dir")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-brotli=" + os.path.join(tmp, "nope")],
+            expect_success=False)
+        if "is not a directory" not in output:
+            fail("configure did not reject a missing Brotli directory:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-no-brotli")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--without-brotli"])
+        config = read_config(builddir)
+        if re.search(r"^#define HAVE_BROTLI 1", config, re.M):
+            fail("HAVE_BROTLI is defined after --without-brotli")
+        if "Brotli compression    no" not in output:
+            fail("configure summary does not report Brotli disabled")
+
+        builddir = os.path.join(tmp, "build-static-brotli")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--without-brotli", "--enable-static-module=brotli"],
+            expect_success=False)
+        if "not available" not in output:
+            fail("configure accepted static brotli without Brotli:\n%s"
+                 % output[-1000:])
+
+
 def test_beta_version():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_beta_") as tmp:
         builddir = os.path.join(tmp, "build")
@@ -705,6 +849,7 @@ def main():
         ("invalid options", test_invalid_options),
         ("openssl probe", test_openssl_probe),
         ("zlib probe", test_zlib_probe),
+        ("brotli probe", test_brotli_probe),
         ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]

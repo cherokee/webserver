@@ -52,6 +52,7 @@ uwsgi.py \
 wildcard.py \
 gzip.py \
 deflate.py \
+brotli.py \
 drop.py
 
 EXTRA_DIST = \

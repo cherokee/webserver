@@ -232,7 +232,8 @@ cherokee_accept_encoding_coding_priority (const char *coding, cuint_t coding_len
 	if (coding == NULL) {
 		return 0;
 	}
-	if (token_is (coding, coding_len, "br", 2)) {
+	if (token_is (coding, coding_len, "br", 2) ||
+	    token_is (coding, coding_len, "brotli", 6)) {
 		return CHEROKEE_ENCODER_PRIORITY_BROTLI;
 	}
 	if (token_is (coding, coding_len, "zstd", 4)) {
@@ -259,6 +260,7 @@ cherokee_accept_encoding_quality (cherokee_header_t *hdr,
 	cherokee_boolean_t explicit_seen = false;
 	cherokee_boolean_t wild_seen     = false;
 	cherokee_boolean_t target_gzip;
+	cherokee_boolean_t target_brotli;
 	cint_t             fields;
 	cint_t             field_index;
 
@@ -266,7 +268,9 @@ cherokee_accept_encoding_quality (cherokee_header_t *hdr,
 		return -1;
 	}
 
-	target_gzip = token_is (coding, coding_len, "gzip", 4);
+	target_gzip   = token_is (coding, coding_len, "gzip", 4);
+	target_brotli = token_is (coding, coding_len, "br", 2) ||
+	                token_is (coding, coding_len, "brotli", 6);
 
 	fields = cherokee_header_known_count (hdr, header_accept_encoding);
 	for (field_index = 0; field_index < fields; field_index++) {
@@ -302,12 +306,18 @@ cherokee_accept_encoding_quality (cherokee_header_t *hdr,
 				matched   = true;
 			}
 
-			if (token_is (token, token_len, coding, coding_len) ||
-			    (target_gzip && token_is (token, token_len, "x-gzip", 6)))
-			{
+			if (target_brotli) {
+				matched = token_is (token, token_len, "br", 2);
+			} else if (target_gzip) {
+				matched = token_is (token, token_len, "gzip", 4) ||
+				          token_is (token, token_len, "x-gzip", 6);
+			} else {
+				matched = token_is (token, token_len, coding, coding_len);
+			}
+
+			if (matched) {
 				explicit_seen = true;
 				explicit_q    = weight;
-				matched       = true;
 			}
 
 			UNUSED (matched);

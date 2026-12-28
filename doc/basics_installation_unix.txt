@@ -67,6 +67,7 @@ used parameters are these:
 |`--with-admin-python=PATH` |Python 2 interpreter for cherokee-admin
 |`--with-libssl[=DIR]`   |Build with OpenSSL support (default yes; `no` disables it)
 |`--with-zlib[=auto|yes|no|DIR]` |Build gzip/deflate encoders with system zlib 1.2.12+ (default auto; `no` disables them)
+|`--with-brotli[=auto|yes|no|DIR]` |Brotli encoder support (default auto; `no` disables it)
 |`--enable-admin`        |Require cherokee-admin instead of skipping it when Python 2 is missing
 |`--disable-admin`       |Do not build cherokee-admin
 |`--enable-internal-pcre`|Use the bundled PCRE instead of the system library

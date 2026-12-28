@@ -72,7 +72,8 @@ several tools and libraries.
   rejects missing or older versions; `--with-zlib=no` (or
   `--without-zlib`) builds without those encoders.
 
-* Optional dependencies such as `gettext` (`msgfmt`), PAM, LDAP, MySQL,
+* Optional dependencies such as Brotli (`libbrotlienc` 1.0.9+),
+  `gettext` (`msgfmt`), PAM, LDAP, MySQL,
   GeoIP and FFmpeg are detected automatically; a missing auto-detected
   dependency disables its feature with a warning, while an explicit
   `--with-...` request that cannot be built fails configure.

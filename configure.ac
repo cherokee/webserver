@@ -1651,6 +1651,122 @@ AC_SUBST([ZLIB_ENCODER_SAMPLE_RULE])
 AC_SUBST([HAVE_ZLIB])
 AM_CONDITIONAL(HAVE_ZLIB, test "x$have_zlib" = "xyes")
 
+dnl
+dnl Brotli encoder library
+dnl
+BROTLI_CFLAGS=""
+BROTLI_LIBS=""
+have_brotli="no"
+brotli_explicit="no"
+brotli_path=""
+AC_ARG_WITH([brotli],
+        AS_HELP_STRING([--with-brotli@<:@=auto|yes|no|DIR@:>@],[use the Brotli encoder library 1.0.9 or newer @<:@default=auto@:>@]),
+        [
+        if test "$withval" = "no"; then
+            want_brotli="no"
+        elif test "$withval" = "yes"; then
+            want_brotli="yes"
+            brotli_explicit="yes"
+        elif test "$withval" = "auto"; then
+            want_brotli="auto"
+        else
+            want_brotli="yes"
+            brotli_explicit="yes"
+            brotli_path="$withval"
+        fi
+        ],
+        [want_brotli="auto"]
+)
+
+if test "x$want_brotli" != "xno"; then
+  if test -n "$brotli_path"; then
+    if test ! -d "$brotli_path"; then
+      AC_MSG_ERROR([--with-brotli: '$brotli_path' is not a directory])
+    fi
+    brotli_dir_lib="no"
+    for brotli_candidate in "$brotli_path"/lib/libbrotli*; do
+      if test -e "$brotli_candidate"; then
+        brotli_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$brotli_path/include/brotli/encode.h" || test "x$brotli_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers or library were not found])
+    fi
+    BROTLI_CFLAGS="-I$brotli_path/include"
+    BROTLI_LIBS="-L$brotli_path/lib"
+  fi
+
+  brotli_pkgs="no"
+  brotli_version_ok="yes"
+  if test -z "$brotli_path" && test -n "$PKG_CONFIG" && \
+     $PKG_CONFIG --exists libbrotlienc 2>/dev/null; then
+    if $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
+      BROTLI_CFLAGS=`$PKG_CONFIG --cflags libbrotlienc libbrotlicommon 2>/dev/null`
+      BROTLI_LIBS=`$PKG_CONFIG --libs libbrotlienc libbrotlicommon 2>/dev/null`
+      brotli_pkgs="yes"
+    else
+      brotli_version_ok="no"
+    fi
+  fi
+  if test "x$brotli_pkgs" != "xyes" && test "x$brotli_version_ok" = "xyes"; then
+    BROTLI_LIBS="$BROTLI_LIBS -lbrotlienc -lbrotlicommon"
+  fi
+
+  if test "x$brotli_version_ok" = "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $BROTLI_CFLAGS"
+    LIBS="$LIBS $BROTLI_LIBS"
+
+    brotli_header="no"
+    brotli_libs="no"
+    AC_CHECK_HEADER([brotli/encode.h], [brotli_header="yes"], [brotli_header="no"])
+    if test "x$brotli_header" = "xyes"; then
+      AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <brotli/encode.h>]], [[
+          void *volatile p1 = (void *) &BrotliEncoderCreateInstance;
+          void *volatile p2 = (void *) &BrotliEncoderDestroyInstance;
+          void *volatile p3 = (void *) &BrotliEncoderSetParameter;
+          void *volatile p4 = (void *) &BrotliEncoderCompressStream;
+          void *volatile p5 = (void *) &BrotliEncoderIsFinished;
+          void *volatile p6 = (void *) &BrotliEncoderHasMoreOutput;
+          void *volatile p7 = (void *) &BrotliEncoderVersion;
+          (void) p1; (void) p2; (void) p3; (void) p4;
+          (void) p5; (void) p6; (void) p7;
+      ]])], [brotli_libs="yes"], [brotli_libs="no"])
+    fi
+
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+
+    if test "x$brotli_header" = "xyes" && test "x$brotli_libs" = "xyes"; then
+      have_brotli="yes"
+      AC_DEFINE(HAVE_BROTLI, 1, [Have Brotli encoder library])
+    fi
+  fi
+
+  if test "x$have_brotli" != "xyes"; then
+    BROTLI_CFLAGS=""
+    BROTLI_LIBS=""
+    if test "x$brotli_explicit" = "xyes"; then
+      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers or library were not found])
+    else
+      AC_MSG_WARN([Brotli library or API not found; disabling brotli encoder])
+    fi
+  fi
+fi
+
+if test "x$have_brotli" = "xyes"; then
+  HAVE_BROTLI="True"
+else
+  HAVE_BROTLI="False"
+fi
+AC_MSG_CHECKING(for brotli)
+AC_MSG_RESULT([$have_brotli])
+AC_SUBST(BROTLI_CFLAGS)
+AC_SUBST(BROTLI_LIBS)
+AC_SUBST([HAVE_BROTLI])
+AM_CONDITIONAL(HAVE_BROTLI, test "x$have_brotli" = "xyes")
+
 
 dnl
 dnl WWW root directory, and user/group
@@ -1837,7 +1953,7 @@ AM_CONDITIONAL(NLS_ENABLED, test "x$USE_NLS" = "xyes")
 dnl
 dnl Static and dynamic modules
 dnl
-all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
+all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate brotli ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
 
 available_modules=""
 for mod in $all_modules; do
@@ -1851,6 +1967,7 @@ for mod in $all_modules; do
     libssl) test "x$have_openssl" = "xyes" || mod_available="no" ;;
     streaming) test "x$have_ffmpeg" = "xyes" || mod_available="no" ;;
     gzip|deflate) test "x$have_zlib" = "xyes" || mod_available="no" ;;
+    brotli) test "x$have_brotli" = "xyes" || mod_available="no" ;;
   esac
   if test "x$mod_available" = "xyes"; then
     available_modules="$available_modules $mod"
@@ -1952,6 +2069,7 @@ AM_CONDITIONAL(STATIC_HANDLER_STREAMING,      is_static_selected streaming)
 AM_CONDITIONAL(STATIC_HANDLER_RENDER_RRD,     is_static_selected render_rrd)
 AM_CONDITIONAL(STATIC_ENCODER_GZIP,           is_static_selected gzip)
 AM_CONDITIONAL(STATIC_ENCODER_DEFLATE,        is_static_selected deflate)
+AM_CONDITIONAL(STATIC_ENCODER_BROTLI,         is_static_selected brotli)
 AM_CONDITIONAL(STATIC_LOGGER_NCSA,            is_static_selected ncsa)
 AM_CONDITIONAL(STATIC_LOGGER_COMBINED,        is_static_selected combined)
 AM_CONDITIONAL(STATIC_LOGGER_CUSTOM,          is_static_selected custom)
@@ -2195,6 +2313,7 @@ printf 'MySQL                 %s\n' "$have_mysql"
 printf 'GeoIP                 %s\n' "$have_geoip"
 printf 'FFMpeg                %s\n' "$have_ffmpeg"
 printf 'zlib compression      %s\n' "$have_zlib"
+printf 'Brotli compression    %s\n' "$have_brotli"
 printf 'NLS support           %s\n' "$USE_NLS"
 printf 'Admin support         %s\n' "$wants_admin"
 printf 'Static modules        %s\n' "$static_summary"

@@ -1533,3 +1533,23 @@ e('ENCODER_BAD_LEVEL',
 e('ENCODER_HEADER',
   title = "deflateSetHeader(): %s",
   desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_QUALITY',
+  title = "Invalid Brotli quality '%s': expected an integer from 0 to 11",
+  desc  = "The quality setting of the brotli encoder must be an integer from 0 to 11. Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_BROTLI_LGWIN',
+  title = "Invalid Brotli lgwin '%s': expected an integer from 10 to 24",
+  desc  = "The lgwin setting of the brotli encoder must be an integer from 10 to 24. Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_BROTLI_INIT',
+  title = "Brotli encoder initialization failed",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_PARAM',
+  title = "Brotli encoder rejected a configuration parameter",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_ENCODE',
+  title = "Brotli compression failed",
+  desc  = SYSTEM_ISSUE)

@@ -200,3 +200,12 @@ A complete commit message is a hard requirement for every commit, including smal
   volatile (per-worker memory + PID-scoped temp files removed at
   shutdown), so no format migration is needed; document that assumption
   if persistence is ever added.
+- Optional encoder plugins: `encoder_brotli.c` (`libbrotlienc` >= 1.0.9,
+  quality 0..11 default 5, lgwin 10..24 default 22, generic mode only,
+  priority 100) and `encoder_zstd.c` (`libzstd` >= 1.4.0, level default
+  3 validated with `ZSTD_minCLevel()`/`ZSTD_maxCLevel()`, priority 90).
+  Configure options are `--with-brotli`/`--with-zstd` auto/yes/no/DIR;
+  auto missing warns and disables, explicit failure errors.  Both use the
+  encode/sync_flush/flush state machine and destroy their codec context
+  on free/init failure.  Their QA tests gate on `HAVE_BROTLI`/`HAVE_ZSTD`
+  plus decoder availability.

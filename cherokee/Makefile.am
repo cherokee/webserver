@@ -957,6 +957,30 @@ endif
 
 
 #
+# Encoder Brotli
+#
+if HAVE_BROTLI
+encoder_brotli = \
+encoder_brotli.h \
+encoder_brotli.c
+
+static_encoder_brotli_lib   = $(BROTLI_LIBS)
+static_encoder_brotli_flags = $(BROTLI_CFLAGS)
+
+libplugin_brotli_la_LDFLAGS = $(module_ldflags)
+libplugin_brotli_la_SOURCES = $(encoder_brotli)
+libplugin_brotli_la_CFLAGS  = $(BROTLI_CFLAGS)
+libplugin_brotli_la_LIBADD  = $(BROTLI_LIBS)
+
+if STATIC_ENCODER_BROTLI
+static_encoder_brotli_src = $(encoder_brotli)
+else
+dynamic_encoder_brotli_lib = libplugin_brotli.la
+endif
+endif
+
+
+#
 # Logger Custom
 #
 logger_custom = \
@@ -1268,7 +1292,8 @@ $(LIBSSL_CFLAGS) \
 $(static_handler_dbslayer_flags) \
 $(static_handler_streaming_flags) \
 $(static_encoder_gzip_flags) \
-$(static_encoder_deflate_flags)
+$(static_encoder_deflate_flags) \
+$(static_encoder_brotli_flags)
 
 libcherokee_server_la_LIBADD = \
 $(PTHREAD_LIBS) \
@@ -1283,6 +1308,7 @@ $(static_handler_dbslayer_lib) \
 $(static_handler_streaming_lib) \
 $(static_encoder_gzip_lib) \
 $(static_encoder_deflate_lib) \
+$(static_encoder_brotli_lib) \
 $(static_cryptor_libssl_lib) \
 $(LIBSSL_LIBS) \
 libcherokee-base.la
@@ -1581,6 +1607,7 @@ $(static_logger_combined_src) \
 \
 $(static_encoder_gzip_src) \
 $(static_encoder_deflate_src) \
+$(static_encoder_brotli_src) \
 \
 $(static_validator_pam_src) \
 $(static_validator_ldap_src) \
@@ -1793,6 +1820,7 @@ $(dynamic_handler_dbslayer_lib) \
 $(dynamic_handler_admin_lib) \
 $(dynamic_encoder_gzip_lib) \
 $(dynamic_encoder_deflate_lib) \
+$(dynamic_encoder_brotli_lib) \
 $(dynamic_logger_ncsa_lib) \
 $(dynamic_logger_custom_lib) \
 $(dynamic_logger_combined_lib) \

@@ -34,6 +34,7 @@ link:index.html[Index]
   . link:modules_encoders.html[Encoders]: Compression and filtering.
     - link:modules_encoders_gzip.html[gzip]: compress using gzip algorithm.
     - link:modules_encoders_deflate.html[deflate]: compress using deflate algorithm.
+    - link:modules_encoders_brotli.html[brotli]: compress using Brotli algorithm.
   . link:modules_loggers.html[Loggers]: Logging mechanisms.
     - link:modules_loggers_combined.html[Combined]: Combined Log Format.
     - link:modules_loggers_custom.html[Custom]: Customizable Format.

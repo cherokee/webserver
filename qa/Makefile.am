@@ -378,6 +378,10 @@ run-tests.py \
 373-Vary-Matrix.py \
 374-Flcache-Negotiation.py \
 375-Flcache-Concurrent.py \
+376-Brotli-Encoding.py \
+377-Brotli-Negotiation.py \
+378-Brotli-Invalid-Config.py \
+379-Brotli-Flcache.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

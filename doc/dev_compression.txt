@@ -86,9 +86,15 @@ responses.
   is kept for wire compatibility with existing `Content-Encoding:
   deflate` clients and tests.  Switching to the zlib wrapper is a
   separate compatibility decision.
-* **Brotli** and **Zstandard** are optional encoders documented in
-  their module pages; both use their libraries' streaming APIs with the
-  same `encode`/`sync_flush`/`flush` state machine.
+* **Brotli** (`encoder_brotli.c`, optional, `libbrotlienc` >= 1.0.9):
+  `BrotliEncoderCreateInstance()`, quality 0..11 default 5 and lgwin
+  10..24 default 22 in generic mode, `BROTLI_OPERATION_PROCESS` /
+  `_FLUSH` / `_FINISH`, priority 100.
+* **Zstandard** (`encoder_zstd.c`, optional, `libzstd` >= 1.4.0):
+  `ZSTD_createCCtx()`, level default 3 validated against
+  `ZSTD_minCLevel()`/`ZSTD_maxCLevel()`, `ZSTD_e_continue` / `e_flush`
+  / `e_end` loops until input is consumed and the return value is 0,
+  checksum off and no pledged source size, priority 90.
 
 [[negotiation]]
 == Accept-Encoding negotiation and Vary

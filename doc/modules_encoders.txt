@@ -22,6 +22,7 @@ This is the list of currently provided encoders:
 
 . link:modules_encoders_gzip.html[gzip]
 . link:modules_encoders_deflate.html[deflate]
+. link:modules_encoders_brotli.html[brotli]
 
 As you might have guessed from the list of acceptable settings, it is
 interesting to highlight that Cherokee supports negative encoding
