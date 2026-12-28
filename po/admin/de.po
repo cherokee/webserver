@@ -1,5 +1,5 @@
 # German translations for cherokee package.
-# Copyright (C) 2009-2014 Alvaro Lopez Ortega
+# Copyright (C) 2009-2026 Alvaro Lopez Ortega
 # This file is distributed under the same license as the cherokee package.
 # Authors.
 #   - unknown :(
