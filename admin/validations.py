@@ -461,3 +461,27 @@ def is_ciphersuites (value):
         if not CIPHERSUITES_RE.match (name):
             raise ValueError, _('Malformed TLS 1.3 cipher suite: %s') % name
     return value
+
+TLS_GROUP_RE = re.compile (r'^[A-Za-z0-9_.-]+$')
+
+def is_tls_groups (value):
+    """Colon-separated key-exchange group names.
+
+    An empty value leaves the TLS library default in place.  The names
+    are checked for shape only so new groups supported by the TLS
+    library do not need an admin update.
+    """
+    if not value:
+        return value
+    for name in value.split(':'):
+        if not TLS_GROUP_RE.match (name):
+            raise ValueError, _('Malformed TLS group name: %s') % name
+    return value
+
+def is_security_level (value):
+    """TLS security level, empty (library default) or an integer 0 to 5."""
+    if not value:
+        return value
+    if not re.match (r'^[0-5]$', value):
+        raise ValueError, _('TLS security level must be an integer from 0 to 5')
+    return value

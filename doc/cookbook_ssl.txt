@@ -207,6 +207,10 @@ options:
     and `protocol!TLSv1_3`. TLS 1.3 cipher suites are configured with
     `server!tls!ciphersuites`; the default is
     `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`.
+    Key-exchange groups and the OpenSSL security level are configured
+    server-wide with `server!tls!groups` and
+    `server!tls!security_level`; leaving them unset uses the TLS library
+    defaults.
 
   . The per-virtual-server `Ciphers` field (`ssl_ciphers`) controls
     TLS 1.2 and older cipher suites. The default list uses ECDHE and

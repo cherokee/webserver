@@ -213,7 +213,11 @@ startup without a password file and is usable with one (`347`).
 The TLS tests at 322 onward cover default protocol/cipher negotiation
 (`322`), SNI certificate and per-vserver cipher selection (`323`),
 client certificate modes (`324`), server-wide TLS configuration and
-startup validation (`325`), raw ClientHello policy enforcement (`326`),
+startup validation (`325`), server-wide key-exchange groups and
+security level (`359`: defaults, group restriction, security levels,
+invalid values, capability probing on older TLS libraries and a proxy
+check that the policy also reaches the upstream client context), raw ClientHello
+policy enforcement (`326`),
 malformed/truncated handshake, close_notify and abrupt-close robustness
 (`327`), handshake timeout (`328`), client-initiated renegotiation
 rejection (`329`), slow-reader backpressure/clean shutdown (`330`), the

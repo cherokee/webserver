@@ -1505,3 +1505,19 @@ e('SSL_SNI_SRV',
 e('SSL_CONNECT',
   title = "OpenSSL: cannot connect: %s",
   desc  = SYSTEM_ISSUE)
+
+e('SSL_GROUPS',
+  title = "OpenSSL: cannot set TLS group list '%s': %s",
+  desc  = "server!tls!groups must be a colon-separated list of key-exchange group names supported by the TLS library, such as X25519:P-256:P-384.")
+
+e('SSL_GROUPS_UNSUPPORTED',
+  title = "TLS group selection is not supported by the TLS library in use",
+  desc  = "server!tls!groups requires a TLS library with group list support (OpenSSL 1.0.2 or newer, or LibreSSL). Remove the setting or rebuild with a supported TLS library.")
+
+e('SSL_SECURITY_LEVEL',
+  title = "Invalid TLS security level '%s': expected an integer from 0 to 5",
+  desc  = "server!tls!security_level sets the OpenSSL security level for TLS handshakes. Valid values range from 0 (permissive) to 5 (strict); values outside that range or non-numeric values abort startup.")
+
+e('SSL_SECURITY_LEVEL_UNSUPPORTED',
+  title = "TLS security level configuration is not supported by the TLS library in use",
+  desc  = "server!tls!security_level requires a TLS library with security level support (OpenSSL 1.1.0 or newer, or LibreSSL 3.8 or newer). Remove the setting or rebuild with a supported TLS library.")

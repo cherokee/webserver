@@ -114,6 +114,26 @@
 # define CRYPTOR_HAS_TICKET_KEYS 0
 #endif
 
+/* Key-exchange group preferences exist since OpenSSL 1.0.2 and in
+ * LibreSSL; the API was renamed from curves to groups in 1.1.1. */
+#if defined(SSL_CTRL_SET_GROUPS_LIST)
+# define CRYPTOR_HAS_GROUPS 1
+# define cryptor_ctx_set_groups_list(ctx, list) SSL_CTX_set1_groups_list(ctx, list)
+#elif defined(SSL_CTRL_SET_CURVES_LIST)
+# define CRYPTOR_HAS_GROUPS 1
+# define cryptor_ctx_set_groups_list(ctx, list) SSL_CTX_set1_curves_list(ctx, list)
+#else
+# define CRYPTOR_HAS_GROUPS 0
+#endif
+
+/* Security levels exist since OpenSSL 1.1.0 and in LibreSSL 3.8. */
+#if (!defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10100000L) || \
+    (defined(LIBRESSL_VERSION_NUMBER) && LIBRESSL_VERSION_NUMBER >= 0x3080000fL)
+# define CRYPTOR_HAS_SECURITY_LEVEL 1
+#else
+# define CRYPTOR_HAS_SECURITY_LEVEL 0
+#endif
+
 /* Maximum passphrase length accepted from a password file.  TLS
  * libraries pass a 1024-byte buffer to the PEM password callback, which
  * must also hold the terminating NUL; 512 leaves ample margin. */
@@ -162,6 +182,7 @@ _free (cherokee_cryptor_libssl_t *cryp)
 	}
 
 	OPENSSL_cleanse (cryp->ticket_keys, sizeof (cryp->ticket_keys));
+	cherokee_buffer_mrproper (&cryp->groups);
 	cherokee_buffer_mrproper (&cryp->ticket_key_file);
 
 #if !CRYPTOR_OPENSSL_MODERN
@@ -189,6 +210,72 @@ _free (cherokee_cryptor_libssl_t *cryp)
 	cherokee_cryptor_free_base (CRYPTOR(cryp));
 	return ret_ok;
 }
+
+static ret_t
+apply_groups (SSL_CTX *context, cherokee_cryptor_libssl_t *cryp)
+{
+	char error[256];
+
+	if (cherokee_buffer_is_empty (&cryp->groups))
+		return ret_ok;
+
+#if CRYPTOR_HAS_GROUPS
+	if (cryptor_ctx_set_groups_list (context, cryp->groups.buf) != 1) {
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_GROUPS, cryp->groups.buf, error);
+		return ret_error;
+	}
+	return ret_ok;
+#else
+	LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_GROUPS_UNSUPPORTED);
+	return ret_error;
+#endif
+}
+
+
+static ret_t
+apply_security_level (SSL_CTX *context, cherokee_cryptor_libssl_t *cryp)
+{
+	if (cryp->security_level < 0)
+		return ret_ok;
+
+#if CRYPTOR_HAS_SECURITY_LEVEL
+	SSL_CTX_set_security_level (context, (int) cryp->security_level);
+	return ret_ok;
+#else
+	LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_SECURITY_LEVEL_UNSUPPORTED);
+	return ret_error;
+#endif
+}
+
+
+#if CRYPTOR_HAS_GROUPS
+static ret_t
+validate_groups (const char *groups)
+{
+	SSL_CTX *probe;
+	char     error[256];
+
+	probe = SSL_CTX_new (SSLv23_server_method());
+	if (probe == NULL) {
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		LOG_ERROR (CHEROKEE_ERROR_SSL_CREATE_CTX, error);
+		return ret_error;
+	}
+
+	if (cryptor_ctx_set_groups_list (probe, groups) != 1) {
+		OPENSSL_LAST_ERROR (error, sizeof (error));
+		LOG_CRITICAL (CHEROKEE_ERROR_SSL_GROUPS, groups, error);
+		SSL_CTX_free (probe);
+		return ret_error;
+	}
+
+	SSL_CTX_free (probe);
+	CLEAR_LIBSSL_ERRORS;
+	return ret_ok;
+}
+#endif
+
 
 static ret_t
 try_read_dh_param(cherokee_config_node_t  *conf,
@@ -490,6 +577,46 @@ _configure (cherokee_cryptor_t     *cryp,
 	ret_t                      ret;
 
 	UNUSED(srv);
+
+	/* Server-wide key-exchange groups and OpenSSL security level.
+	 * Both apply to every server and upstream client context. */
+	if (cherokee_config_node_read (conf, "groups", &buf) == ret_ok) {
+		cherokee_buffer_clean (&cryp_ssl->groups);
+		if (! cherokee_buffer_is_empty (buf)) {
+			ret = cherokee_buffer_add_buffer (&cryp_ssl->groups, buf);
+			if (ret != ret_ok)
+				return ret;
+		}
+	}
+
+	if (! cherokee_buffer_is_empty (&cryp_ssl->groups)) {
+#if CRYPTOR_HAS_GROUPS
+		ret = validate_groups (cryp_ssl->groups.buf);
+		if (ret != ret_ok)
+			return ret;
+#else
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_GROUPS_UNSUPPORTED);
+		return ret_error;
+#endif
+	}
+
+	if (cherokee_config_node_read (conf, "security_level", &buf) == ret_ok) {
+		if (! cherokee_buffer_is_empty (buf)) {
+			if ((buf->buf == NULL) || (buf->len != 1) ||
+			    (buf->buf[0] < '0') || (buf->buf[0] > '5')) {
+				LOG_CRITICAL (CHEROKEE_ERROR_SSL_SECURITY_LEVEL, buf->buf);
+				return ret_error;
+			}
+			cryp_ssl->security_level = (cint_t) (buf->buf[0] - '0');
+		}
+	}
+
+#if !CRYPTOR_HAS_SECURITY_LEVEL
+	if (cryp_ssl->security_level >= 0) {
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_SECURITY_LEVEL_UNSUPPORTED);
+		return ret_error;
+	}
+#endif
 
 	ret = try_read_dh_param (conf, &dh_param_2048, 2048);
 	if (ret != ret_ok)
@@ -1357,6 +1484,14 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	/* Never fall back to an interactive passphrase prompt. */
 	SSL_CTX_set_default_passwd_cb (n->context, no_passphrase_cb);
 	SSL_CTX_set_default_passwd_cb_userdata (n->context, NULL);
+
+	/* Server-wide key-exchange groups and security level. Every TLS
+	 * context gets the same values, so the SNI context switch cannot
+	 * change them; there are no per-virtual-server equivalents. */
+	if (apply_groups (n->context, CRYPTOR_SSL(cryp)) != ret_ok)
+		goto error;
+	if (apply_security_level (n->context, CRYPTOR_SSL(cryp)) != ret_ok)
+		goto error;
 
 	/* Setup DH parameters. Modern OpenSSL selects RFC 7919 groups when
 	 * no explicit length is configured. The legacy callback path is
@@ -2603,7 +2738,13 @@ _client_ctx_new (cherokee_cryptor_t                    *cryp,
 		goto error;
 	}
 
-	/* Same protocol policy and cipher suites as the server side */
+	/* Same group preference, security level, protocol policy and cipher
+	 * suites as the server side. */
+	if (apply_groups (n->context, CRYPTOR_SSL(cryp)) != ret_ok)
+		goto error;
+	if (apply_security_level (n->context, CRYPTOR_SSL(cryp)) != ret_ok)
+		goto error;
+
 	SSL_CTX_set_options (n->context, _protocol_options (cryp));
 
 	rc = SSL_CTX_set_cipher_list (n->context, CHEROKEE_CIPHERS_DEFAULT);
@@ -2913,6 +3054,8 @@ cherokee_cryptor_libssl_new (cherokee_cryptor_libssl_t **cryp)
 	if (ret != ret_ok)
 		return ret;
 
+	cherokee_buffer_init (&n->groups);
+	n->security_level       = -1;
 	cherokee_buffer_init (&n->ticket_key_file);
 	n->ticket_key_generate = false;
 	n->session_timeout     = CRYPTOR_SESSION_TIMEOUT_DEFAULT;

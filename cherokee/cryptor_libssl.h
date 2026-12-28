@@ -78,6 +78,8 @@
 
 typedef struct {
 	cherokee_cryptor_t          base;
+	cherokee_buffer_t           groups;
+	cint_t                      security_level; /* -1: TLS library default */
 	cherokee_buffer_t           ticket_key_file;
 	cherokee_boolean_t          ticket_key_generate;
 	cuint_t                     session_timeout;
