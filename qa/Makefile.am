@@ -373,6 +373,7 @@ tls_helpers.py \
 ocsp_helpers.py \
 wrappers.py \
 tools/stability.py \
+tools/compress_bench.py \
 tools/test_build.py \
 tools/test_stability.py \
 openssl.cnf \

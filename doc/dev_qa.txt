@@ -538,3 +538,27 @@ out-of-tree configure probes in temporary directories and checks option
 handling, beta version generation, static-module selection and
 compilation of the public headers; it copies an in-tree configured
 source to a temporary source tree when needed.
+
+[[compress_bench]]
+== Compression benchmark
+
+`qa/tools/compress_bench.py` is an opt-in benchmark tool for response
+compression, separate from the numbered tests and from `make check`.  It
+generates a deterministic corpus (tiny and typical HTML, 1 MiB text,
+incompressible binary and JPEG data, and a 10 MiB file), starts private
+workers with one encoder level at a time, and measures static HTTP/1.0,
+HTTP/1.1 chunked CGI and identity responses.  The JSON report records
+body and wire bytes, ratio, wall time, worker CPU time, peak RSS and
+first-body latency as medians over repeats:
+
+----
+cd qa
+./tools/compress_bench.py --label system-zlib --report bench.json
+./tools/compress_bench.py --codecs gzip --levels 1,6,9
+----
+
+Run it outside Valgrind and sanitizers; the worker is started without
+the QA wrapper.  `--skip-large` drops the 10 MiB fixture for quick
+checks.  Use the same tool and machine to compare codec versions,
+levels, zlib-ng compatibility builds in a temporary prefix, and the
+flush policy changes recorded in `doc/dev_compression.txt`.
