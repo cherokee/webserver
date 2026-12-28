@@ -27,16 +27,12 @@
 
 #include "connection.h"
 #include "connection-protected.h"
-#include "avl.h"
 #include "util.h"
+
+#include <limits.h>
 
 #define ENTRIES    "streaming"
 #define FLV_HEADER "FLV\x1\x1\0\0\0\x9\0\0\0\x9"
-
-
-/* Global 'stream rate' cache
- */
-static cherokee_avl_t _streaming_cache;
 
 
 PLUGIN_INFO_HANDLER_EASY_INIT (streaming, http_all_methods);
@@ -148,12 +144,15 @@ cherokee_handler_streaming_new (cherokee_handler_t      **hdl,
 	 */
 	cherokee_buffer_init (&n->local_file);
 
-	n->avformat      = NULL;
-	n->start         = -1;
-	n->start_flv     = false;
-	n->start_time    = -1;
-	n->auto_rate_bps = -1;
-	n->boost_until   = 0;
+	memset (&n->media_identity, 0, sizeof (n->media_identity));
+	memset (&n->media_info, 0, sizeof (n->media_info));
+	n->media_info.duration_us = CHEROKEE_MEDIA_DURATION_UNKNOWN;
+	n->media_identity_valid   = false;
+	n->start                  = -1;
+	n->start_flv              = false;
+	n->start_time             = -1;
+	n->auto_rate_bps          = -1;
+	n->boost_until            = 0;
 
 	/* Return the object
 	 */
@@ -220,48 +219,76 @@ error:
 
 
 static ret_t
-seek_mp3 (cherokee_handler_streaming_t *hdl)
+streaming_media_identity (cherokee_handler_streaming_t *hdl)
 {
-	int      re;
-	ret_t    ret;
-	long     timestamp;
-	AVPacket pkt;
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
 
-	/* Calculate timestamp
-	*/
-	timestamp = hdl->start_time * AV_TIME_BASE;
-
-	if (hdl->avformat->start_time != AV_NOPTS_VALUE) {
-		timestamp += hdl->avformat->start_time;
+	if (hdl->media_identity_valid) {
+		return ret_ok;
 	}
-
-	/* Seek
-	*/
-	re = av_seek_frame (hdl->avformat,         /* AVFormatContext  */
-	                    -1,                    /* Stream index     */
-	                    timestamp,             /* target timestamp */
-	                    AVSEEK_FLAG_BACKWARD); /* flags            */
-	if (re < 0) {
-		PRINT_MSG ("WARNING: Couldn't seek: %d\n", re);
+	if ((fhdl == NULL) || (fhdl->fd < 0)) {
+		return ret_error;
+	}
+	if (cherokee_media_identity_from_fd (fhdl->fd, &hdl->media_identity) != ret_ok) {
 		return ret_error;
 	}
 
-	/* Read Frame
-	*/
-	av_init_packet (&pkt);
-	av_read_frame (hdl->avformat, &pkt);
-	hdl->start = pkt.pos;
-	av_free_packet (&pkt);
+	hdl->media_identity_valid = true;
+	return ret_ok;
+}
 
-	/* Seek at the beginning of the frame
-	*/
-	TRACE(ENTRIES, "Seeking: %d\n", hdl->start);
 
-	ret = cherokee_handler_file_seek (hdl->handler_file, hdl->start);
-	if (unlikely (ret != ret_ok)) {
+static ret_t
+streaming_probe_media (cherokee_handler_streaming_t *hdl)
+{
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+
+	if ((fhdl == NULL) || (fhdl->fd < 0)) {
+		return ret_error;
+	}
+	if (streaming_media_identity (hdl) != ret_ok) {
+		return ret_error;
+	}
+	if (cherokee_media_probe (fhdl->fd, &hdl->media_identity, &hdl->media_info) != ret_ok) {
+		return ret_error;
+	}
+	if (! hdl->media_info.probed) {
 		return ret_error;
 	}
 
+	return ret_ok;
+}
+
+
+static ret_t
+streaming_seek_time (cherokee_handler_streaming_t *hdl,
+                     int64_t                      time_us,
+                     off_t                       *offset_out)
+{
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+	uint64_t                 offset;
+	ret_t                    ret;
+
+	if ((fhdl == NULL) || (fhdl->fd < 0) || (fhdl->info == NULL)) {
+		return ret_error;
+	}
+	if (streaming_media_identity (hdl) != ret_ok) {
+		return ret_error;
+	}
+
+	ret = cherokee_media_seek (fhdl->fd, &hdl->media_identity, time_us, &offset);
+	if (ret != ret_ok) {
+		return ret;
+	}
+
+	if ((fhdl->info->st_size <= 0) ||
+	    (offset >= (uint64_t)fhdl->info->st_size) ||
+	    ((uint64_t)(off_t)offset != offset))
+	{
+		return ret_error;
+	}
+
+	*offset_out = (off_t)offset;
 	return ret_ok;
 }
 
@@ -299,99 +326,43 @@ set_rate (cherokee_handler_streaming_t *hdl,
 
 
 static ret_t
-open_media_file (cherokee_handler_streaming_t *hdl)
-{
-	int re;
-
-	if (hdl->avformat != NULL)
-		return ret_ok;
-
-	/* Open the media stream
-	 */
-	TRACE(ENTRIES, "open_media_file %s\n", hdl->local_file.buf);
-	re = avformat_open_input (&hdl->avformat, hdl->local_file.buf, NULL, NULL);
-	if (re != 0) {
-		goto error;
-	}
-
-	/* Read the info
-	 */
-	re = avformat_find_stream_info (hdl->avformat, NULL);
-	if (re < 0) {
-		goto error;
-	}
-
-	return ret_ok;
-error:
-	if (hdl->avformat != NULL) {
-		TRACE(ENTRIES, "close_file (error) %s\n", hdl->local_file.buf);
-		avformat_close_input (&hdl->avformat);
-		hdl->avformat = NULL;
-	}
-
-	return ret_error;
-}
-
-
-static ret_t
 set_auto_rate (cherokee_handler_streaming_t *hdl)
 {
-	ret_t                  ret;
-	long                   rate;
-	long                   secs;
-	void                  *tmp    = NULL;
-	cherokee_connection_t *conn   = HANDLER_CONN(hdl);
+	int64_t                  rate;
+	int64_t                  secs;
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+	cherokee_connection_t   *conn = HANDLER_CONN(hdl);
 
-	/* Check the cache
-	 */
-	ret = cherokee_avl_get (&_streaming_cache, &hdl->local_file, &tmp);
-	if (ret == ret_ok) {
-		rate = POINTER_TO_INT(tmp);
-
-		if (rate <= 0)
-			return ret_ok;
-
-		return set_rate (hdl, conn, rate);
-	}
-
-	/* Open the media stream
-	 */
-	ret = open_media_file (hdl);
-	if (unlikely (ret != ret_ok)) {
+	if (streaming_probe_media (hdl) != ret_ok) {
 		return ret_error;
 	}
 
 	/* bits/s to bytes/s
 	 */
-	rate = (hdl->avformat->bit_rate / 8);
-	secs = (hdl->avformat->duration / AV_TIME_BASE);
+	rate = (hdl->media_info.bit_rate > 0) ? (hdl->media_info.bit_rate / 8) : 0;
+	secs = (hdl->media_info.duration_us > 0) ? (hdl->media_info.duration_us / 1000000) : 0;
 
-	TRACE(ENTRIES, "Duration: %d seconds\n", hdl->avformat->duration / AV_TIME_BASE);
-	TRACE(ENTRIES, "Rate: %d bps (%d bytes/s)\n", hdl->avformat->bit_rate, rate);
+	TRACE(ENTRIES, "Duration: %lld seconds\n", (long long)secs);
+	TRACE(ENTRIES, "Rate: %lld bps (%lld bytes/s)\n",
+	      (long long)hdl->media_info.bit_rate, (long long)rate);
 
-	/* Sanity Check
-	 */
-	if ((rate < 0) || (secs < 0)) {
-		return ret_error;
-	}
+	if (likely (secs > 0) && (fhdl->info != NULL)) {
+		int64_t tmp = (int64_t)(fhdl->info->st_size / secs);
 
-	if (likely (secs > 0)) {
-		long tmp;
-
-		tmp = (hdl->handler_file->info->st_size / secs);
 		if (tmp > rate) {
 			rate = tmp;
-			TRACE(ENTRIES, "New rate: %d bytes/s\n", rate);
+			TRACE(ENTRIES, "New rate: %lld bytes/s\n", (long long)rate);
 		}
 	}
 
-	ret = set_rate (hdl, conn, rate);
+	if (rate <= 0) {
+		return ret_ok;
+	}
+	if (rate > INT_MAX) {
+		rate = INT_MAX;
+	}
 
-	cherokee_avl_add (&_streaming_cache,
-	                  &hdl->local_file,
-	                  INT_TO_POINTER(rate));
-
-	return ret;
+	return set_rate (hdl, conn, (long)rate);
 }
 
 
@@ -462,15 +433,34 @@ cherokee_handler_streaming_init (cherokee_handler_streaming_t *hdl)
 		hdl->start_flv = true;
 
 	} else if ((is_mp3) && (hdl->start_time > 0)) {
-		ret = open_media_file (hdl);
+		off_t   offset;
+		int64_t time_us;
+
+		if (! (hdl->start_time >= 0) ||
+		    (hdl->start_time > (float)(INT64_MAX / 1000000)))
+		{
+			return ret_error;
+		}
+
+		ret = streaming_probe_media (hdl);
 		if (ret != ret_ok) {
 			return ret_error;
 		}
 
-		ret = seek_mp3 (hdl);
+		time_us = (int64_t)(hdl->start_time * 1000000.0);
+		ret = streaming_seek_time (hdl, time_us, &offset);
 		if (unlikely (ret != ret_ok)) {
 			goto out;
 		}
+
+		ret = cherokee_handler_file_seek (hdl->handler_file, offset);
+		if (unlikely (ret != ret_ok)) {
+			return ret_error;
+		}
+		if (lseek (hdl->handler_file->fd, offset, SEEK_SET) < 0) {
+			return ret_error;
+		}
+		hdl->start = offset;
 	}
 
 	/* Set the Bitrate limit
@@ -480,13 +470,6 @@ cherokee_handler_streaming_init (cherokee_handler_streaming_t *hdl)
 	}
 
 out:
-	/* Close our ffmpeg handle, all information has been gathered
-	 */
-	if (hdl->avformat != NULL) {
-		TRACE(ENTRIES, "close_file %s\n", hdl->local_file.buf);
-		avformat_close_input (&hdl->avformat);
-	}
-
 	return ret_ok;
 }
 
@@ -539,36 +522,6 @@ cherokee_handler_streaming_step (cherokee_handler_streaming_t *hdl,
 }
 
 
-/* Lock manager
- */
-
-#ifdef HAVE_PTHREAD
-static int ff_lockmgr(void **mutex, enum AVLockOp op)
-{
-	CHEROKEE_MUTEX_T(**pmutex) = (void*)mutex;
-
-	switch (op) {
-	case AV_LOCK_CREATE:
-		*pmutex = malloc(sizeof(**pmutex));
-		CHEROKEE_MUTEX_INIT(*pmutex, NULL);
-		break;
-	case AV_LOCK_OBTAIN:
-		CHEROKEE_MUTEX_LOCK(*pmutex);
-		break;
-	case AV_LOCK_RELEASE:
-		CHEROKEE_MUTEX_UNLOCK(*pmutex);
-		break;
-	case AV_LOCK_DESTROY:
-		CHEROKEE_MUTEX_DESTROY(*pmutex);
-		free(*pmutex);
-		break;
-	}
-
-	return 0;
-}
-#endif
-
-
 /* Library init function
  */
 static cherokee_boolean_t _streaming_is_init = false;
@@ -583,14 +536,7 @@ PLUGIN_INIT_NAME(streaming) (cherokee_plugin_loader_t *loader)
 	 */
 	cherokee_plugin_loader_load (loader, "file");
 
-	/* Initialize the global cache
+	/* Initialize the media probe cache
 	 */
-	cherokee_avl_init (&_streaming_cache);
-
-	/* Initialize FFMpeg
-	 */
-	av_register_all();
-#ifdef HAVE_PTHREAD
-	av_lockmgr_register(ff_lockmgr);
-#endif
+	cherokee_media_cache_init ();
 }

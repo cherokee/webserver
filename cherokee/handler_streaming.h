@@ -31,10 +31,7 @@
 #include "handler.h"
 #include "handler_file.h"
 #include "plugin_loader.h"
-
-#ifdef USE_FFMPEG
-# include <libavformat/avformat.h>
-#endif
+#include "media.h"
 
 /* Data types
  */
@@ -50,9 +47,9 @@ typedef struct {
 	cherokee_handler_t             handler;
 	cherokee_handler_file_t       *handler_file;
 	cherokee_buffer_t              local_file;
-#ifdef USE_FFMPEG
-	AVFormatContext               *avformat;
-#endif
+	cherokee_media_identity_t      media_identity;
+	cherokee_media_info_t          media_info;
+	cherokee_boolean_t             media_identity_valid;
 	cint_t                         auto_rate_bps;
 	off_t                          start;
 	cherokee_boolean_t             start_flv;
