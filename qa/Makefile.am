@@ -369,6 +369,9 @@ run-tests.py \
 359-TLS-Groups-SecurityLevel.py \
 360-Streaming-Range.py \
 361-Streaming-Seek.py \
+362-Streaming-Shaping.py \
+363-Streaming-Probe.py \
+364-Streaming-Config.py \
 http_backend.py \
 media_helpers.py \
 tls_backend.py \

@@ -44,11 +44,13 @@ def fail(message):
     raise CheckError(message)
 
 
-def run_configure(builddir, extra_args=(), expect_success=True, env=None):
+def run_configure(builddir, extra_args=(), expect_success=True, env=None,
+                  base_args=None):
     configure = os.path.join(CONFIGURE_SOURCE, "configure")
     if not os.path.exists(configure):
         fail("configure script is missing: %s" % configure)
-    cmd = [configure] + BASE_CONFIGURE_ARGS + list(extra_args)
+    base = BASE_CONFIGURE_ARGS if base_args is None else list(base_args)
+    cmd = [configure] + base + list(extra_args)
     run_env = os.environ.copy()
     if env:
         run_env.update(env)
@@ -408,6 +410,218 @@ def prepare_configure_source():
     return dest, tmp
 
 
+def _write_fake_ffmpeg (prefix, compiler, ar, versions):
+    inc = os.path.join (prefix, "include")
+    lib = os.path.join (prefix, "lib")
+    for sub in ("libavformat", "libavcodec", "libavutil"):
+        os.makedirs (os.path.join (inc, sub), exist_ok=True)
+    os.makedirs (lib, exist_ok=True)
+
+    avf = tuple (int (x) for x in versions["libavformat"].split (".")[:2])
+    avc = tuple (int (x) for x in versions["libavcodec"].split (".")[:2])
+    avu = tuple (int (x) for x in versions["libavutil"].split (".")[:2])
+
+    with open (os.path.join (inc, "libavformat", "avformat.h"), "w") as fh:
+        fh.write ("""#ifndef FAKE_AVFORMAT_H
+#define FAKE_AVFORMAT_H
+#include <stddef.h>
+#include <stdint.h>
+#define LIBAVFORMAT_VERSION_MAJOR %d
+#define LIBAVFORMAT_VERSION_MINOR %d
+#define AVSEEK_FLAG_BACKWARD 1
+typedef struct AVFormatContext AVFormatContext;
+int avformat_open_input (AVFormatContext **ps, const char *url, void *fmt, void *options);
+int avformat_find_stream_info (AVFormatContext *ic, void *options);
+int avformat_seek_file (AVFormatContext *s, int stream_index, long long min_ts, long long ts, long long max_ts, int flags);
+int av_seek_frame (AVFormatContext *s, int stream_index, long long timestamp, int flags);
+void avformat_flush (AVFormatContext *s);
+void avformat_close_input (AVFormatContext **s);
+#endif
+""" % avf)
+    with open (os.path.join (inc, "libavcodec", "avcodec.h"), "w") as fh:
+        fh.write ("""#ifndef FAKE_AVCODEC_H
+#define FAKE_AVCODEC_H
+#include <stddef.h>
+#define LIBAVCODEC_VERSION_MAJOR %d
+#define LIBAVCODEC_VERSION_MINOR %d
+typedef struct AVPacket AVPacket;
+AVPacket *av_packet_alloc (void);
+void av_packet_unref (AVPacket *pkt);
+void av_packet_free (AVPacket **pkt);
+#endif
+""" % avc)
+    with open (os.path.join (inc, "libavutil", "avutil.h"), "w") as fh:
+        fh.write ("""#ifndef FAKE_AVUTIL_H
+#define FAKE_AVUTIL_H
+#define LIBAVUTIL_VERSION_MAJOR %d
+#define LIBAVUTIL_VERSION_MINOR %d
+#endif
+""" % avu)
+
+    stub = os.path.join (prefix, "stub.c")
+    with open (stub, "w") as fh:
+        fh.write ("""#include <libavformat/avformat.h>
+#include <libavcodec/avcodec.h>
+int avformat_open_input (AVFormatContext **ps, const char *url, void *fmt, void *options) { return 0; }
+int avformat_find_stream_info (AVFormatContext *ic, void *options) { return 0; }
+int avformat_seek_file (AVFormatContext *s, int stream_index, long long min_ts, long long ts, long long max_ts, int flags) { return 0; }
+int av_seek_frame (AVFormatContext *s, int stream_index, long long timestamp, int flags) { return 0; }
+void avformat_flush (AVFormatContext *s) { }
+void avformat_close_input (AVFormatContext **s) { }
+AVPacket *av_packet_alloc (void) { return 0; }
+void av_packet_unref (AVPacket *pkt) { }
+void av_packet_free (AVPacket **pkt) { }
+""")
+    dummy = os.path.join (prefix, "dummy.c")
+    with open (dummy, "w") as fh:
+        fh.write ("int fake_dummy_symbol (void) { return 0; }\n")
+
+    objs = []
+    for name, src in (("libavformat", stub), ("libavcodec", dummy),
+                      ("libavutil", dummy)):
+        obj = os.path.join (prefix, name + ".o")
+        proc = subprocess.run ([compiler, "-std=c11", "-I", inc, "-c", src,
+                                "-o", obj], stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail ("fake %s compile failed: %s" % (name, proc.stdout))
+        objs.append ((name, obj))
+
+    for name, obj in objs:
+        proc = subprocess.run ([ar, "rcs", os.path.join (lib, name + ".a"),
+                                obj], stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True)
+        if proc.returncode != 0:
+            fail ("fake %s archive failed: %s" % (name, proc.stdout))
+
+
+def _write_fake_pkgconfig (path, prefix, versions):
+    script = """#!%s
+import sys, os
+versions = %r
+def parse(v):
+    return tuple(int(x) for x in v.split('.')[:2])
+def ge(a, b):
+    return parse(a) >= parse(b)
+args = sys.argv[1:]
+if not args:
+    sys.exit(1)
+cmd = args[0]
+if cmd == '--exists':
+    for spec in args[1:]:
+        if '>=' in spec:
+            name, ver = spec.split('>=', 1)
+            name = name.strip()
+            ver = ver.strip()
+            if name not in versions or not ge(versions[name], ver):
+                sys.exit(1)
+        elif spec not in versions:
+            sys.exit(1)
+    sys.exit(0)
+if cmd == '--cflags':
+    print('-I' + os.path.join(%r, 'include'))
+elif cmd == '--libs':
+    print('-L' + os.path.join(%r, 'lib') + ' -lavformat -lavcodec -lavutil')
+elif cmd == '--modversion':
+    for p in args[1:]:
+        print(versions[p])
+elif cmd in ('--atleast-pkgconfig-version', '--version'):
+    print('1.0')
+else:
+    sys.exit(0)
+""" % (sys.executable, versions, prefix, prefix)
+    with open (path, "w") as fh:
+        fh.write (script)
+    os.chmod (path, 0o755)
+
+
+def test_ffmpeg_probe():
+    compiler = find_compiler ([os.environ.get ("CC", "cc"), "cc",
+                               "clang", "gcc"])
+    ar = shutil.which ("ar")
+    if not compiler or not ar:
+        return
+
+    floors = {"libavformat": "59.27", "libavcodec": "59.37",
+              "libavutil": "57.28"}
+    auto_base = [a for a in BASE_CONFIGURE_ARGS if a != "--without-ffmpeg"]
+
+    with tempfile.TemporaryDirectory (prefix="cherokee_ffmpeg_probe_") as tmp:
+        prefix = os.path.join (tmp, "ffmpeg")
+        _write_fake_ffmpeg (prefix, compiler, ar, floors)
+
+        pc_ok = os.path.join (tmp, "pkg-config-ok")
+        _write_fake_pkgconfig (pc_ok, prefix, floors)
+        ok_env = {"PKG_CONFIG": pc_ok}
+
+        # Exact version floors are accepted through pkg-config.
+        builddir = os.path.join (tmp, "ok")
+        os.makedirs (builddir)
+        _, output = run_configure (
+            builddir, ["--with-ffmpeg=yes"], env=ok_env,
+            base_args=auto_base)
+        if "FFMpeg                yes (59.27 59.37 57.28)" not in output:
+            fail ("configure did not accept exact FFmpeg floors:\n%s" %
+                  output[-1500:])
+
+        # Manual --with-ffmpeg=DIR path accepts the same floors.
+        builddir = os.path.join (tmp, "manual")
+        os.makedirs (builddir)
+        _, output = run_configure (
+            builddir, ["--with-ffmpeg=" + prefix], base_args=auto_base)
+        if "FFMpeg                yes" not in output:
+            fail ("manual --with-ffmpeg did not accept fake prefix:\n%s" %
+                  output[-1500:])
+
+        # Static streaming module lands in the loader when FFmpeg is found.
+        builddir = os.path.join (tmp, "static")
+        os.makedirs (builddir)
+        run_configure (builddir,
+                       ["--with-ffmpeg=yes",
+                        "--enable-static-module=streaming"],
+                       env=ok_env, base_args=auto_base)
+        loader = open (os.path.join (builddir, "cherokee",
+                                     "loader.autoconf.h"),
+                       encoding="utf-8").read ()
+        if "cherokee_streaming_info" not in loader:
+            fail ("static streaming missing from loader")
+
+        # Older libraries are rejected: auto warns, explicit errors.
+        old = {"libavformat": "59.26", "libavcodec": "59.37",
+               "libavutil": "57.28"}
+        pc_old = os.path.join (tmp, "pkg-config-old")
+        _write_fake_pkgconfig (pc_old, prefix, old)
+        old_env = {"PKG_CONFIG": pc_old}
+
+        builddir = os.path.join (tmp, "old_auto")
+        os.makedirs (builddir)
+        _, output = run_configure (builddir, [], env=old_env,
+                                   base_args=auto_base)
+        if ("FFMpeg                no" not in output or
+            "disabling streaming handler" not in output):
+            fail ("auto mode did not disable old FFmpeg:\n%s" %
+                  output[-1500:])
+
+        builddir = os.path.join (tmp, "old_explicit")
+        os.makedirs (builddir)
+        _, output = run_configure (
+            builddir, ["--with-ffmpeg=yes"], expect_success=False,
+            env=old_env, base_args=auto_base)
+        if "need libavformat >= 59.27" not in output:
+            fail ("explicit old FFmpeg error lacks required floors:\n%s" %
+                  output[-1500:])
+
+        # Static streaming fails clearly when FFmpeg is unavailable.
+        builddir = os.path.join (tmp, "static_missing")
+        os.makedirs (builddir)
+        _, output = run_configure (
+            builddir, ["--enable-static-module=streaming"],
+            expect_success=False)
+        if "not available" not in output:
+            fail ("static streaming without FFmpeg was not rejected:\n%s" %
+                  output[-1500:])
+
+
 def test_static_modules():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_mod_") as tmp:
         # Exact selection: fcgi must not imply cgi, and repeated options
@@ -583,6 +797,7 @@ def main():
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
         ("openssl probe", test_openssl_probe),
+        ("ffmpeg probe", test_ffmpeg_probe),
         ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]

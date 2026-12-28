@@ -6,6 +6,7 @@ tests do not carry binary blobs.  When ffmpeg (or one of the encoders the
 fixtures need) is missing the tests skip cleanly.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -14,6 +15,10 @@ _SRC_VIDEO = ['-f', 'lavfi', '-i',
               'testsrc=size=160x120:rate=10:duration=2']
 _SRC_AUDIO = ['-f', 'lavfi', '-i',
               'sine=frequency=440:duration=2']
+_PACE_VIDEO = ['-f', 'lavfi', '-i',
+               'testsrc=size=160x120:rate=10:duration=8']
+_PACE_AUDIO = ['-f', 'lavfi', '-i',
+               'sine=frequency=440:duration=8']
 
 _H264_AAC = ['-c:v', 'libx264', '-preset', 'ultrafast',
              '-pix_fmt', 'yuv420p', '-g', '10',
@@ -36,6 +41,11 @@ MEDIA_FIXTURES = {
     'test.aac':        _SRC_AUDIO + ['-vn', '-c:a', 'aac', '-b:a', '64k',
                                      '-f', 'adts'],
     'test.m4a':        _SRC_AUDIO + ['-vn', '-c:a', 'aac', '-b:a', '64k'],
+    'test-pace.mp4':   _PACE_VIDEO + _PACE_AUDIO +
+                       ['-c:v', 'libx264', '-preset', 'ultrafast',
+                        '-pix_fmt', 'yuv420p', '-g', '20',
+                        '-b:v', '500k', '-maxrate', '500k', '-bufsize', '1000k',
+                        '-c:a', 'aac', '-b:a', '64k', '-shortest'],
 }
 
 NON_MEDIA_FIXTURES = {
@@ -127,6 +137,77 @@ def prepare_fixtures(test, www, dirname, names):
         paths[name] = path
 
     return paths
+
+
+def probe_format(ffprobe, path):
+    """Return (duration_us, bit_rate) from ffprobe's format section."""
+    proc = subprocess.run([ffprobe, '-v', 'error',
+                           '-show_entries', 'format=duration,bit_rate',
+                           '-of', 'json', path],
+                          stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE,
+                          universal_newlines=True)
+    if proc.returncode != 0:
+        raise AssertionError("ffprobe failed on %s: %s" %
+                             (path, proc.stderr.strip()))
+    fmt = json.loads(proc.stdout).get('format', {})
+    duration = fmt.get('duration')
+    bit_rate = fmt.get('bit_rate')
+    try:
+        duration_us = int(round(float(duration) * 1000000.0))
+    except (TypeError, ValueError):
+        duration_us = -1
+    try:
+        bit_rate = int(bit_rate)
+    except (TypeError, ValueError):
+        bit_rate = 0
+    return duration_us, bit_rate
+
+
+def expected_rates(ffprobe, path, factor=1.1, boost=5.0, rate_cap=0):
+    """Mirror the handler's pacing calculation from ffprobe metadata.
+
+    Returns a dict with size, avg_bps, pace (bytes/s), capacity (bytes)
+    and bucket_max (bytes), using the same clamps as the C code.
+    """
+    size = os.path.getsize(path)
+    duration_us, bit_rate = probe_format(ffprobe, path)
+
+    avg_bps = 0.0
+    if bit_rate > 0:
+        avg_bps = float(bit_rate)
+    if duration_us > 0 and size > 0:
+        computed = float(size) * 8.0 * 1000000.0 / float(duration_us)
+        if computed > avg_bps:
+            avg_bps = computed
+
+    pace = avg_bps / 8.0 * factor
+    if pace < 1.0:
+        pace = 1.0
+    if pace > float(1024 ** 3):
+        pace = float(1024 ** 3)
+    if rate_cap > 0:
+        cap_bytes = max(1, int(rate_cap) // 8)
+        if pace > cap_bytes:
+            pace = float(cap_bytes)
+    pace = max(1, int(pace))
+
+    capacity = boost * float(pace)
+    if capacity < 0.0:
+        capacity = 0.0
+    if capacity > float(2 * 1024 ** 3):
+        capacity = float(2 * 1024 ** 3)
+    capacity = int(capacity)
+
+    if capacity > 0:
+        bucket_max = capacity
+    else:
+        bucket_max = max(1, pace // 20)
+        if bucket_max > 16 * 1024 * 1024:
+            bucket_max = 16 * 1024 * 1024
+
+    return {'size': size, 'avg_bps': avg_bps, 'pace': pace,
+            'capacity': capacity, 'bucket_max': bucket_max}
 
 
 def check_offset_time(ffprobe, path, offset, target, tolerance=0.25):
