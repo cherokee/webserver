@@ -132,6 +132,7 @@ dev_debug.html \
 dev_cherokee.conf.html \
 dev_qa.html \
 dev_code.html \
+dev_streaming.html \
 dev_quickstart.html \
 dev_ctk.html
 

@@ -68,6 +68,10 @@ several tools and libraries.
   GeoIP and FFmpeg are detected automatically; a missing auto-detected
   dependency disables its feature with a warning, while an explicit
   `--with-...` request that cannot be built fails configure. The
-  streaming handler requires FFmpeg 5.1 or newer; `--with-ffmpeg=DIR`
-  points configure at a non-standard include/library prefix and fails
-  if the libraries are missing or older than the required versions.
+  streaming handler requires FFmpeg 5.1 or newer; without it the
+  streaming plugin is omitted and the rest of the server is still
+  built. `--with-ffmpeg=DIR` points configure at a non-standard
+  include/library prefix and fails if the libraries are missing or
+  older than the required versions. The streaming QA fixtures also
+  need the `ffmpeg` and `ffprobe` command line tools with the encoders
+  listed by `qa/media_helpers.py`; tests skip cleanly when absent.

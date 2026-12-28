@@ -92,6 +92,46 @@ Key areas inside `cherokee/`:
 - Front-line cache lookup (`avl_flcache.c`) is a single locked AVL walk: `cmp_encoding(..., skip_identity=true)` rejects unencoded nodes while searching for an encoded variant that matches `Accept-Encoding`, and `cherokee_avl_flcache_get()` remembers the first matching identity node as a fallback.  Do not restore the old immediate match for an unencoded node, which could serve the uncompressed cached entry while a compressed variant exists.  The node-to-node encoding ordering used by tree insertion stays unchanged.
 - The kqueue fd-poll backend caches readiness in `fdevents[]`. `_watch()` must discard the previous watch's event bits even when `kevent()` returns 0 (timeout); otherwise polling connections are reactivated on stale readiness and their timeouts are continuously refreshed. `event_fds` tracks the last watch's fds so this clear is O(events), not a full `system_nfiles` memset.
 
+## Streaming handler
+
+- `cherokee/handler_streaming.c` is a media-aware wrapper over the
+  `file` handler; `cherokee/media.c` owns probing, the probe cache and
+  keyframe seek mapping. The design reference is `doc/dev_streaming.txt`.
+- Probe and seek use a custom `pread()` AVIO over the handler's open
+  `fd` with a private position; never `lseek()` or `dup()` the serving
+  fd. Demuxers are restricted to `mov,matroska,ogg,mp3,flac,wav,aac`,
+  nested protocols are denied, `enable_drefs=0`, and probesize,
+  analyzeduration and stream count are capped. No path string goes to
+  FFmpeg.
+- The probe cache is a mutex-protected LRU of value copies (512 entries,
+  4 MiB) keyed by `(dev, ino, size, mtime seconds)`. Positive and
+  negative results share the cache; `cherokee_media_probe()` returns
+  `ret_ok` with `probed == false` for a cached negative result. FFmpeg
+  calls never run under the cache lock; concurrent cold misses may
+  duplicate one bounded probe.
+- HTTP rules: a valid `Range` header wins over `?t=`; `?t=` uses a
+  strict decimal seconds parser (malformed is 400, past duration or
+  unmappable is 416), `OPTIONS`/304/plain `HEAD` never probe, and
+  `HEAD ?t=` computes headers from the probe without a body. Media
+  responses set `hsupport_no_encoding` and stay identity. Streaming
+  always sets `fhdl->bypass_iocache` and sets `disable_sendfile` when
+  `rate` or `?t=` is active; `rate = 0` without `?t=` keeps the normal
+  file/sendfile path.
+- Shaping config: `rate` (boolean), `rate_factor` (1.0-10.0, default
+  1.1), `rate_boost` (0-600 seconds of media, default 5, 0 means no
+  burst), `rate_cap` (0..INT_MAX bits/s, default 0). Invalid values use
+  the appended `CHEROKEE_ERROR_HANDLER_STREAMING_*` IDs and abort
+  configuration. Pacing is a `uint64_t` token bucket with overflow-safe
+  split multiply/divide; when tokens are insufficient the handler sets
+  `conn->limit_blocked_until` and returns `ret_eagain` without sleeping a
+  worker thread, letting the thread limiter retire and re-inject it.
+  `cherokee_thread_inject_active_connection()` and the retirement path
+  refresh the connection timeout so waiting is not treated as idle.
+- The streaming QA suite is tests 360-364 plus `qa/media_helpers.py`.
+  Fixtures need the `ffmpeg`/`ffprobe` CLI and skip cleanly when it or the
+  streaming plugin is missing. Pacing tests use a one-thread private
+  worker, set `wrapper_sensitive = True` and `proxy_suitable = False`.
+
 ## C style and buffer rules
 
 - Follow local C style: tabs with 8-column indentation, declarations near top of block, `ret_t` returns (`ret_ok == 0`; errors negative such as `ret_nomem`, `ret_error`), `unlikely()`/`likely()` for branch hints, early returns on errors, `TRACE(ENTRIES, ...)` for optional tracing, and `SHOULDNT_HAPPEN`/`RET_UNKNOWN` conventions.
