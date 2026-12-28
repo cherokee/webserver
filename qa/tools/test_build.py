@@ -153,6 +153,18 @@ def test_configure_options():
                 fail("add_user_group did not append configured user/group")
             if "mime!application/x-javascript!extensions = js,mjs" not in sample:
                 fail("default configuration does not map .mjs to JavaScript")
+            for mapping in (
+                    "mime!audio/aac!extensions = aac",
+                    "mime!audio/flac!extensions = flac",
+                    "mime!audio/mp4!extensions = m4a",
+                    "mime!audio/ogg!extensions = ogg,oga,opus",
+                    "mime!video/x-m4v!extensions = m4v",
+                    "mime!video/x-matroska!extensions = mkv"):
+                if mapping not in sample:
+                    fail("default configuration lacks %s" % mapping)
+            if "mime!application/x-flac" in sample or \
+               "mime!audio/mpeg!extensions = mpga,mpega,mp2,mp3,m4a" in sample:
+                fail("default configuration still has stale media mappings")
 
         script = os.path.join(builddir, "cherokee-config")
         def run_config_script(*args):
