@@ -79,6 +79,32 @@
 # define CRYPTOR_DH_AUTO 0
 #endif
 
+/* Diffie-Hellman can be compiled out of OpenSSL (OPENSSL_NO_DH). */
+#if defined(OPENSSL_NO_DH)
+# define CRYPTOR_HAS_DH 0
+#else
+# define CRYPTOR_HAS_DH 1
+#endif
+
+/* OpenSSL 3.0 and newer configure DH parameters through EVP_PKEY
+ * (SSL_CTX_set0_tmp_dh_pkey). The low-level DH API and the embedded
+ * parameter sets are kept for OpenSSL 1.0.x/1.1.x and LibreSSL. */
+#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x30000000L
+# define CRYPTOR_OPENSSL_3 1
+#else
+# define CRYPTOR_OPENSSL_3 0
+#endif
+
+#if CRYPTOR_HAS_DH
+# if CRYPTOR_OPENSSL_3
+#  define CRYPTOR_DH_PARAM_TYPE EVP_PKEY
+#  define cryptor_dh_param_free EVP_PKEY_free
+# else
+#  define CRYPTOR_DH_PARAM_TYPE DH
+#  define cryptor_dh_param_free DH_free
+# endif
+#endif
+
 /* Client session caching helpers (SSL_SESSION_dup, is_resumable) exist
  * since OpenSSL 1.1.1. */
 #if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x10101000L
@@ -144,13 +170,22 @@ static pthread_mutex_t *locks;
 static size_t           locks_num;
 #endif
 
+#if CRYPTOR_HAS_DH
+# if CRYPTOR_OPENSSL_3
+static EVP_PKEY *dh_param_2048 = NULL;
+static EVP_PKEY *dh_param_4096 = NULL;
+# else
 static DH *dh_param_2048 = NULL;
 static DH *dh_param_4096 = NULL;
+# endif
+#endif
 
 #include "cryptor_libssl_compat.h"
 
+#if CRYPTOR_HAS_DH && !CRYPTOR_OPENSSL_3
 #include "cryptor_libssl_dh_2048.c"
 #include "cryptor_libssl_dh_4096.c"
+#endif
 
 #define CLEAR_LIBSSL_ERRORS                                             \
 	do {                                                            \
@@ -169,17 +204,19 @@ static DH *dh_param_4096 = NULL;
 static ret_t
 _free (cherokee_cryptor_libssl_t *cryp)
 {
+#if CRYPTOR_HAS_DH
 	/* DH Parameters
 	 */
 	if (dh_param_2048 != NULL) {
-		DH_free (dh_param_2048);
+		cryptor_dh_param_free (dh_param_2048);
 		dh_param_2048 = NULL;
 	}
 
 	if (dh_param_4096 != NULL) {
-		DH_free (dh_param_4096);
+		cryptor_dh_param_free (dh_param_4096);
 		dh_param_4096 = NULL;
 	}
+#endif
 
 	OPENSSL_cleanse (cryp->ticket_keys, sizeof (cryp->ticket_keys));
 	cherokee_buffer_mrproper (&cryp->groups);
@@ -277,15 +314,40 @@ validate_groups (const char *groups)
 #endif
 
 
+#if !CRYPTOR_HAS_DH
 static ret_t
-try_read_dh_param(cherokee_config_node_t  *conf,
-                  DH                     **dh,
-                  int                      bitsize)
+check_dh_params_supported (cherokee_config_node_t *conf)
+{
+	cherokee_buffer_t *buf;
+	static const char *keys[] = { "dh_param2048", "dh_param4096" };
+	size_t             i;
+
+	for (i = 0; i < sizeof (keys) / sizeof (keys[0]); i++) {
+		if ((cherokee_config_node_read (conf, keys[i], &buf) == ret_ok) &&
+		    (! cherokee_buffer_is_empty (buf)))
+		{
+			LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_DH_UNSUPPORTED);
+			return ret_error;
+		}
+	}
+
+	return ret_ok;
+}
+#else
+
+static ret_t
+try_read_dh_param (cherokee_config_node_t  *conf,
+                   CRYPTOR_DH_PARAM_TYPE **dh,
+                   int                      bitsize)
 {
 	ret_t              ret;
 	cherokee_buffer_t *buf;
-	FILE              *paramfile = NULL;
 	cherokee_buffer_t  confentry = CHEROKEE_BUF_INIT;
+#if CRYPTOR_OPENSSL_3
+	BIO               *bio = NULL;
+#else
+	FILE              *paramfile = NULL;
+#endif
 
 	cherokee_buffer_add_va (&confentry, "dh_param%d", bitsize);
 
@@ -297,6 +359,24 @@ try_read_dh_param(cherokee_config_node_t  *conf,
 		goto out;
 	}
 
+#if CRYPTOR_OPENSSL_3
+	/* Read the file into an EVP_PKEY for SSL_CTX_set0_tmp_dh_pkey() */
+	bio = BIO_new_file (buf->buf, "r");
+	if (bio == NULL) {
+		TRACE(ENTRIES, "Cannot open file %s\n", buf->buf);
+		ret = ret_file_not_found;
+		goto out;
+	}
+
+	*dh = PEM_read_bio_Parameters (bio, NULL);
+	if ((*dh == NULL) || (EVP_PKEY_is_a (*dh, "DH") != 1)) {
+		EVP_PKEY_free (*dh);
+		*dh = NULL;
+		TRACE(ENTRIES, "Failed to load DH PEM %s\n", buf->buf);
+		ret = ret_error;
+		goto out;
+	}
+#else
 	/* Read the file
 	 */
 	paramfile = fopen (buf->buf, "r");
@@ -314,20 +394,26 @@ try_read_dh_param(cherokee_config_node_t  *conf,
 		ret = ret_error;
 		goto out;
 	}
+#endif
 
 	ret = ret_ok;
 
 out:
 	/* Clean up
 	 */
-	if (paramfile != NULL) {
+#if CRYPTOR_OPENSSL_3
+	if (bio != NULL)
+		BIO_free (bio);
+#else
+	if (paramfile != NULL)
 		fclose (paramfile);
-	}
+#endif
 
 	cherokee_buffer_mrproper (&confentry);
 	return ret;
 }
 
+#if !CRYPTOR_OPENSSL_3
 static ret_t
 ensure_dh_param (int bitsize)
 {
@@ -353,6 +439,36 @@ ensure_dh_params (void)
 		return ret_error;
 
 	return ret_ok;
+}
+#endif
+#endif /* !CRYPTOR_OPENSSL_3 */
+#endif /* CRYPTOR_HAS_DH */
+
+#if CRYPTOR_HAS_DH && CRYPTOR_OPENSSL_3
+static EVP_PKEY *
+get_ffdhe_param (int bitsize)
+{
+	EVP_PKEY_CTX *pctx;
+	EVP_PKEY     *pkey = NULL;
+	const char   *group;
+
+	group = (bitsize == 2048) ? "ffdhe2048" : "ffdhe4096";
+
+	pctx = EVP_PKEY_CTX_new_from_name (NULL, "DH", NULL);
+	if (pctx == NULL)
+		return NULL;
+
+	if ((EVP_PKEY_paramgen_init (pctx) <= 0) ||
+	    (EVP_PKEY_CTX_set_group_name (pctx, group) <= 0) ||
+	    (EVP_PKEY_paramgen (pctx, &pkey) <= 0))
+	{
+		EVP_PKEY_free (pkey);
+		EVP_PKEY_CTX_free (pctx);
+		return NULL;
+	}
+
+	EVP_PKEY_CTX_free (pctx);
+	return pkey;
 }
 #endif
 
@@ -618,6 +734,7 @@ _configure (cherokee_cryptor_t     *cryp,
 	}
 #endif
 
+#if CRYPTOR_HAS_DH
 	ret = try_read_dh_param (conf, &dh_param_2048, 2048);
 	if (ret != ret_ok)
 		return ret;
@@ -625,6 +742,11 @@ _configure (cherokee_cryptor_t     *cryp,
 	ret = try_read_dh_param (conf, &dh_param_4096, 4096);
 	if (ret != ret_ok)
 		return ret;
+#else
+	ret = check_dh_params_supported (conf);
+	if (ret != ret_ok)
+		return ret;
+#endif
 
 	/* Shared session ticket keys and session timeout.  Only the
 	 * settings are read here; the key file is loaded (or created) on
@@ -675,7 +797,7 @@ _configure (cherokee_cryptor_t     *cryp,
 	 * handshakes, so prepare them once before worker threads start. On
 	 * modern OpenSSL the automatic selection is used unless an explicit
 	 * length is configured, so defer embedded parameter creation. */
-#if !CRYPTOR_DH_AUTO
+#if CRYPTOR_HAS_DH && !CRYPTOR_OPENSSL_3 && !CRYPTOR_DH_AUTO
 	return ensure_dh_params ();
 #else
 	return ret_ok;
@@ -905,7 +1027,7 @@ openssl_sni_servername_cb (SSL *ssl, int *ad, void *arg)
 }
 #endif
 
-#if !CRYPTOR_DH_AUTO
+#if CRYPTOR_HAS_DH && !CRYPTOR_OPENSSL_3 && !CRYPTOR_DH_AUTO
 static DH *
 tmp_dh_cb (SSL *ssl, int export, int keylen)
 {
@@ -1494,9 +1616,64 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		goto error;
 
 	/* Setup DH parameters. Modern OpenSSL selects RFC 7919 groups when
-	 * no explicit length is configured. The legacy callback path is
-	 * only meaningful for OpenSSL versions without automatic DH.
+	 * no explicit length is configured and takes explicit parameters as
+	 * EVP_PKEY (ffdhe groups unless a custom PEM file is configured).
+	 * Older OpenSSL and LibreSSL keep the legacy callback path.
 	 */
+#if !CRYPTOR_HAS_DH
+	if ((vsrv->ssl_dh_length == 2048) || (vsrv->ssl_dh_length == 4096)) {
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_DH_UNSUPPORTED);
+		goto error;
+	}
+	if (vsrv->ssl_dh_length != 0) {
+		LOG_WARNING (CHEROKEE_ERROR_SSL_DH_LENGTH, (int) vsrv->ssl_dh_length);
+	}
+#elif CRYPTOR_OPENSSL_3
+	if ((vsrv->ssl_dh_length == 2048) || (vsrv->ssl_dh_length == 4096)) {
+		EVP_PKEY *pkey;
+
+		if (vsrv->ssl_dh_length == 2048) {
+			if (dh_param_2048 != NULL) {
+				pkey = dh_param_2048;
+				if (EVP_PKEY_up_ref (pkey) != 1) {
+					LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+					goto error;
+				}
+			} else {
+				pkey = get_ffdhe_param (2048);
+			}
+		} else {
+			if (dh_param_4096 != NULL) {
+				pkey = dh_param_4096;
+				if (EVP_PKEY_up_ref (pkey) != 1) {
+					LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+					goto error;
+				}
+			} else {
+				pkey = get_ffdhe_param (4096);
+			}
+		}
+
+		if (pkey == NULL) {
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+
+		if (SSL_CTX_set0_tmp_dh_pkey (n->context, pkey) != 1) {
+			EVP_PKEY_free (pkey);
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+	} else {
+		if (vsrv->ssl_dh_length != 0) {
+			LOG_WARNING (CHEROKEE_ERROR_SSL_DH_LENGTH, (int) vsrv->ssl_dh_length);
+		}
+		if (SSL_CTX_set_dh_auto (n->context, 1) != 1) {
+			LOG_ERROR_S (CHEROKEE_ERROR_SSL_DH);
+			goto error;
+		}
+	}
+#else
 	if ((vsrv->ssl_dh_length == 2048) || (vsrv->ssl_dh_length == 4096)) {
 		DH *dh;
 
@@ -1522,6 +1699,7 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 		SSL_CTX_set_tmp_dh_callback (n->context, tmp_dh_cb);
 #endif
 	}
+#endif
 
 	/* Set ecliptic curve key parameters
 	 */
@@ -1552,7 +1730,9 @@ _vserver_new (cherokee_cryptor_t          *cryp,
 	options = _protocol_options (cryp);
 
 #if !CRYPTOR_OPENSSL_MODERN
+# if CRYPTOR_HAS_DH
 	options |= SSL_OP_SINGLE_DH_USE;
+# endif
 # ifdef SSL_OP_SINGLE_ECDH_USE
 	options |= SSL_OP_SINGLE_ECDH_USE;
 # endif

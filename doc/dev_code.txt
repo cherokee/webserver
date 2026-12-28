@@ -293,11 +293,21 @@ Policy notes that are easy to get wrong:
   `cherokee_socket_t.blocking`; the thread loop applies it with
   `conn_set_mode_from_socket()`. `phase_shutdown` waits for an FD event
   only after `conn_op_tls_shutdown_wait` is set.
-* DH group selection is automatic on OpenSSL versions with
-  `SSL_CTRL_SET_DH_AUTO`; explicit `ssl_dh_length` values 2048/4096
-  create embedded (or configured) parameters at startup. 512/1024-bit
-  parameters were removed. `ssl_client_certs=accept|require` requires a
-  CA list; `tolerate` accepts any certificate and does not.
+* DH: automatic group selection uses `SSL_CTX_set_dh_auto()` on OpenSSL
+  1.1+ (and the legacy callback on older OpenSSL/LibreSSL). Explicit
+  `ssl_dh_length` values 2048/4096 use configured `server!tls!dh_param*`
+  files or the embedded parameters on OpenSSL 1.0.x/1.1.x and LibreSSL;
+  on OpenSSL 3.0+ the deprecated low-level DH API and embedded parameter
+  sets are not compiled: configured PEM files are read with
+  `PEM_read_bio_Parameters()` and both configured and default explicit
+  parameters are installed as EVP_PKEY with `SSL_CTX_set0_tmp_dh_pkey()`
+  (ffdhe2048/ffdhe4096 named groups via `EVP_PKEY_paramgen`). OpenSSL
+  builds with `OPENSSL_NO_DH` compile out all DH code and reject
+  configured `dh_param*` files and explicit `ssl_dh_length` values
+  2048/4096 at startup with `SSL_DH_UNSUPPORTED`; 512/1024 still warn
+  and fall back to automatic selection.
+  `ssl_client_certs=accept|require` requires a CA list; `tolerate`
+  accepts any certificate and does not.
 * TLS observability: once the handshake succeeds `cryptor_libssl.c`
   (`fill_tls_info()`) records the protocol, cipher, SNI name,
   `SSL_session_reused`, the client certificate subject and its

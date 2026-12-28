@@ -38,6 +38,25 @@ class Test (TestBase):
         except Exception:
             return False
 
+    def _dh_supported (self):
+        """Return True/False for server DH support, None on other errors.
+
+        Older or OPENSSL_NO_DH builds reject explicit DH configuration
+        with a specific error; those builds must skip the positive DH
+        cases and check the rejection paths instead.
+        """
+        with LocalServer ("", "vserver!1!ssl_dh_length = 2048") as srv:
+            if srv.try_check (
+                    lambda p: self._handshake (
+                        p, ciphers="DHE-RSA-AES128-GCM-SHA256",
+                        max_version=ssl.TLSVersion.TLSv1_2
+                    )[1] == "DHE-RSA-AES128-GCM-SHA256"):
+                return True
+            out = srv.output ().lower ()
+        if "not supported by the tls library" in out:
+            return False
+        return None
+
     def Run (self, host, port):
         # Protocols older than TLS 1.2 are rejected by default.
         if not self._pipe_with_worker (
@@ -60,16 +79,41 @@ class Test (TestBase):
                 return -1
 
         # Explicit 2048-bit DH parameters and unsupported 512-bit values
-        # (which fall back to automatic selection) both work.
+        # (which fall back to automatic selection) both work; a build
+        # compiled without DH must reject explicit DH configuration.
         if self._client_supports_cipher ("DHE-RSA-AES128-GCM-SHA256"):
-            for dh_len in ("2048", "512"):
+            dh_supported = self._dh_supported ()
+            if dh_supported is None:
+                return -1
+            if dh_supported:
+                for dh_len in ("2048", "512"):
+                    if not self._pipe_with_worker (
+                            "",
+                            "vserver!1!ssl_dh_length = %s" % dh_len,
+                            lambda p: self._handshake (
+                                p, ciphers="DHE-RSA-AES128-GCM-SHA256",
+                                max_version=ssl.TLSVersion.TLSv1_2
+                            )[1] == "DHE-RSA-AES128-GCM-SHA256"):
+                        return -1
+
+                # Custom DH parameters from server!tls!dh_param2048 are used
+                # by explicit 2048-bit virtual servers on every TLS backend.
                 if not self._pipe_with_worker (
-                        "",
-                        "vserver!1!ssl_dh_length = %s" % dh_len,
+                        "server!tls!dh_param2048 = %s" % SSL_DH_PARAMS_FILE,
+                        "vserver!1!ssl_dh_length = 2048",
                         lambda p: self._handshake (
                             p, ciphers="DHE-RSA-AES128-GCM-SHA256",
                             max_version=ssl.TLSVersion.TLSv1_2
                         )[1] == "DHE-RSA-AES128-GCM-SHA256"):
+                    return -1
+            else:
+                rc, out = self._run_failure (
+                    "", "vserver!1!ssl_dh_length = 2048")
+                if (rc is None) or (rc == 0) or ("Diffie-Hellman" not in out):
+                    return -1
+                rc, out = self._run_failure (
+                    "server!tls!dh_param2048 = %s" % SSL_DH_PARAMS_FILE, "")
+                if (rc is None) or (rc == 0) or ("Diffie-Hellman" not in out):
                     return -1
 
         # Configuration errors are detected at startup.

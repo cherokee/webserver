@@ -1521,3 +1521,7 @@ e('SSL_SECURITY_LEVEL',
 e('SSL_SECURITY_LEVEL_UNSUPPORTED',
   title = "TLS security level configuration is not supported by the TLS library in use",
   desc  = "server!tls!security_level requires a TLS library with security level support (OpenSSL 1.1.0 or newer, or LibreSSL 3.8 or newer). Remove the setting or rebuild with a supported TLS library.")
+
+e('SSL_DH_UNSUPPORTED',
+  title = "Diffie-Hellman parameters are not supported by the TLS library in use",
+  desc  = "This build links against a TLS library compiled without Diffie-Hellman support (OPENSSL_NO_DH). Remove server!tls!dh_param2048 and server!tls!dh_param4096 and explicit vserver!N!ssl_dh_length values, or rebuild with a TLS library that supports DH.")
