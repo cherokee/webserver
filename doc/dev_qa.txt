@@ -228,7 +228,9 @@ redirect tests `333` (HSTS: 308, redirect port across multiple binds,
 (only-secure rules: 308 to the TLS listener, original URL preserved after
 a custom document root) run their own plain and TLS listeners; `335`
 checks TLS 1.2 session-ID and TLS 1.3 ticket resumption with the Python
-client; `336` checks the `tls_*` custom log tokens (protocol, cipher,
+client (TLS 1.3 is skipped when the server does not support it or, on
+LibreSSL, sends no ticket; a missing ticket on any other TLS 1.3 library
+fails the test); `336` checks the `tls_*` custom log tokens (protocol, cipher,
 SNI, resumption, client certificate verify and subject, transport) and
 `337` the TLS fields of the server-info connection list. `338` drives
 the handshake failure classes (protocol mismatch, ALPN, no shared
@@ -237,8 +239,11 @@ log rate limit. The upstream TLS tests use `qa/tls_backend.py` (a
 threaded TLS HTTP or SCGI back end that records SNI names, the
 selected ALPN protocol and session resumption): `339` covers the
 verified proxy path over an IP source and a DNS source,
-`X-Forwarded-Proto`, the HTTP/1.1 ALPN offer and TLS session resumption;
-`340` covers unknown issuer, host name mismatch, protocol policy, mutual
+`X-Forwarded-Proto`, the HTTP/1.1 ALPN offer and TLS session resumption
+(upstream TLS 1.2 is forced when TLS 1.3 is unavailable or the library
+is LibreSSL, which sends no TLS 1.3 tickets; a missing ticket on any
+other TLS 1.3 library fails the test); `340` covers unknown issuer, host name
+mismatch, protocol policy, mutual
 TLS, `tls_verify = 0` and the startup validation errors; `341` drives
 an SCGI back end over TLS through the shared source connection path;
 `342` covers server-side ALPN negotiation (no ALPN, `http/1.1`,
@@ -254,7 +259,11 @@ throwaway CA/leaf PKI and runs `openssl ocsp` as the local responder;
 it probes readiness with a real OCSP request because `openssl ocsp`
 exits on an empty connection. `345` covers shared TLS ticket keys
 (`server!tls!ticket_key_file`) across `LocalServer.restart()` for TLS
-1.2 and TLS 1.3, rotation by replacing the file, the per-worker default
+1.2 and TLS 1.3 (falling back to TLS 1.2 for the later cases when the
+server does not support TLS 1.3 or, on LibreSSL, sends no TLS 1.3
+tickets; a missing ticket on any other TLS 1.3 library fails the
+test), rotation by replacing the file, the
+per-worker default
 without a key file, `ticket_key_generate` (mode 0600, exact library
 length, never overwritten), the loose-permission warning and
 `server!tls!session_timeout` (ticket lifetime hint). `346` covers the
@@ -314,6 +323,11 @@ Client side:
 - `connect(host, port, sni=, verify=, ca_file=, cert=, min_version=,
   max_version=, ciphers=, alpn=, timeout=)` opens a TLS client with that
   context instead of hand-rolled `SSLContext` code.
+- `tls13_supported(port)` returns whether the server completes a TLS 1.3
+  handshake. The Python client can support TLS 1.3 while the server was
+  built against an older TLS library, so tests probe instead of assuming.
+  `qa/conf.py` also exposes the configure-time `TLS_LIBRESSL` and
+  `TLS_OPENSSL_3` booleans for library-specific capability decisions.
 - `verify_failure(host, port, sni=, ca_file=, ...)` returns `None` on a
   successful verified handshake or the OpenSSL verification message
   (`certificate has expired`, `Hostname mismatch`, unknown issuer), so
@@ -402,7 +416,12 @@ that. The two modes are exclusive: a private-server test must not set
   configuration and TLS files while the old worker drains its
   connections. `restart()` and `graceful_stop()` raise there (rewrite
   the config and call `reload()`), and `stop()` kills the whole
-  supervisor process group.
+  supervisor process group. In uninstalled builds on macOS the
+  launcher's worker version check runs through a shell that does not
+  inherit `DYLD_LIBRARY_PATH`, so the build's libraries must be
+  installed to the configured prefix (`--prefix=...; make install`)
+  before tests using `LocalSupervisor` can start the worker; the matrix
+  runner does this for every backend.
 - `free_port()` never returns the same port twice in a process or the
   shared server's `PORT`/`PORT_TLS`, so parallel runner threads and
   multiple `LocalServer` instances cannot race for one ephemeral port.

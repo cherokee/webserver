@@ -1192,6 +1192,8 @@ LIBSSL_LIBS=""
 have_openssl=no
 have_openssl_headers=no
 have_openssl_libs=no
+TLS_LIBRESSL="False"
+TLS_OPENSSL_3="False"
 
 if test "$WITH_OPENSSL" != "no"; then
     case "$WITH_OPENSSL" in
@@ -1255,6 +1257,20 @@ if test "$WITH_OPENSSL" != "no"; then
         AC_MSG_RESULT([$openssl_version_ok])
         if test "$openssl_version_ok" = "yes"; then
             have_openssl=yes
+            AC_MSG_CHECKING([whether libssl is LibreSSL])
+            AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <openssl/opensslv.h>]], [[
+#ifndef LIBRESSL_VERSION_NUMBER
+#error not LibreSSL
+#endif
+            ]])], [TLS_LIBRESSL="True"])
+            AC_MSG_RESULT([$TLS_LIBRESSL])
+            AC_MSG_CHECKING([whether libssl is OpenSSL 3.0 or newer])
+            AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <openssl/opensslv.h>]], [[
+#if defined(LIBRESSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER < 0x30000000L
+#error not OpenSSL 3.0 or newer
+#endif
+            ]])], [TLS_OPENSSL_3="True"])
+            AC_MSG_RESULT([$TLS_OPENSSL_3])
         fi
     fi
 
@@ -1272,6 +1288,8 @@ if test "$WITH_OPENSSL" != "no"; then
 fi
 AC_SUBST(LIBSSL_LIBS)
 AC_SUBST(LIBSSL_CFLAGS)
+AC_SUBST(TLS_LIBRESSL)
+AC_SUBST(TLS_OPENSSL_3)
 AC_PATH_PROG([OPENSSL_BIN], [openssl], [])
 AC_SUBST(OPENSSL_BIN)
 AM_CONDITIONAL(HAVE_OPENSSL_BIN, test -n "$OPENSSL_BIN")

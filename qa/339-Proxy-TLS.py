@@ -1,10 +1,11 @@
 from base import *
 
 from conf import (SSL_CA_FILE, SSL_CHAIN_CERT_FULL_FILE,
-                  SSL_CHAIN_CERT_KEY_FILE)
-from tls_helpers import LocalServer, connect, http_get
+                  SSL_CHAIN_CERT_KEY_FILE, TLS_LIBRESSL)
+from tls_helpers import LocalServer, connect, http_get, tls13_supported
 from tls_backend import TLSBackend
 import os
+import ssl
 
 
 def proxy_conf (backend_port, ca_file, host="127.0.0.1", extra_source=""):
@@ -37,9 +38,45 @@ class Test (TestBase):
         finally:
             sock.close ()
 
+    def _tls13_tickets (self):
+        """Report TLS 1.3 session-ticket support.
+
+        Returns True when the server sends a TLS 1.3 session ticket,
+        False when it supports TLS 1.3 but sends none, and None when TLS
+        1.3 is unavailable on the client or server.  LibreSSL accepts and
+        serves TLS 1.3 but does not send tickets, so the upstream client
+        cannot resume a TLS 1.3 session there.
+        """
+        if not getattr (ssl, "HAS_TLSv1_3", False):
+            return None
+        with LocalServer () as srv:
+            if not srv.wait_tls ():
+                return None
+            if not tls13_supported (srv.port):
+                return None
+            sock = connect ("127.0.0.1", srv.port, sni="localhost",
+                            timeout=5,
+                            min_version=ssl.TLSVersion.TLSv1_3,
+                            max_version=ssl.TLSVersion.TLSv1_3)
+            try:
+                http_get (sock, "localhost", "/index.html")
+                session = sock.session
+                return bool (session is not None and
+                             getattr (session, "has_ticket", True))
+            finally:
+                sock.close ()
+
     def Run (self, host, port):
         chain = (SSL_CHAIN_CERT_FULL_FILE, SSL_CHAIN_CERT_KEY_FILE)
         ca    = os.path.abspath (SSL_CA_FILE)
+        # Force upstream TLS 1.2 when TLS 1.3 tickets are unavailable so
+        # the resumption path is still exercised.  Missing tickets on a
+        # non-LibreSSL TLS 1.3 server are a regression, not a capability.
+        tickets = self._tls13_tickets ()
+        if (tickets is False) and (not TLS_LIBRESSL):
+            return -1
+        proto = "" if tickets else \
+                "server!tls!protocol!TLSv1_3 = 0\n"
 
         # An IP literal source: verified through the IP SAN, no SNI sent,
         # and the second request resumes the cached TLS session.
@@ -47,6 +84,7 @@ class Test (TestBase):
         bport   = backend.start ()
         try:
             server, vserver = proxy_conf (bport, ca)
+            server = proto + server
             with LocalServer (extra_server=server, extra_vserver=vserver) as srv:
                 if not srv.wait_tls ():
                     return -1

@@ -119,6 +119,26 @@ def connect (host, port, *, sni=None, ciphers=None, min_version=None,
         raise
 
 
+def tls13_supported (port, sni="localhost", timeout=3):
+    """Return True when the server completes a TLS 1.3 handshake.
+
+    Used by tests that otherwise assume the server's TLS library supports
+    TLS 1.3 just because the Python client does; older OpenSSL/LibreSSL
+    builds only negotiate TLS 1.2.
+    """
+    if not getattr (ssl, "HAS_TLSv1_3", False):
+        return False
+    try:
+        sock = connect ("127.0.0.1", port, sni=sni,
+                        min_version=ssl.TLSVersion.TLSv1_3,
+                        max_version=ssl.TLSVersion.TLSv1_3,
+                        timeout=timeout)
+        sock.close ()
+        return True
+    except (ssl.SSLError, OSError):
+        return False
+
+
 def read_all (sock):
     """Read until EOF and return the received bytes."""
     chunks = []

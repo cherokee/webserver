@@ -1,6 +1,7 @@
 from base import *
 
-from tls_helpers import LocalServer, client_context, http_get
+from conf import TLS_LIBRESSL
+from tls_helpers import LocalServer, client_context, http_get, tls13_supported
 import socket
 import ssl
 
@@ -31,7 +32,9 @@ class Test (TestBase):
 
         Reading the response matters for TLS 1.3: the server sends its
         session ticket after the handshake, so the client only holds a
-        resumable session once it has read that far.
+        resumable session once it has read that far.  Returns None on a
+        LibreSSL server that sends no TLS 1.3 ticket at all, and False on
+        any other library in that case so a missing ticket is a failure.
         """
         ctx = client_context (min_version=version, max_version=version)
 
@@ -39,8 +42,13 @@ class Test (TestBase):
         try:
             http_get (sock, "localhost", "/index.html")
             session = sock.session
+            has_ticket = (session is not None and
+                          getattr (session, "has_ticket", True))
         finally:
             sock.close ()
+
+        if (version == ssl.TLSVersion.TLSv1_3) and not has_ticket:
+            return None if TLS_LIBRESSL else False
 
         sock = self._connect (port, ctx, session)
         try:
@@ -54,11 +62,13 @@ class Test (TestBase):
                 return -1
 
             # TLS 1.2 resumes through the server-side session cache.
-            if not self._resumed (srv.port, ssl.TLSVersion.TLSv1_2):
+            if self._resumed (srv.port, ssl.TLSVersion.TLSv1_2) is not True:
                 return -1
 
             # TLS 1.3 resumes through stateless session tickets.
-            if getattr (ssl, "HAS_TLSv1_3", False):
-                if not self._resumed (srv.port, ssl.TLSVersion.TLSv1_3):
+            if getattr (ssl, "HAS_TLSv1_3", False) and \
+                    tls13_supported (srv.port):
+                res = self._resumed (srv.port, ssl.TLSVersion.TLSv1_3)
+                if res is False:
                     return -1
         return 0
