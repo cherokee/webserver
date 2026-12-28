@@ -359,7 +359,7 @@ def run_codec_level (codec, level, args):
             raise RuntimeError ("worker did not start:\n%s"
                                 % server.output ())
         pid = server.proc.pid
-        accept = codec
+        accept = "br" if codec == "brotli" else codec
         for name in ("tiny.html", "typical.html", "mixed.txt",
                      "random.bin", "photo.jpg", "large.dat"):
             if name not in fixture_sizes:

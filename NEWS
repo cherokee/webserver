@@ -50,6 +50,11 @@ Compression
   streaming loops draining all input/output for continue, flush and end.
   Configure via `--with-zstd[=auto|yes|no|DIR]`; equal-q negotiation
   prefers Brotli, then Zstandard, then gzip, then deflate.
+- Compression benchmarks and the tuning decision are recorded in
+  doc/dev_compression.txt: the flush-policy change improves ratio and
+  CPU time, system zlib remains the default, and zlib-ng compatibility
+  builds are evaluated through --with-zlib=DIR without adding a second
+  default dependency.
 - `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
   responses (including identity and HEAD), merged with existing Vary
   values, left untouched for `Vary: *` and upstream Content-Encoding, and

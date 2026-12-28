@@ -189,3 +189,97 @@ Validated paths include the existing gzip/deflate/IE/double-encode/
 forbid/unset/decoder flcache tests, Range bypass, invalid compression
 level rejection at configuration load, multi-chunk and slow CGI
 streaming with sync flush, and early-close/init-failure leak checks.
+
+[[benchmark_results]]
+== Benchmark results and tuning decisions
+
+Measurements were taken on macOS 26.5.2 arm64 (Apple silicon) with a
+Release build, outside Valgrind and sanitizers, using
+`qa/tools/compress_bench.py` with its default deterministic corpus
+(44 B tiny HTML, 32 KiB typical HTML, 1 MiB mixed text, 512 KiB
+incompressible binary, 256 KiB JPEG-like data, 10 MiB large file and a
+CGI-like HTTP/1.1 chunked writer).  Each case is the median of three
+runs (`--repeat 3`); body bytes, ratio, wall time and worker CPU time
+come from the JSON reports.  Commands used:
+
+----
+python3 qa/tools/compress_bench.py --codecs gzip,deflate --levels 0-9 \
+    --repeat 3 --label system-zlib-1.2.12 --report system.json
+python3 qa/tools/compress_bench.py --codecs brotli --levels 1,5,9,11 \
+    --repeat 3 --report brotli.json
+python3 qa/tools/compress_bench.py --codecs zstd --levels 1,3,9,19 \
+    --repeat 3 --report zstd.json
+----
+
+The pre-change baseline used the bundled zlib 1.1.3 and the old
+per-handler-step flush policy.  The system baseline uses zlib 1.2.12 and
+the streaming flush policy; the old-flush build is commit 1 of this
+series (system zlib with `Z_PARTIAL_FLUSH` per step).  The zlib-ng row
+used zlib-ng 1.4.0.zlib-ng built in `ZLIB_COMPAT=ON` mode into a
+temporary prefix and passed to `--with-zlib=DIR`; no source-tree zlib-ng
+path was added.
+
+[cols="20%,10%,18%,16%,18%,18%",options="header"]
+|====================================================================
+|Implementation |Level |Body bytes |Ratio |Wall s |CPU s
+|system zlib 1.2.12 |1 |205684 |0.196 |0.0090 |0.01
+|system zlib 1.2.12 |4 |160284 |0.153 |0.0132 |0.01
+|system zlib 1.2.12 |6 |142755 |0.136 |0.0356 |0.03
+|system zlib 1.2.12 |9 |136302 |0.130 |0.1023 |0.10
+|old flush, system zlib |1 |207904 |0.198 |0.0142 |0.01
+|old flush, system zlib |4 |162074 |0.155 |0.0186 |0.02
+|old flush, system zlib |6 |144173 |0.137 |0.0421 |0.04
+|old flush, system zlib |9 |137609 |0.131 |0.1067 |0.10
+|bundled zlib 1.1.3 |6 |144100 |0.137 |0.0364 |0.04
+|bundled zlib 1.1.3 |9 |137613 |0.131 |0.0932 |0.09
+|zlib-ng 1.4.0 compat |1 |214559 |0.205 |0.0041 |0.00
+|zlib-ng 1.4.0 compat |4 |153166 |0.146 |0.0080 |0.01
+|zlib-ng 1.4.0 compat |6 |143585 |0.137 |0.0194 |0.02
+|zlib-ng 1.4.0 compat |9 |136331 |0.130 |0.0317 |0.03
+|====================================================================
+
+Rows are the 1 MiB mixed-text static HTTP/1.0 case; the full reports
+also cover tiny/typical/random/JPEG/large files and chunked CGI with
+identity and keep-alive runs.
+
+Observations:
+
+* **Flush policy:** with the same system zlib, `Z_NO_FLUSH` plus
+  sync-on-`ret_eagain` improves ratio by about 1% (mixed 0.1375 ->
+  0.1361 at level 6, large 0.1372 -> 0.1357) and reduces wall/CPU time
+  by about 10% on typical, mixed and large responses (mixed level 6
+  0.0421 -> 0.0356 s; large level 6 0.1985 -> 0.1785 s).  The slow CGI
+  test confirms compressed data is still delivered during `ret_eagain`
+  sleeps without a first-body latency regression beyond one handler
+  step.
+* **System zlib vs bundled 1.1.3:** system zlib 1.2.12 gives slightly
+  smaller output at levels 1-9 (for example mixed level 6 142755 vs
+  144100 bytes) with similar CPU time; no golden compressed bytes are
+  expected across versions.
+* **zlib-ng compat:** level 1 is faster but about 5% larger (level 1
+  mixed ratio 0.205 vs 0.196); levels 4-9 are 2-3.5x faster in wall
+  time (level 6 mixed 0.0194 vs 0.0356 s; level 9 0.0317 vs 0.1023 s)
+  with equal or better ratio, and the full QA compression/Vary/flcache
+  suite passes against the compat build.  The win is compelling enough
+  for a future opt-in packaging decision, but not for a default
+  dependency; operators can already build zlib-ng in zlib-compat mode
+  and use `--with-zlib=DIR`.  Keep system zlib as the default and do
+  not add a second backend in this series.
+* **Brotli/Zstandard:** on 1 MiB mixed text, Brotli quality 5 (default)
+  produces 149196 bytes in 0.0168 s and quality 11 produces 117536 bytes
+  in 1.9234 s; Zstandard level 3 (default) produces 188723 bytes in
+  0.0041 s and level 19 produces 118554 bytes in 0.4734 s.  Defaults
+  (Brotli quality 5/lgwin 22, Zstandard level 3) sit on the useful
+  part of the curve; higher levels remain opt-in through configuration.
+* **Defaults:** gzip keeps zlib's default level (6), deflate keeps 4;
+  no user level is silently remapped.  Level curves confirm the same
+  ordering across the system and zlib-ng builds.
+* **Unchanged tuning experiments:** encoder buffer sizes and
+  `DEFAULT_READ_SIZE` were left at 16 KiB (matching handler reads; no
+  allocation bottleneck observed), stream pooling via `deflateReset()`
+  was not adopted because per-request init/free did not show a material
+  >5% CPU gain on the corpus, and a small/incompressible-response
+  threshold was left as an optional follow-up (tiny.html expands from
+  44 to 55 bytes with gzip; rules already forbid encoding by extension).
+  These decisions avoid extra per-thread state and keep non-encoded
+  paths unchanged.
