@@ -151,6 +151,8 @@ def test_configure_options():
             if "server!user = www-data" not in sample or \
                "server!group = www-data" not in sample:
                 fail("add_user_group did not append configured user/group")
+            if "mime!application/x-javascript!extensions = js,mjs" not in sample:
+                fail("default configuration does not map .mjs to JavaScript")
 
         script = os.path.join(builddir, "cherokee-config")
         def run_config_script(*args):
