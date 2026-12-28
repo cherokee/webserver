@@ -15,6 +15,7 @@ from a contribution.
 - [Security issues](#security-issues)
 - [Building and testing](#building-and-testing)
 - [Submitting a change](#submitting-a-change)
+- [Branching and releasing](#branching-and-releasing)
 - [Code style](#code-style)
 - [Documentation](#documentation)
 
@@ -107,6 +108,33 @@ how the tests are organised.
   and that no generated files are left in the working tree.
 - In the pull request, describe what changed, how you tested it, and
   anything you could not verify.
+
+## Branching and releasing
+
+`master` is the trunk and stays releasable. Do not keep a long-lived
+release branch.
+
+- Each change goes on a short-lived topic branch off `master`, named
+  for its area (`fix/`, `feat/`, `docs/`).
+- Merge into `master` with a fast-forward as soon as `make check` and
+  the relevant `make test` cases pass, push `master` and delete the
+  topic branch.
+- After a release, start the next one with a version bump on `master`
+  (`configure.ac` and the `po/admin/` headers that track it), so builds
+  identify the development line.
+- A fix for a released version branches from its tag (for example
+  `1.3` from `v1.3.0`) and never touches `master`.
+
+To release `vX.Y.Z` from `master`:
+
+1. Set the date and refresh the contents of `NEWS`.
+2. In a clean clone, run `./autogen.sh` and `make dist-gzip`, then in the
+   unpacked tarball `./configure`, `make`, `make check`, `make install`
+   and `make test`.
+3. Create an annotated tag `vX.Y.Z` on the release commit, then push
+   `master` and the tag.
+4. Publish the release with the tarball and its `.sha256` file, using
+   the `NEWS` text as the release notes.
 
 ## Code style
 
