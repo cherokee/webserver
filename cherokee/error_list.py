@@ -1537,3 +1537,7 @@ e('HANDLER_STREAMING_RATE_FACTOR',
 e('HANDLER_STREAMING_RATE_BOOST',
   title = "Invalid streaming 'rate_boost' value '%s': expected a number between 0 and 600 seconds",
   desc  = "The streaming handler 'rate_boost' property sets the initial burst, in seconds of media, before pacing starts. Values outside the range 0 to 600 abort configuration.")
+
+e('HANDLER_STREAMING_RATE_CAP',
+  title = "Invalid streaming 'rate_cap' value '%s': expected an integer between 0 and 2147483647 bits/s",
+  desc  = "The streaming handler 'rate_cap' property sets a hard per-connection bandwidth ceiling in bits per second, or 0 for no ceiling. Values outside the range 0 to 2147483647 abort configuration.")
