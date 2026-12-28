@@ -33,6 +33,11 @@ Compression
   forbidden encoders.  Equal q-values use the server preference
   `br > zstd > gzip > deflate`.  A scoped 406 is returned only when
   identity is explicitly refused and no allowed encoder is acceptable.
+- Front-line cache lookups now enumerate the exact (request,
+  query_string) variant group and select among cached encodings with the
+  shared Accept-Encoding negotiator (q-values, wildcards, x-gzip only,
+  no prefix matches), keeping an identity fallback; the cache remains
+  volatile and is removed at worker shutdown.
 - `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
   responses (including identity and HEAD), merged with existing Vary
   values, left untouched for `Vary: *` and upstream Content-Encoding, and

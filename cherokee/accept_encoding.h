@@ -43,6 +43,10 @@ int cherokee_accept_encoding_quality (cherokee_header_t *hdr,
                                       const char        *coding,
                                       cuint_t            coding_len);
 
+/* Server preference for equal q-values: br > zstd > gzip > deflate. */
+int cherokee_accept_encoding_coding_priority (const char *coding,
+                                              cuint_t     coding_len);
+
 CHEROKEE_END_DECLS
 
 #endif /* CHEROKEE_ACCEPT_ENCODING_H */

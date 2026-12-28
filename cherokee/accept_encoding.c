@@ -24,6 +24,7 @@
 
 #include "common-internal.h"
 #include "accept_encoding.h"
+#include "encoder.h"
 #include "header.h"
 
 #define ENTRIES "encoder"
@@ -222,6 +223,29 @@ parse_entry (const char **pp, const char *end,
 	*token_len = (cuint_t)(te - ts);
 	*weight    = quality;
 	return true;
+}
+
+
+int
+cherokee_accept_encoding_coding_priority (const char *coding, cuint_t coding_len)
+{
+	if (coding == NULL) {
+		return 0;
+	}
+	if (token_is (coding, coding_len, "br", 2)) {
+		return CHEROKEE_ENCODER_PRIORITY_BROTLI;
+	}
+	if (token_is (coding, coding_len, "zstd", 4)) {
+		return CHEROKEE_ENCODER_PRIORITY_ZSTD;
+	}
+	if (token_is (coding, coding_len, "gzip", 4) ||
+	    token_is (coding, coding_len, "x-gzip", 6)) {
+		return CHEROKEE_ENCODER_PRIORITY_GZIP;
+	}
+	if (token_is (coding, coding_len, "deflate", 7)) {
+		return CHEROKEE_ENCODER_PRIORITY_DEFLATE;
+	}
+	return 0;
 }
 
 

@@ -190,3 +190,13 @@ A complete commit message is a hard requirement for every commit, including smal
   `conn_op_cant_encoder`, Range/206 and no-encoder rules.  Merge existing
   Vary without duplicates (keep one Accept-Encoding token) and leave
   `Vary: *` untouched.
+- Front-line cache lookup (`avl_flcache.c`) keeps tree ordering
+  `(request, query_string, content_encoding)` and prunes an in-order
+  traversal to the exact `(request, query_string)` group under one read
+  lock, releasing it before I/O; each variant is scored with
+  `cherokee_accept_encoding_quality()` plus coding priority, with identity
+  as fallback unless identity was refused.  `Vary` is stored in the
+  cached header for both identity and encoded variants.  The cache is
+  volatile (per-worker memory + PID-scoped temp files removed at
+  shutdown), so no format migration is needed; document that assumption
+  if persistence is ever added.

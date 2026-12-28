@@ -141,6 +141,33 @@ in the range parser and skip negotiation, so `handler_file` emits
 `ret_ok_and_sent` paths (proxy X-Sendfile, file sendfile/mmapped
 bypasses) return before encoder instancing and are not encoded.
 
+[[flcache]]
+== Front-line cache variant lookup
+
+`avl_flcache.c:cherokee_avl_flcache_get()` keeps the tree order
+`(request, query_string, content_encoding)` and searches the contiguous
+`(request, query_string)` node group with a pruned in-order traversal:
+subtrees outside the key are skipped, so lookup costs O(log n + k) where
+`k` is the small number of cached encodings for that URL (bounded by the
+configured encoder set) and the whole search runs under one read lock,
+released before any file I/O.  Each candidate's `content_encoding` string
+is evaluated with the shared Accept-Encoding parser (exact
+case-insensitive token match, q-values, wildcard, `x-gzip` alias, no
+prefix matching) and the same q + server-priority rule as connection
+negotiation is used.  A cached identity variant is the fallback when no
+encoded variant is acceptable and identity was not refused; refusing
+identity allows normal negotiation to return 406 instead of serving a
+cached identity body.
+
+`Vary: Accept-Encoding` is written into the stored front-line cache
+header at store time, so identity and encoded variants return the same
+Vary header on misses and hits, together with Content-Encoding.  The
+front-line cache is volatile: entries live in per-worker memory
+(`request_map`) and PID-scoped temporary files, both removed at worker
+shutdown; a new binary or reload has a new PID and an empty cache, so no
+cache format migration or versioning is required.  If flcache ever
+becomes persistent, a version field must be added then.
+
 [[benchmark]]
 == Benchmarks and QA
 

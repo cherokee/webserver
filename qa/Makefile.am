@@ -376,6 +376,8 @@ run-tests.py \
 371-Tiny-Gzip.py \
 372-Accept-Encoding-Negotiation.py \
 373-Vary-Matrix.py \
+374-Flcache-Negotiation.py \
+375-Flcache-Concurrent.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

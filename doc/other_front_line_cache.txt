@@ -64,3 +64,11 @@ by prepending two rules to the behavior rule list:
 Fullpath: /site/index.php - Non-final - Cache: Disregarded Cookies '.*', Expiration.
 Fullpath: /site/members/index.php - Non-final - Cache: Expiration: 1970
 ----
+
+Note that the front-line cache is volatile: entries are kept in
+per-worker memory and PID-scoped temporary files that are removed when
+the worker stops.  Nothing is persisted across a restart or graceful
+reload; a new worker starts with an empty cache.  Encoded and identity
+variants are stored separately and selected with the same
+Accept-Encoding negotiation rules as live responses, and stored headers
+carry the matching Vary value.
