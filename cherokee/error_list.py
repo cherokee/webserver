@@ -1553,3 +1553,15 @@ e('ENCODER_BROTLI_PARAM',
 e('ENCODER_BROTLI_ENCODE',
   title = "Brotli compression failed",
   desc  = SYSTEM_ISSUE)
+
+e('ENCODER_ZSTD_LEVEL',
+  title = "Invalid Zstandard level '%s'",
+  desc  = "The level setting of the zstd encoder must be an integer within the range accepted by the linked libzstd (ZSTD_minCLevel() to ZSTD_maxCLevel()). Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_ZSTD_INIT',
+  title = "Zstandard encoder initialization failed",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_ZSTD_ENCODE',
+  title = "Zstandard compression failed: %s",
+  desc  = SYSTEM_ISSUE)

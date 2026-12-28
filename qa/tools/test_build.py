@@ -523,6 +523,137 @@ def test_brotli_probe():
                  % output[-1000:])
 
 
+def write_fake_zstd(root, version_number=10507):
+    incdir = os.path.join(root, "include")
+    libdir = os.path.join(root, "lib")
+    os.makedirs(incdir)
+    os.makedirs(libdir)
+    header = """#ifndef FAKE_ZSTD_H
+#define FAKE_ZSTD_H
+#include <stddef.h>
+#define ZSTD_VERSION_NUMBER %d
+typedef struct ZSTD_CCtx_s ZSTD_CCtx;
+ZSTD_CCtx *ZSTD_createCCtx (void);
+size_t ZSTD_freeCCtx (ZSTD_CCtx *);
+size_t ZSTD_compressStream2 (ZSTD_CCtx *, void *, void *, int);
+size_t ZSTD_CCtx_setParameter (ZSTD_CCtx *, int, int);
+int ZSTD_minCLevel (void);
+int ZSTD_maxCLevel (void);
+unsigned ZSTD_isError (size_t);
+const char *ZSTD_getErrorName (size_t);
+#endif
+""" % version_number
+    with open(os.path.join(incdir, "zstd.h"), "w", encoding="utf-8") as fh:
+        fh.write(header)
+    body = """#include <zstd.h>
+ZSTD_CCtx *ZSTD_createCCtx (void) { return NULL; }
+size_t ZSTD_freeCCtx (ZSTD_CCtx *c) { (void)c; return 0; }
+size_t ZSTD_compressStream2 (ZSTD_CCtx *c, void *a, void *b, int op)
+{ (void)c; (void)a; (void)b; (void)op; return 0; }
+size_t ZSTD_CCtx_setParameter (ZSTD_CCtx *c, int p, int v)
+{ (void)c; (void)p; (void)v; return 0; }
+int ZSTD_minCLevel (void) { return -1; }
+int ZSTD_maxCLevel (void) { return 22; }
+unsigned ZSTD_isError (size_t n) { (void)n; return 0; }
+const char *ZSTD_getErrorName (size_t n) { (void)n; return "ok"; }
+"""
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    fake_c = os.path.join(root, "fake.c")
+    fake_o = os.path.join(root, "fake.o")
+    with open(fake_c, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    proc = subprocess.run([compiler, "-c", fake_c, "-I", incdir,
+                           "-o", fake_o], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+    if proc.returncode != 0:
+        fail("could not build fake zstd object: %s" % proc.stdout.strip())
+    proc = subprocess.run([ar, "rcs", os.path.join(libdir, "libzstd.a"),
+                           fake_o], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+    if proc.returncode != 0:
+        fail("could not create fake libzstd.a: %s" % proc.stdout.strip())
+
+
+def test_zstd_probe():
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_zstd_") as tmp:
+        valid = os.path.join(tmp, "zstd-valid")
+        write_fake_zstd(valid, 10507)
+        builddir = os.path.join(tmp, "build-valid")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zstd=" + valid,
+                       "--enable-static-module=zstd"])
+        config = read_config(builddir)
+        if not re.search(r"^#define HAVE_ZSTD 1", config, re.M):
+            fail("Zstandard was not enabled with valid fake libraries")
+        if "Zstandard compression yes" not in output:
+            fail("configure summary does not report Zstandard support")
+        makefile = open(os.path.join(builddir, "Makefile"),
+                        encoding="utf-8").read()
+        if ("ZSTD_LIBS = -L%s/lib -lzstd" % valid) not in makefile:
+            fail("ZSTD_LIBS does not include the explicit library flags")
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        if "cherokee_zstd_info" not in loader:
+            fail("static zstd missing from loader with Zstandard")
+
+        old = os.path.join(tmp, "zstd-old")
+        write_fake_zstd(old, 10300)
+        builddir = os.path.join(tmp, "build-old")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zstd=" + old], expect_success=False)
+        if "Zstandard 1.4.0 or newer was requested" not in output:
+            fail("configure accepted an old Zstandard:\n%s"
+                 % output[-1000:])
+
+        empty = os.path.join(tmp, "zstd-empty")
+        os.makedirs(empty)
+        builddir = os.path.join(tmp, "build-empty")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zstd=" + empty], expect_success=False)
+        if "Zstandard 1.4.0 or newer was requested" not in output:
+            fail("configure accepted a prefix without Zstandard:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-missing-dir")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zstd=" + os.path.join(tmp, "nope")],
+            expect_success=False)
+        if "is not a directory" not in output:
+            fail("configure did not reject a missing Zstandard directory:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-no-zstd")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--without-zstd"])
+        config = read_config(builddir)
+        if re.search(r"^#define HAVE_ZSTD 1", config, re.M):
+            fail("HAVE_ZSTD is defined after --without-zstd")
+        if "Zstandard compression no" not in output:
+            fail("configure summary does not report Zstandard disabled")
+
+        builddir = os.path.join(tmp, "build-static-zstd")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--without-zstd", "--enable-static-module=zstd"],
+            expect_success=False)
+        if "not available" not in output:
+            fail("configure accepted static zstd without Zstandard:\n%s"
+                 % output[-1000:])
+
+
 def test_beta_version():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_beta_") as tmp:
         builddir = os.path.join(tmp, "build")
@@ -850,6 +981,7 @@ def main():
         ("openssl probe", test_openssl_probe),
         ("zlib probe", test_zlib_probe),
         ("brotli probe", test_brotli_probe),
+        ("zstd probe", test_zstd_probe),
         ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]

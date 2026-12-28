@@ -382,6 +382,10 @@ run-tests.py \
 377-Brotli-Negotiation.py \
 378-Brotli-Invalid-Config.py \
 379-Brotli-Flcache.py \
+380-Zstd-Encoding.py \
+381-Zstd-Invalid-Config.py \
+382-Multi-Encoder-Priority.py \
+383-Zstd-Flcache.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

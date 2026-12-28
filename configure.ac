@@ -1767,6 +1767,131 @@ AC_SUBST(BROTLI_LIBS)
 AC_SUBST([HAVE_BROTLI])
 AM_CONDITIONAL(HAVE_BROTLI, test "x$have_brotli" = "xyes")
 
+dnl
+dnl Zstandard encoder library
+dnl
+ZSTD_CFLAGS=""
+ZSTD_LIBS=""
+have_zstd="no"
+zstd_explicit="no"
+zstd_path=""
+AC_ARG_WITH([zstd],
+        AS_HELP_STRING([--with-zstd@<:@=auto|yes|no|DIR@:>@],[use the Zstandard library 1.4.0 or newer @<:@default=auto@:>@]),
+        [
+        if test "$withval" = "no"; then
+            want_zstd="no"
+        elif test "$withval" = "yes"; then
+            want_zstd="yes"
+            zstd_explicit="yes"
+        elif test "$withval" = "auto"; then
+            want_zstd="auto"
+        else
+            want_zstd="yes"
+            zstd_explicit="yes"
+            zstd_path="$withval"
+        fi
+        ],
+        [want_zstd="auto"]
+)
+
+if test "x$want_zstd" != "xno"; then
+  if test -n "$zstd_path"; then
+    if test ! -d "$zstd_path"; then
+      AC_MSG_ERROR([--with-zstd: '$zstd_path' is not a directory])
+    fi
+    zstd_dir_lib="no"
+    for zstd_candidate in "$zstd_path"/lib/libzstd.*; do
+      if test -e "$zstd_candidate"; then
+        zstd_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$zstd_path/include/zstd.h" || test "x$zstd_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([Zstandard 1.4.0 or newer was requested but its headers or library were not found])
+    fi
+    ZSTD_CFLAGS="-I$zstd_path/include"
+    ZSTD_LIBS="-L$zstd_path/lib"
+  fi
+
+  zstd_pkgs="no"
+  zstd_version_ok="yes"
+  if test -z "$zstd_path" && test -n "$PKG_CONFIG" && \
+     $PKG_CONFIG --exists libzstd 2>/dev/null; then
+    if $PKG_CONFIG --atleast-version=1.4.0 libzstd 2>/dev/null; then
+      ZSTD_CFLAGS=`$PKG_CONFIG --cflags libzstd 2>/dev/null`
+      ZSTD_LIBS=`$PKG_CONFIG --libs libzstd 2>/dev/null`
+      zstd_pkgs="yes"
+    else
+      zstd_version_ok="no"
+    fi
+  fi
+  if test "x$zstd_pkgs" != "xyes" && test "x$zstd_version_ok" = "xyes"; then
+    ZSTD_LIBS="$ZSTD_LIBS -lzstd"
+  fi
+
+  if test "x$zstd_version_ok" = "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $ZSTD_CFLAGS"
+    LIBS="$LIBS $ZSTD_LIBS"
+
+    zstd_header="no"
+    zstd_version="no"
+    zstd_libs="no"
+    AC_CHECK_HEADER([zstd.h], [zstd_header="yes"], [zstd_header="no"])
+    if test "x$zstd_header" = "xyes"; then
+      AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <zstd.h>]], [[
+#if !defined(ZSTD_VERSION_NUMBER) || ZSTD_VERSION_NUMBER < 10400
+#error zstd 1.4.0 or newer is required
+#endif
+      ]])], [zstd_version="yes"], [zstd_version="no"])
+      if test "x$zstd_version" = "xyes"; then
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <zstd.h>]], [[
+            void *volatile p1 = (void *) &ZSTD_createCCtx;
+            void *volatile p2 = (void *) &ZSTD_freeCCtx;
+            void *volatile p3 = (void *) &ZSTD_compressStream2;
+            void *volatile p4 = (void *) &ZSTD_CCtx_setParameter;
+            void *volatile p5 = (void *) &ZSTD_minCLevel;
+            void *volatile p6 = (void *) &ZSTD_maxCLevel;
+            void *volatile p7 = (void *) &ZSTD_isError;
+            void *volatile p8 = (void *) &ZSTD_getErrorName;
+            (void) p1; (void) p2; (void) p3; (void) p4;
+            (void) p5; (void) p6; (void) p7; (void) p8;
+        ]])], [zstd_libs="yes"], [zstd_libs="no"])
+      fi
+    fi
+
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+
+    if test "x$zstd_header" = "xyes" && test "x$zstd_version" = "xyes" && test "x$zstd_libs" = "xyes"; then
+      have_zstd="yes"
+      AC_DEFINE(HAVE_ZSTD, 1, [Have Zstandard library])
+    fi
+  fi
+
+  if test "x$have_zstd" != "xyes"; then
+    ZSTD_CFLAGS=""
+    ZSTD_LIBS=""
+    if test "x$zstd_explicit" = "xyes"; then
+      AC_MSG_ERROR([Zstandard 1.4.0 or newer was requested but its headers or library were not found])
+    else
+      AC_MSG_WARN([Zstandard library or API not found; disabling zstd encoder])
+    fi
+  fi
+fi
+
+if test "x$have_zstd" = "xyes"; then
+  HAVE_ZSTD="True"
+else
+  HAVE_ZSTD="False"
+fi
+AC_MSG_CHECKING(for zstd)
+AC_MSG_RESULT([$have_zstd])
+AC_SUBST(ZSTD_CFLAGS)
+AC_SUBST(ZSTD_LIBS)
+AC_SUBST([HAVE_ZSTD])
+AM_CONDITIONAL(HAVE_ZSTD, test "x$have_zstd" = "xyes")
+
 
 dnl
 dnl WWW root directory, and user/group
@@ -1953,7 +2078,7 @@ AM_CONDITIONAL(NLS_ENABLED, test "x$USE_NLS" = "xyes")
 dnl
 dnl Static and dynamic modules
 dnl
-all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate brotli ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
+all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate brotli zstd ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
 
 available_modules=""
 for mod in $all_modules; do
@@ -1968,6 +2093,7 @@ for mod in $all_modules; do
     streaming) test "x$have_ffmpeg" = "xyes" || mod_available="no" ;;
     gzip|deflate) test "x$have_zlib" = "xyes" || mod_available="no" ;;
     brotli) test "x$have_brotli" = "xyes" || mod_available="no" ;;
+    zstd) test "x$have_zstd" = "xyes" || mod_available="no" ;;
   esac
   if test "x$mod_available" = "xyes"; then
     available_modules="$available_modules $mod"
@@ -2070,6 +2196,7 @@ AM_CONDITIONAL(STATIC_HANDLER_RENDER_RRD,     is_static_selected render_rrd)
 AM_CONDITIONAL(STATIC_ENCODER_GZIP,           is_static_selected gzip)
 AM_CONDITIONAL(STATIC_ENCODER_DEFLATE,        is_static_selected deflate)
 AM_CONDITIONAL(STATIC_ENCODER_BROTLI,         is_static_selected brotli)
+AM_CONDITIONAL(STATIC_ENCODER_ZSTD,           is_static_selected zstd)
 AM_CONDITIONAL(STATIC_LOGGER_NCSA,            is_static_selected ncsa)
 AM_CONDITIONAL(STATIC_LOGGER_COMBINED,        is_static_selected combined)
 AM_CONDITIONAL(STATIC_LOGGER_CUSTOM,          is_static_selected custom)
@@ -2314,6 +2441,7 @@ printf 'GeoIP                 %s\n' "$have_geoip"
 printf 'FFMpeg                %s\n' "$have_ffmpeg"
 printf 'zlib compression      %s\n' "$have_zlib"
 printf 'Brotli compression    %s\n' "$have_brotli"
+printf 'Zstandard compression %s\n' "$have_zstd"
 printf 'NLS support           %s\n' "$USE_NLS"
 printf 'Admin support         %s\n' "$wants_admin"
 printf 'Static modules        %s\n' "$static_summary"

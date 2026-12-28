@@ -44,6 +44,12 @@ Compression
   `--with-brotli[=auto|yes|no|DIR]`; it is disabled with a warning when
   auto-detected and missing, and participates in negotiation at priority
   above gzip.
+- Added the optional Zstandard encoder module (`Content-Encoding: zstd`)
+  using libzstd 1.4.0+, with `encoder!zstd!level` (default 3) validated
+  against ZSTD_minCLevel()/ZSTD_maxCLevel() at configuration load and
+  streaming loops draining all input/output for continue, flush and end.
+  Configure via `--with-zstd[=auto|yes|no|DIR]`; equal-q negotiation
+  prefers Brotli, then Zstandard, then gzip, then deflate.
 - `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
   responses (including identity and HEAD), merged with existing Vary
   values, left untouched for `Vary: *` and upstream Content-Encoding, and

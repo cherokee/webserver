@@ -981,6 +981,30 @@ endif
 
 
 #
+# Encoder Zstandard
+#
+if HAVE_ZSTD
+encoder_zstd = \
+encoder_zstd.h \
+encoder_zstd.c
+
+static_encoder_zstd_lib   = $(ZSTD_LIBS)
+static_encoder_zstd_flags = $(ZSTD_CFLAGS)
+
+libplugin_zstd_la_LDFLAGS = $(module_ldflags)
+libplugin_zstd_la_SOURCES = $(encoder_zstd)
+libplugin_zstd_la_CFLAGS  = $(ZSTD_CFLAGS)
+libplugin_zstd_la_LIBADD  = $(ZSTD_LIBS)
+
+if STATIC_ENCODER_ZSTD
+static_encoder_zstd_src = $(encoder_zstd)
+else
+dynamic_encoder_zstd_lib = libplugin_zstd.la
+endif
+endif
+
+
+#
 # Logger Custom
 #
 logger_custom = \
@@ -1293,7 +1317,8 @@ $(static_handler_dbslayer_flags) \
 $(static_handler_streaming_flags) \
 $(static_encoder_gzip_flags) \
 $(static_encoder_deflate_flags) \
-$(static_encoder_brotli_flags)
+$(static_encoder_brotli_flags) \
+$(static_encoder_zstd_flags)
 
 libcherokee_server_la_LIBADD = \
 $(PTHREAD_LIBS) \
@@ -1309,6 +1334,7 @@ $(static_handler_streaming_lib) \
 $(static_encoder_gzip_lib) \
 $(static_encoder_deflate_lib) \
 $(static_encoder_brotli_lib) \
+$(static_encoder_zstd_lib) \
 $(static_cryptor_libssl_lib) \
 $(LIBSSL_LIBS) \
 libcherokee-base.la
@@ -1608,6 +1634,7 @@ $(static_logger_combined_src) \
 $(static_encoder_gzip_src) \
 $(static_encoder_deflate_src) \
 $(static_encoder_brotli_src) \
+$(static_encoder_zstd_src) \
 \
 $(static_validator_pam_src) \
 $(static_validator_ldap_src) \
@@ -1821,6 +1848,7 @@ $(dynamic_handler_admin_lib) \
 $(dynamic_encoder_gzip_lib) \
 $(dynamic_encoder_deflate_lib) \
 $(dynamic_encoder_brotli_lib) \
+$(dynamic_encoder_zstd_lib) \
 $(dynamic_logger_ncsa_lib) \
 $(dynamic_logger_custom_lib) \
 $(dynamic_logger_combined_lib) \

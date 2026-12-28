@@ -79,6 +79,7 @@ modules_encoders.html \
 modules_encoders_gzip.html \
 modules_encoders_deflate.html \
 modules_encoders_brotli.html \
+modules_encoders_zstd.html \
 modules_handlers.html \
 modules_handlers_file.html \
 modules_handlers_dbslayer.html \
