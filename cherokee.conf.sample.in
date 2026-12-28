@@ -54,7 +54,7 @@ vserver!1!rule!4!handler = cgi
 
 vserver!1!rule!5!match = directory
 vserver!1!rule!5!match!directory = /about
-vserver!1!rule!5!encoder!gzip = 1
+@ZLIB_ENCODER_SAMPLE_RULE@
 vserver!1!rule!5!handler = server_info
 vserver!1!rule!5!handler!type = just_about
 

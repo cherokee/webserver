@@ -66,8 +66,8 @@ AC_SUBST(PACKAGE_MICRO_VERSION)
 
 dnl Define library soname
 CHEROKEE_AGE=0
-CHEROKEE_CURRENT=0
-CHEROKEE_REVISION=1
+CHEROKEE_CURRENT=1
+CHEROKEE_REVISION=0
 AC_SUBST(CHEROKEE_AGE)
 AC_SUBST(CHEROKEE_CURRENT)
 AC_SUBST(CHEROKEE_REVISION)
@@ -1533,6 +1533,126 @@ AM_CONDITIONAL(HAVE_FFMPEG, test "x$have_ffmpeg" = "xyes")
 
 
 dnl
+dnl zlib compression
+dnl
+ZLIB_CFLAGS=""
+ZLIB_LIBS=""
+have_zlib="no"
+zlib_explicit="no"
+zlib_path=""
+AC_ARG_WITH([zlib],
+        AS_HELP_STRING([--with-zlib@<:@=auto|yes|no|DIR@:>@],[use system zlib 1.2.12 or newer @<:@default=auto@:>@]),
+        [
+        zlib_explicit="yes"
+        if test "$withval" = "no"; then
+            want_zlib="no"
+        elif test "$withval" = "yes" || test "$withval" = "auto"; then
+            want_zlib="$withval"
+        else
+            want_zlib="yes"
+            zlib_path="$withval"
+        fi
+        ],
+        [want_zlib="auto"]
+)
+
+if test "x$want_zlib" != "xno"; then
+  if test -n "$zlib_path"; then
+    if test ! -d "$zlib_path"; then
+      AC_MSG_ERROR([--with-zlib: '$zlib_path' is not a directory])
+    fi
+    zlib_dir_lib="no"
+    for zlib_candidate in "$zlib_path"/lib/libz.*; do
+      if test -e "$zlib_candidate"; then
+        zlib_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$zlib_path/include/zlib.h" || test "x$zlib_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([zlib 1.2.12 or newer was requested but its headers or library were not found])
+    fi
+    ZLIB_CFLAGS="-I$zlib_path/include"
+    ZLIB_LIBS="-L$zlib_path/lib"
+  fi
+  zlib_pkgs="no"
+  if test -z "$zlib_path" && test -n "$PKG_CONFIG" && \
+     $PKG_CONFIG --exists zlib 2>/dev/null && \
+     $PKG_CONFIG --atleast-version=1.2.12 zlib 2>/dev/null; then
+    ZLIB_CFLAGS=`$PKG_CONFIG --cflags zlib 2>/dev/null`
+    ZLIB_LIBS=`$PKG_CONFIG --libs zlib 2>/dev/null`
+    zlib_pkgs="yes"
+  fi
+  if test "x$zlib_pkgs" != "xyes"; then
+    ZLIB_LIBS="$ZLIB_LIBS -lz"
+  fi
+
+  saved_CPPFLAGS="$CPPFLAGS"
+  saved_LIBS="$LIBS"
+  CPPFLAGS="$CPPFLAGS $ZLIB_CFLAGS"
+  LIBS="$LIBS $ZLIB_LIBS"
+
+  zlib_header="no"
+  zlib_version_ok="no"
+  zlib_libs_ok="no"
+  AC_CHECK_HEADER([zlib.h], [zlib_header="yes"], [zlib_header="no"])
+  if test "x$zlib_header" = "xyes"; then
+    AC_MSG_CHECKING([whether zlib is 1.2.12 or newer])
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <zlib.h>]], [[
+#if !defined(ZLIB_VERNUM) || ZLIB_VERNUM < 0x12c0
+#error zlib 1.2.12 or newer is required
+#endif
+    ]])], [zlib_version_ok="yes"], [zlib_version_ok="no"])
+    AC_MSG_RESULT([$zlib_version_ok])
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <zlib.h>]], [[
+        void *volatile p1 = (void *) &deflateInit2_;
+        void *volatile p2 = (void *) &deflate;
+        void *volatile p3 = (void *) &deflateEnd;
+        void *volatile p4 = (void *) &zlibVersion;
+        (void) p1; (void) p2; (void) p3; (void) p4;
+    ]])], [zlib_libs_ok="yes"], [zlib_libs_ok="no"])
+  fi
+
+  CPPFLAGS="$saved_CPPFLAGS"
+  LIBS="$saved_LIBS"
+
+  if test "x$zlib_header" = "xyes" && \
+     test "x$zlib_version_ok" = "xyes" && \
+     test "x$zlib_libs_ok" = "xyes"; then
+    have_zlib="yes"
+    AC_DEFINE(HAVE_ZLIB, 1, [Have zlib compression library])
+  else
+    ZLIB_CFLAGS=""
+    ZLIB_LIBS=""
+    if test "x$zlib_explicit" = "xyes"; then
+      AC_MSG_ERROR([zlib 1.2.12 or newer was requested but its headers or library were not found])
+    else
+      AC_MSG_ERROR([zlib 1.2.12 or newer is required for the gzip and deflate encoders; install zlib or configure with --without-zlib])
+    fi
+  fi
+else
+  AC_MSG_WARN([zlib support disabled; the gzip and deflate encoders will not be built])
+fi
+
+if test "x$have_zlib" = "xyes"; then
+  ZLIB_ENCODER_SAMPLE_RULE="vserver!1!rule!5!encoder!gzip = 1"
+else
+  ZLIB_ENCODER_SAMPLE_RULE="# zlib support disabled in this build: gzip encoder rule omitted"
+fi
+
+if test "x$have_zlib" = "xyes"; then
+  HAVE_ZLIB="True"
+else
+  HAVE_ZLIB="False"
+fi
+AC_MSG_CHECKING(for zlib)
+AC_MSG_RESULT([$have_zlib])
+AC_SUBST(ZLIB_CFLAGS)
+AC_SUBST(ZLIB_LIBS)
+AC_SUBST([ZLIB_ENCODER_SAMPLE_RULE])
+AC_SUBST([HAVE_ZLIB])
+AM_CONDITIONAL(HAVE_ZLIB, test "x$have_zlib" = "xyes")
+
+
+dnl
 dnl WWW root directory, and user/group
 dnl
 AC_ARG_WITH(wwwroot, AS_HELP_STRING([--with-wwwroot=DIR],[Set the WWW root directory]),
@@ -1730,6 +1850,7 @@ for mod in $all_modules; do
     htpasswd) test "x$use_crypt" = "xyes" || mod_available="no" ;;
     libssl) test "x$have_openssl" = "xyes" || mod_available="no" ;;
     streaming) test "x$have_ffmpeg" = "xyes" || mod_available="no" ;;
+    gzip|deflate) test "x$have_zlib" = "xyes" || mod_available="no" ;;
   esac
   if test "x$mod_available" = "xyes"; then
     available_modules="$available_modules $mod"
@@ -2073,6 +2194,7 @@ printf 'LDAP                  %s\n' "$have_ldap"
 printf 'MySQL                 %s\n' "$have_mysql"
 printf 'GeoIP                 %s\n' "$have_geoip"
 printf 'FFMpeg                %s\n' "$have_ffmpeg"
+printf 'zlib compression      %s\n' "$have_zlib"
 printf 'NLS support           %s\n' "$USE_NLS"
 printf 'Admin support         %s\n' "$wants_admin"
 printf 'Static modules        %s\n' "$static_summary"

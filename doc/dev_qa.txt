@@ -123,6 +123,13 @@ The methods a test can override:
 * `Precondition()`: return False to skip the test. Use it when a
   feature is not built in, or when the test only makes sense on a plain
   socket (half-close and EOF checks do not work the same way under TLS).
+  The build-dependent optional encoders are exposed as `HAVE_ZLIB`,
+  `HAVE_BROTLI` and `HAVE_ZSTD` in `qa/conf.py`.  A test whose
+  `Precondition()` is false does not contribute its `CONF` block to the
+  shared server, so can keep an otherwise module-specific fragment in
+  `conf`.  Keep `Precondition()` deterministic and free of side effects:
+  the runner evaluates it once before generating the configuration and
+  again while iterating over tests.
 * `CustomTest()`: extra checks after the standard ones; return 0 when
   it passes and -1 on failure.
 * `Run(host, port)`: replace the whole request and verification cycle
@@ -143,8 +150,9 @@ keeps running the rest of the suite under instrumentation.
 [[shared_conf]]
 == Rules for the shared configuration
 
-All selected tests contribute their `CONF` block to one server
-configuration, so every identifier must be globally unique:
+All selected tests whose `Precondition()` is true contribute their
+`CONF` block to one server configuration, so every identifier must be
+globally unique:
 
 * rule IDs follow the convention `${testnum}0`: test 316 uses
   `vserver!1!rule!3160`;

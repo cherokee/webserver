@@ -368,6 +368,7 @@ run-tests.py \
 358-Chunked-Bad-Framing.py \
 359-TLS-Groups-SecurityLevel.py \
 365-Range-Gzip.py \
+366-Invalid-Encoder-Level.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

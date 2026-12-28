@@ -8,6 +8,6 @@ Name: Cherokee
 Description: Cherokee web server framework
 Version: @VERSION@
 Libs: -L${libdir} -lcherokee-server -lcherokee-client -lcherokee-base
-Libs.private: @PTHREAD_LIBS@ @RT_LIBS@ @LIBDL@ @PCRE_LIBS@ @LIBSSL_LIBS@ @CRYPT_LIBS@
+Libs.private: @PTHREAD_LIBS@ @RT_LIBS@ @LIBDL@ @PCRE_LIBS@ @LIBSSL_LIBS@ @ZLIB_LIBS@ @CRYPT_LIBS@
 Requires.private: @PKG_REQUIRES_PRIVATE@
 Cflags: -I${includedir} -I${includedir}/cherokee @PTHREAD_CFLAGS@

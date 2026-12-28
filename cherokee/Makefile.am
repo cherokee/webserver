@@ -37,14 +37,6 @@ post_report.deps
 #
 # External sources
 #
-zlib_src =     \
-zlib/deflate.c \
-zlib/deftree.c \
-zlib/defutil.h \
-zlib/zconf.h   \
-zlib/zlib.h    \
-zlib/zutil.h
-
 pcre_src = \
 pcre/ucp.h \
 pcre/pcre.h \
@@ -919,34 +911,48 @@ endif
 #
 # Encoder GZip
 #
+if HAVE_ZLIB
 encoder_gzip = \
 encoder_gzip.h \
 encoder_gzip.c
 
+static_encoder_gzip_lib   = $(ZLIB_LIBS)
+static_encoder_gzip_flags = $(ZLIB_CFLAGS)
+
 libplugin_gzip_la_LDFLAGS = $(module_ldflags)
 libplugin_gzip_la_SOURCES = $(encoder_gzip)
+libplugin_gzip_la_CFLAGS  = $(ZLIB_CFLAGS)
+libplugin_gzip_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_GZIP
 static_encoder_gzip_src = $(encoder_gzip)
 else
 dynamic_encoder_gzip_lib = libplugin_gzip.la
 endif
+endif
 
 
 #
 # Encoder Deflate
 #
+if HAVE_ZLIB
 encoder_deflate = \
 encoder_deflate.h \
 encoder_deflate.c
 
+static_encoder_deflate_lib   = $(ZLIB_LIBS)
+static_encoder_deflate_flags = $(ZLIB_CFLAGS)
+
 libplugin_deflate_la_LDFLAGS = $(module_ldflags)
 libplugin_deflate_la_SOURCES = $(encoder_deflate)
+libplugin_deflate_la_CFLAGS  = $(ZLIB_CFLAGS)
+libplugin_deflate_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_DEFLATE
 static_encoder_deflate_src = $(encoder_deflate)
 else
 dynamic_encoder_deflate_lib = libplugin_deflate.la
+endif
 endif
 
 
@@ -1260,7 +1266,9 @@ $(static_rule_geoip_flags) \
 $(static_cryptor_libssl_flags) \
 $(LIBSSL_CFLAGS) \
 $(static_handler_dbslayer_flags) \
-$(static_handler_streaming_flags)
+$(static_handler_streaming_flags) \
+$(static_encoder_gzip_flags) \
+$(static_encoder_deflate_flags)
 
 libcherokee_server_la_LIBADD = \
 $(PTHREAD_LIBS) \
@@ -1273,6 +1281,8 @@ $(static_validator_mysql_lib) \
 $(static_client_lib) \
 $(static_handler_dbslayer_lib) \
 $(static_handler_streaming_lib) \
+$(static_encoder_gzip_lib) \
+$(static_encoder_deflate_lib) \
 $(static_cryptor_libssl_lib) \
 $(LIBSSL_LIBS) \
 libcherokee-base.la
@@ -1300,7 +1310,6 @@ endif
 
 
 libcherokee_base_la_SOURCES = \
-$(zlib_src) \
 $(internal_pcre_src) \
 $(internal_getopt_src) \
 $(poll_poll_src) \

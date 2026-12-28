@@ -1525,3 +1525,7 @@ e('SSL_SECURITY_LEVEL_UNSUPPORTED',
 e('SSL_DH_UNSUPPORTED',
   title = "Diffie-Hellman parameters are not supported by the TLS library in use",
   desc  = "This build links against a TLS library compiled without Diffie-Hellman support (OPENSSL_NO_DH). Remove server!tls!dh_param2048 and server!tls!dh_param4096 and explicit vserver!N!ssl_dh_length values, or rebuild with a TLS library that supports DH.")
+
+e('ENCODER_BAD_LEVEL',
+  title = "Invalid compression level '%s': expected an integer from 0 to 9",
+  desc  = "The compression_level setting of the gzip or deflate encoder must be an integer from 0 (no compression) to 9 (best compression). Invalid values are rejected when the configuration is loaded.")

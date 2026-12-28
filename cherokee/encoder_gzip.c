@@ -110,7 +110,12 @@ cherokee_encoder_gzip_configure (cherokee_config_node_t   *config,
 
 		if (equal_buf_str (&subconf->key, "compression_level")) {
 			ret = cherokee_atoi (subconf->val.buf, &props->compression_level);
-			if (unlikely (ret != ret_ok)) {
+			if (unlikely ((ret != ret_ok) ||
+			              (props->compression_level < 0) ||
+			              (props->compression_level > 9)))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_ENCODER_BAD_LEVEL,
+				           subconf->val.buf ? subconf->val.buf : "");
 				return ret_error;
 			}
 
@@ -130,7 +135,6 @@ ret_t
 cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
                            cherokee_encoder_props_t  *props)
 {
-	cuint_t workspacesize;
 	CHEROKEE_NEW_STRUCT (n, encoder_gzip);
 
 	/* Init
@@ -149,15 +153,6 @@ cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
 	n->crc32      = 0;
 	n->add_header = true;
 
-	workspacesize = zlib_deflate_workspacesize();
-
-	n->workspace = malloc (workspacesize);
-	if (unlikely (n->workspace == NULL)) {
-		free (n);
-		return ret_nomem;
-	}
-
-	memset (n->workspace, 0, workspacesize);
 	memset (&n->stream, 0, sizeof(z_stream));
 
 	/* Return the object
@@ -170,10 +165,6 @@ cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
 ret_t
 cherokee_encoder_gzip_free (cherokee_encoder_gzip_t *encoder)
 {
-	if (encoder->workspace != NULL) {
-		free (encoder->workspace);
-	}
-
 	free (encoder);
 	return ret_ok;
 }
@@ -256,14 +247,10 @@ cherokee_encoder_gzip_init (cherokee_encoder_gzip_t *encoder,
 		}
 	}
 
-	/* Set the workspace
-	 */
-	z->workspace = encoder->workspace;
-
 	/* Comment from the PHP source code:
 	 * windowBits is passed < 0 to suppress zlib header & trailer
 	 */
-	err = zlib_deflateInit2 (z,
+	err = deflateInit2 (z,
 	                         ENC_GZIP_PROP(encoder)->compression_level,
 	                         Z_DEFLATED,
 	                         -MAX_WBITS,
@@ -274,6 +261,7 @@ cherokee_encoder_gzip_init (cherokee_encoder_gzip_t *encoder,
 		LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEINIT2,
 		           get_gzip_error_string(err));
 
+		deflateEnd (z);
 		return ret_error;
 	}
 
@@ -342,14 +330,14 @@ do_encode (cherokee_encoder_gzip_t *encoder,
 		z->next_out  = (Byte *)buf;
 		z->avail_out = sizeof(buf);
 
-		err = zlib_deflate (z, flush);
+		err = deflate (z, flush);
 
 		switch (err) {
 		case Z_OK:
 			cherokee_buffer_add (out, buf, sizeof(buf) - z->avail_out);
 			break;
 		case Z_STREAM_END:
-			err = zlib_deflateEnd (z);
+			err = deflateEnd (z);
 			if (err != Z_OK) {
 				LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEEND,
 				           get_gzip_error_string(err));
@@ -363,7 +351,7 @@ do_encode (cherokee_encoder_gzip_t *encoder,
 			LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATE,
 			           get_gzip_error_string(err), z->avail_in);
 
-			zlib_deflateEnd (z);
+			deflateEnd (z);
 			return ret_error;
 		}
 

@@ -10,6 +10,10 @@ default for new virtual servers.
 
 A *Compression Level* can be optionally set within the range 0 to 9,
 where 0 is no compression, 1 best speed, and 9 is best compression.
+Other values are rejected when the configuration is loaded.
+
+The module links against the system zlib 1.2.12 or newer and is not
+built when Cherokee is configured with `--without-zlib`.
 
 Just as with `gzip`, the encoding support is based on modules. The
 configuration file must tell the server to load a module or it won't
@@ -30,5 +34,5 @@ not the support for `deflate`.
 [cols="26%,14%,60%",options="header"]
 |====================================================================
 |Parameter                 |Type   |Description
-|`encoder!compression_level` |Number |zlib compression level from 0 (store) to 9 (best), default 4
+|`encoder!compression_level` |Number |zlib compression level from 0 (store) to 9 (best), validated at configuration load; default 4
 |====================================================================

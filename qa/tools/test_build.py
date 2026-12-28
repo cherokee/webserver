@@ -32,6 +32,7 @@ BASE_CONFIGURE_ARGS = [
     "--without-geoip",
     "--without-ffmpeg",
     "--without-libssl",
+    "--without-zlib",
     "--enable-internal-pcre",
 ]
 
@@ -244,6 +245,138 @@ def test_configure_options():
                 fail("%s failed from another directory with "
                      "CHEROKEE_QA_BUILD_DIR:\n%s"
                      % (os.path.basename(script), proc.stdout[-1000:]))
+
+
+def write_fake_zlib(root, ver_num, with_lib=True):
+    incdir = os.path.join(root, "include")
+    libdir = os.path.join(root, "lib")
+    os.makedirs(incdir)
+    os.makedirs(libdir)
+    with open(os.path.join(incdir, "zlib.h"), "w", encoding="utf-8") as fh:
+        fh.write("#ifndef FAKE_ZLIB_H\n"
+                 "#define FAKE_ZLIB_H\n"
+                 "#define ZLIB_VERNUM 0x%x\n"
+                 "typedef unsigned char Bytef;\n"
+                 "typedef unsigned int uInt;\n"
+                 "typedef struct z_stream_s { const Bytef *next_in; uInt avail_in;\n"
+                 "    Bytef *next_out; uInt avail_out; } z_stream;\n"
+                 "int deflateInit2_(z_stream *, int, int, int, int, int, "
+                 "const char *, int);\n"
+                 "int deflate(z_stream *, int);\n"
+                 "int deflateEnd(z_stream *);\n"
+                 "const char *zlibVersion(void);\n"
+                 "#endif\n" % ver_num)
+    if not with_lib:
+        return
+    body = ("#include <zlib.h>\n"
+            "int deflateInit2_(z_stream *s, int a, int b, int c, int d, int e,\n"
+            "    const char *f, int g) { (void)s; (void)a; (void)b; (void)c;\n"
+            "    (void)d; (void)e; (void)f; (void)g; return 0; }\n"
+            "int deflate(z_stream *s, int f) { (void)s; (void)f; return 0; }\n"
+            "int deflateEnd(z_stream *s) { (void)s; return 0; }\n"
+            "const char *zlibVersion(void) { return \"1.2.12\"; }\n")
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    fake_c = os.path.join(root, "fake.c")
+    fake_o = os.path.join(root, "fake.o")
+    with open(fake_c, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    proc = subprocess.run([compiler, "-c", fake_c, "-I", incdir,
+                           "-o", fake_o], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+    if proc.returncode != 0:
+        fail("could not build fake zlib object: %s" % proc.stdout.strip())
+    proc = subprocess.run([ar, "rcs", os.path.join(libdir, "libz.a"),
+                           fake_o], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+    if proc.returncode != 0:
+        fail("could not create fake libz.a: %s" % proc.stdout.strip())
+
+
+def test_zlib_probe():
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    ar = shutil.which("ar")
+    if not compiler or not ar:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_zlib_") as tmp:
+        valid = os.path.join(tmp, "zlib-valid")
+        write_fake_zlib(valid, 0x12c0, True)
+        builddir = os.path.join(tmp, "build-valid")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zlib=" + valid,
+                       "--enable-static-module=gzip"])
+        config = read_config(builddir)
+        if not re.search(r"^#define HAVE_ZLIB 1", config, re.M):
+            fail("zlib was not enabled with valid fake libraries")
+        if "zlib compression      yes" not in output:
+            fail("configure summary does not report zlib support")
+        makefile = open(os.path.join(builddir, "Makefile"),
+                        encoding="utf-8").read()
+        if ("ZLIB_LIBS = -L%s/lib -lz" % valid) not in makefile:
+            fail("ZLIB_LIBS does not include the explicit library flags")
+        loader = open(os.path.join(builddir, "cherokee",
+                                   "loader.autoconf.h"), encoding="utf-8").read()
+        if "cherokee_gzip_info" not in loader:
+            fail("static gzip missing from loader with zlib")
+        sample = open(os.path.join(builddir, "cherokee.conf.sample"),
+                      encoding="utf-8").read()
+        if "vserver!1!rule!5!encoder!gzip = 1" not in sample:
+            fail("sample configuration omits the gzip rule with zlib")
+
+        old = os.path.join(tmp, "zlib-old")
+        write_fake_zlib(old, 0x12b0, True)
+        builddir = os.path.join(tmp, "build-old")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zlib=" + old], expect_success=False)
+        if "zlib 1.2.12 or newer was requested" not in output:
+            fail("configure accepted an old zlib:\n%s" % output[-1000:])
+
+        empty = os.path.join(tmp, "zlib-empty")
+        os.makedirs(empty)
+        builddir = os.path.join(tmp, "build-empty")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zlib=" + empty], expect_success=False)
+        if "zlib 1.2.12 or newer was requested" not in output:
+            fail("configure accepted a prefix without zlib:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-missing-dir")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-zlib=" + os.path.join(tmp, "nope")],
+            expect_success=False)
+        if "is not a directory" not in output:
+            fail("configure did not reject a missing zlib directory:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "build-no-zlib")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--without-zlib"])
+        config = read_config(builddir)
+        if re.search(r"^#define HAVE_ZLIB 1", config, re.M):
+            fail("HAVE_ZLIB is defined after --without-zlib")
+        if "zlib compression      no" not in output:
+            fail("configure summary does not report zlib disabled")
+        sample = open(os.path.join(builddir, "cherokee.conf.sample"),
+                      encoding="utf-8").read()
+        if "vserver!1!rule!5!encoder!gzip = 1" in sample:
+            fail("sample configuration keeps the gzip rule without zlib")
+
+        builddir = os.path.join(tmp, "build-static-gzip")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--without-zlib", "--enable-static-module=gzip"],
+            expect_success=False)
+        if "not available" not in output:
+            fail("configure accepted static gzip without zlib:\n%s"
+                 % output[-1000:])
 
 
 def test_beta_version():
@@ -571,6 +704,7 @@ def main():
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
         ("openssl probe", test_openssl_probe),
+        ("zlib probe", test_zlib_probe),
         ("static modules", test_static_modules),
         ("public headers", test_public_headers),
     ]

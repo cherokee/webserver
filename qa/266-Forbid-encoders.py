@@ -24,6 +24,9 @@ class Test (TestBase):
         self.expected_error    = 200
         self.expected_content  = [FILE]
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
         self.WriteFile (d, FILE)

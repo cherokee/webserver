@@ -34,6 +34,9 @@ class Test (TestBase):
             MAGIC[100:200],
         ]
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
         with open (os.path.join (d, FILE), "wb") as fh:

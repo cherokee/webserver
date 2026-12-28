@@ -27,7 +27,7 @@
 
 #include <common.h>
 
-#include "zlib/zlib.h"
+#include <zlib.h>
 #include "module.h"
 #include "encoder.h"
 #include "connection.h"
@@ -43,7 +43,6 @@ typedef struct {
 typedef struct {
 	cherokee_encoder_t  base;
 	z_stream            stream;
-	void               *workspace;
 } cherokee_encoder_deflate_t;
 
 

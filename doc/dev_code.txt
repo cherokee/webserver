@@ -12,7 +12,7 @@ It should save you the first hour of reading files at random.
 [cols="26%,74%",options="header"]
 |==================================================================
 |Path                           |What lives there
-|`cherokee/`                    |Core server: request handling, handlers, rules, validators, encoders, loggers, buffers, crypto, bundled PCRE and zlib
+|`cherokee/`                    |Core server: request handling, handlers, rules, validators, encoders, loggers, buffers, crypto, bundled PCRE
 |`admin/`                       |cherokee-admin, the Python 2 configuration interface, and its CTK toolkit
 |`cget/`                        |Small command-line HTTP client
 |`qa/`                          |Regression test bench (Python 3)
