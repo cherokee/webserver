@@ -38,9 +38,11 @@ several tools and libraries.
   the only thing you can build with plain `./configure`.
 
 * Python 3: the build scripts that generate the error tables, the
-  documentation tooling and the QA suite all need Python 3.8 or newer.
-  Configure looks for `python3` by default; pass `--with-python=PATH`
-  to point it at a specific interpreter.
+  documentation tooling and the QA suite all need Python 3.14 or newer,
+  even with `--disable-admin`. Both `autogen.sh` and `configure` look for
+  `python3` and versioned executables such as `python3.14`. Pass
+  `--with-python=PATH` to select an interpreter explicitly. The build
+  stops if that interpreter is unavailable or too old.
 
 * Python 2 (optional): link:other_bundle_cherokee-admin.html[cherokee-admin],
   the legacy web configuration interface, is written in Python 2.

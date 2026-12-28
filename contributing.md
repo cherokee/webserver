@@ -62,9 +62,10 @@ privately.
 ## Building and testing
 
 Building from a Git checkout needs autoconf 2.71 or newer, automake
-1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler and Python 3.8
-or newer. The README has the package names for the common distributions
-and the optional dependency notes.
+1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler and Python 3.14
+or newer. The README lists packages and optional dependencies. If your
+default `python3` is older, pass `--with-python=/path/to/python3.14` to
+`./autogen.sh` to select an interpreter for bootstrap and configure.
 
     ./autogen.sh
     make
@@ -76,15 +77,16 @@ lives in `qa/` and runs against a working build:
 
     make test
 
-or, from the QA build directory:
+For an in-tree build, the following commands run the bench directly.
+Substitute your Python executable if you use a newer version.
 
     cd qa
-    ./run-tests.py
+    python3.14 run-tests.py
 
 Pass test file names to run a subset, add `-s` to run over TLS and `-q`
-for less output; `./run-tests.py -h` lists every option. If you touch
-the core, run the whole suite before sending the change. Out-of-tree
-builds are supported; run `make check` or `make test` from the build
+for less output. Run `python3.14 run-tests.py -h` for all options. If you
+touch the core, run the whole suite before sending the change. For an
+out-of-tree build, run `make check` or `make test` from the build
 directory (or set `CHEROKEE_QA_BUILD_DIR` when invoking the QA tools
 directly). The `doc/dev_qa.txt` page explains what the bench does and
 how the tests are organised.
@@ -228,7 +230,7 @@ Keep these spellings so a search finds every mention:
 After editing a page, run the manual checks from the `doc` directory:
 
     cd doc
-    python3 test_docs.py
+    python3.14 test_docs.py
 
 The script checks that links and anchors resolve, that images exist
 and are referenced, that every page starts with a title and a
@@ -239,8 +241,8 @@ through `make -C doc test`.
 
 To render the manual, use the build script:
 
-    python3 doc/build/build.py              # doc/, doc.conf layout
-    python3 doc/build/build.py --site       # website layout (web.conf)
+    python3.14 doc/build/build.py              # doc/, doc.conf layout
+    python3.14 doc/build/build.py --site       # website layout (web.conf)
 
 Both modes write the HTML into `doc/` by default (ignored by git);
 `--site --base-url URL` also writes a `sitemap.xml`.

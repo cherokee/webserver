@@ -1,4 +1,9 @@
 
+import sys as _sys
+
+if _sys.version_info < (3, 14):
+    raise SystemExit("Cherokee QA requires Python 3.14 or newer")
+
 # Ports
 PORT              = 1978
 PORT_TLS          = 1979
@@ -77,22 +82,9 @@ PHP_DIRS          = ["/usr/lib/cgi-bin/",
                      "/opt/csw/php5/bin/",
                      "/opt/local/bin"]
 
-PYTHON_DIRS       = ["/usr/bin",
-                     "/usr/local/bin",
-                     "/opt/csw/bin",
-                     "/opt/local/bin"]
-
 PHP_NAMES         = ["php5-cgi",
                      "php-cgi",
                      "php4-cgi",
                      "php5",
                      "php",
                      "php4"]
-
-PYTHON_NAMES      = ["python3",
-                     "python3.13",
-                     "python3.12",
-                     "python3.11",
-                     "python3.10",
-                     "python3.9",
-                     "python3.8"]

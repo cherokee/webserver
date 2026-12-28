@@ -16,7 +16,7 @@ Building from the repository
 
 To build from the repository you need ``autoconf`` (2.71 or newer),
 ``automake`` (1.11.2 or newer), ``libtool`` (2.4.2 or newer), a C11
-compiler and ``python3`` (3.8 or newer). ``configure`` selects and
+compiler and Python 3.14 or newer. ``configure`` selects and
 verifies an ISO C11 mode, so the compiler must accept ``-std=c11``.
 Optional dependencies are detected automatically: ``libssl`` for TLS,
 ``gettext``/``msgfmt`` for the legacy admin translations, PAM, OpenLDAP,
@@ -34,7 +34,13 @@ For Yum-based systems, such as RedHat, CentOS or Fedora::
 
 or, for Pacman-based systems such as ArchLinux::
 
-    sudo pacman -Sy autoconf automake libtool openssl gettext pkgconf
+    sudo pacman -Sy autoconf automake libtool python openssl gettext pkgconf
+
+Check ``python3 --version`` after installing the packages. If your
+distribution defaults to an older Python, install Python 3.14 or newer
+alongside it. Both ``autogen.sh`` and ``configure`` look for versioned
+executables such as ``python3.14``. To select one explicitly, pass
+``--with-python=/path/to/python3.14`` to either script.
 
 On macOS with Homebrew's keg-only OpenSSL, pass its prefix and runtime
 library path explicitly::
@@ -50,7 +56,7 @@ Once cloned, ``cd`` into the resulting source directory and run
 ``./autogen.sh`` to set up the environment and generate ``./configure``::
 
     cd webserver
-    ./autogen.sh --with-python=/usr/bin/python3 [options]
+    ./autogen.sh [options]
     make
     make install
 

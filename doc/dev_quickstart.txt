@@ -25,9 +25,10 @@ make
 ----
 
 Configure selects and verifies ISO C11 itself, so no `-std=` override
-is needed on C23-default compilers. `cherokee-admin` needs Python 2 and
-is skipped with a warning when it is missing; the server and the test
-bench run on Python 3. Run `make check` for the deterministic build,
+is needed on C23-default compilers. The build, documentation and test
+bench require Python 3.14 or newer. `cherokee-admin` needs Python 2 and
+is skipped with a warning when it is missing.
+Run `make check` for the deterministic build,
 documentation, translation and tool checks, and `make test` for the
 full QA suite.
 

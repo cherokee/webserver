@@ -1617,37 +1617,29 @@ fi
 dnl
 dnl Python (build, documentation and QA)
 dnl
-have_python="no"
+cherokee_python_check='import sys; sys.exit(sys.version_info < (3, 14))'
 
-AC_ARG_WITH([python], AS_HELP_STRING([--with-python=/path/to/python3],[Path to Python 3 interpreter for build, docs and QA]),
+AC_ARG_WITH([python], AS_HELP_STRING([--with-python=PATH],[Python 3.14 or newer for build, docs and QA]),
           PYTHON="$withval",
 [
    AC_CACHE_VAL([ac_cv_path_PYTHON],
-     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python3 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8],
-        [$ac_path_PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 &&
+     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python3 python3.16 python3.15 python3.14],
+        ["$ac_path_PYTHON" -c "$cherokee_python_check" >/dev/null 2>&1 &&
         ac_cv_path_PYTHON=$ac_path_PYTHON ac_path_PYTHON_found=:])])
    if test "x$ac_cv_path_PYTHON" != "x"; then
      PYTHON="$ac_cv_path_PYTHON"
    fi
 ])
 
-if test "x$PYTHON" != "x"; then
-   AC_MSG_CHECKING([for Python 3.8 or newer])
-   if $PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-     have_python="yes"
-     AC_MSG_RESULT([$PYTHON])
-     AC_SUBST(PYTHON)
-   else
-     AC_MSG_RESULT([no])
-     AC_MSG_ERROR([
-*** Cherokee requires Python 3.8 or newer for the build, documentation
-*** and QA tools. Please use --with-python to specify a suitable interpreter.])
-   fi
-else
+AC_MSG_CHECKING([for Python 3.14 or newer])
+if test -z "$PYTHON" || ! "$PYTHON" -c "$cherokee_python_check" >/dev/null 2>&1; then
+    AC_MSG_RESULT([no])
     AC_MSG_ERROR([
-*** Python 3.8 or newer is required for the build, documentation and QA
-*** tools. Please install python3 or use --with-python.])
+*** Python 3.14 or newer is required for the build, documentation and QA
+*** tools. Use --with-python=PATH to select a suitable interpreter.])
 fi
+AC_MSG_RESULT([$PYTHON])
+AC_SUBST([PYTHON])
 
 dnl
 dnl Cherokee admin (optional legacy Python 2 component)
@@ -2068,7 +2060,7 @@ printf 'Threading support     %s\n' "$have_pthread"
 printf 'OpenSSL support       %s\n' "$have_openssl"
 printf 'PCRE library          %s\n' "$have_pcre"
 printf 'Compatible PAM        %s\n' "$have_pam"
-printf 'Python                %s (%s)\n' "$have_python" "$PYTHON"
+printf 'Python                yes (%s)\n' "$PYTHON"
 printf 'LDAP                  %s\n' "$have_ldap"
 printf 'MySQL                 %s\n' "$have_mysql"
 printf 'GeoIP                 %s\n' "$have_geoip"

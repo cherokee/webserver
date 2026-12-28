@@ -15,7 +15,7 @@ It should save you the first hour of reading files at random.
 |`cherokee/`                    |Core server: request handling, handlers, rules, validators, encoders, loggers, buffers, crypto, bundled PCRE and zlib
 |`admin/`                       |cherokee-admin, the Python 2 configuration interface, and its CTK toolkit
 |`cget/`                        |Small command-line HTTP client
-|`qa/`                          |Regression test bench (Python 3)
+|`qa/`                          |Regression test bench (Python 3.14 or newer)
 |`doc/`                         |This manual, in AsciiDoc
 |`contrib/`                     |Init scripts and helper tools
 |`po/`                          |Translations and the build-time error table generator

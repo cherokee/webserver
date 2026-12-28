@@ -92,29 +92,45 @@ else
     fi
 fi
 
-printf 'Checking for Python 3.8+ ...'
+# Bootstrap runs Python before configure. Use the same interpreter for both.
+PYTHON3=${PYTHON3:-${PYTHON:-}}
+for arg in "$@"; do
+    case "$arg" in
+        --with-python=*) PYTHON3=${arg#*=} ;;
+    esac
+done
+
+printf 'Checking for Python 3.14+ ...'
+python_check='import sys; sys.exit(sys.version_info < (3, 14))'
 python_ok=no
-if [ -n "${PYTHON3:-}" ] && command -v "$PYTHON3" >/dev/null 2>&1 && \
-   "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-    python_ok=yes
+if [ -n "$PYTHON3" ]; then
+    if "$PYTHON3" -c "$python_check" >/dev/null 2>&1; then
+        PYTHON3=$(command -v "$PYTHON3")
+        python_ok=yes
+    fi
 else
-    for candidate in python3 python3.16 python3.15 python3.14 python3.13 \
-                     python3.12 python3.11 python3.10 python3.9 python3.8; do
-        if command -v "$candidate" >/dev/null 2>&1 && \
-           "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-            PYTHON3="$candidate"
-            python_ok=yes
-            break
-        fi
+    # Match configure's directory-first search, including a newer python3
+    # behind an older one on PATH.
+    search_path=$PATH:
+    while [ -n "$search_path" ]; do
+        directory=${search_path%%:*}
+        search_path=${search_path#*:}
+        for name in python3 python3.16 python3.15 python3.14; do
+            candidate=${directory:-.}/$name
+            if [ -x "$candidate" ] && "$candidate" -c "$python_check" >/dev/null 2>&1; then
+                PYTHON3=$candidate
+                python_ok=yes
+                break 2
+            fi
+        done
     done
 fi
-if [ "$python_ok" = yes ]; then
-    printf ' found (%s).\n' "$(command -v "$PYTHON3")"
-else
+if [ "$python_ok" != yes ]; then
     printf ' NOT found.\n'
-    printf 'Python 3.8 or newer is required to bootstrap the build.\n'
+    printf 'Python 3.14 or newer is required to bootstrap the build. Use --with-python=PATH to select it.\n'
     exit 1
 fi
+printf ' found (%s).\n' "$PYTHON3"
 
 if [ "$DIE" -ne 0 ]; then
     exit 1
@@ -173,6 +189,6 @@ if [ -n "${NO_CONFIGURE:-}" ]; then
 fi
 
 cd "$ORIGDIR"
-"$srcdir/configure" "$@"
+PYTHON="$PYTHON3" "$srcdir/configure" "$@"
 
 printf '\nNow type '\''make'\'' to compile %s.\n' "$PROJECT"

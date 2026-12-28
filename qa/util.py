@@ -137,33 +137,10 @@ def look_for_php():
     return __php_ref
 
 
-__python_ref = None
 def look_for_python():
-    global __python_ref
-
-    if __python_ref is not None:
-        return __python_ref
-
-    if sys.executable:
-        __python_ref = sys.executable
-        return __python_ref
-
-    if PYTHON_PATH != "%pythonpath%":
-        __python_ref = PYTHON_PATH
-        return __python_ref
-
-    dirs  = os.getenv("PATH", "").split(":")
-    dirs += PYTHON_DIRS
-
-    for p in dirs:
-        for n in PYTHON_NAMES:
-            py = os.path.join(p,n)
-            if os.path.exists(py):
-                __python_ref = py
-                return py
-
-    __python_ref = ''
-    return __python_ref
+    # Fixtures follow the running harness. Configure has already verified
+    # PYTHON_PATH for hosts where Python cannot determine its executable.
+    return sys.executable or PYTHON_PATH
 
 
 def look_for_exec_in_path (name):

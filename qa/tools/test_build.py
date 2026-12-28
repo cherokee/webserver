@@ -13,6 +13,7 @@ tarballs.
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -50,6 +51,8 @@ def run_configure(builddir, extra_args=(), expect_success=True, env=None):
         fail("configure script is missing: %s" % configure)
     cmd = [configure] + BASE_CONFIGURE_ARGS + list(extra_args)
     run_env = os.environ.copy()
+    # The outer build may have selected an interpreter outside PATH.
+    run_env["PYTHON"] = sys.executable
     if env:
         run_env.update(env)
     proc = subprocess.run(cmd, cwd=builddir, stdout=subprocess.PIPE,
@@ -244,6 +247,52 @@ def test_configure_options():
                 fail("%s failed from another directory with "
                      "CHEROKEE_QA_BUILD_DIR:\n%s"
                      % (os.path.basename(script), proc.stdout[-1000:]))
+
+
+def test_python_selection():
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_python_") as tmp:
+        # Exercise the actual version probe without requiring two Python
+        # installations on every build host.
+        old = os.path.join(tmp, "python3")
+        with open(old, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\n"
+                     'test "$1" = -c || exit 1\n'
+                     'exec %s -c "import sys; sys.version_info = (3, 13, 0); $2"\n'
+                     % shlex.quote(sys.executable))
+        os.chmod(old, 0o755)
+        supported = os.path.join(tmp, "python3.14")
+        os.symlink(sys.executable, supported)
+        env = {"PATH": tmp + os.pathsep + os.environ["PATH"], "PYTHON": ""}
+
+        rejected = os.path.join(tmp, "rejected")
+        os.mkdir(rejected)
+        _, output = run_configure(
+            rejected, ["--disable-admin", "--with-python=" + old],
+            expect_success=False, env=env)
+        if "Python 3.14 or newer is required" not in output:
+            fail("configure did not explain the Python minimum")
+
+        builddir = os.path.join(tmp, "auto")
+        os.mkdir(builddir)
+        run_configure(builddir, ["--disable-admin"], env=env)
+        qa_dir = os.path.join(builddir, "qa")
+        proc = subprocess.run(
+            [old, "-c", "import conf"], cwd=qa_dir, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        if not proc.returncode or "QA requires Python 3.14" not in proc.stdout:
+            fail("the QA runner did not reject Python 3.13: %s" % proc.stdout)
+
+        # The runner takes precedence, with the configured interpreter
+        # available when sys.executable is empty.
+        probe = ("import sys; sys.path[:0] = sys.argv[1:]; "
+                 "from util import look_for_python; "
+                 "print(look_for_python()); sys.executable = ''; "
+                 "print(look_for_python())")
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", probe, qa_dir, os.path.join(SRC_DIR, "qa")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if proc.returncode or proc.stdout.splitlines() != [sys.executable, supported]:
+            fail("unexpected QA interpreter selection: %s" % proc.stdout)
 
 
 def test_beta_version():
@@ -567,6 +616,7 @@ def main():
     global CONFIGURE_SOURCE
     CONFIGURE_SOURCE, temp_source = prepare_configure_source()
     tests = [
+        ("Python selection", test_python_selection),
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),

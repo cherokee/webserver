@@ -161,7 +161,7 @@ fixed.
   and proxy modes; override `Run()` with raw sockets only for protocol cases the
   base cannot express, and set `proxy_suitable = False` where the proxy could mask
   the origin's behaviour.
-- Python 3.8+; avoid PHP dependence; fixture files written in binary mode; tests
+- Python 3.14+; avoid PHP dependence; fixture files written in binary mode; tests
   that need root/chroot/user switching skip cleanly when not privileged.
 - Valgrind/ASan/TSan: use the wrappers and small thread counts per `AGENTS.md` /
   `doc/dev_qa.txt`; `wrapper_sensitive = True` for wall-clock assertions.

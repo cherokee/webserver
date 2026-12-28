@@ -11,8 +11,9 @@ else.
 [[running]]
 == Running the bench
 
-The bench needs a configured and built tree, because it reads paths and
-ports from the generated `qa/conf.py` (derived from `qa/conf.py.in`).
+The bench requires Python 3.14 or newer and a configured and built tree.
+It reads paths and ports from the generated `qa/conf.py` (derived from
+`qa/conf.py.in`). The Makefile uses the interpreter selected by configure.
 Both in-tree and out-of-tree builds are supported. From the build
 directory:
 
@@ -31,7 +32,9 @@ documentation, admin, po and tool checks. Out-of-tree builds run all of
 these from the build directory; tests resolve source files through
 `$(srcdir)` and write generated files only under the build tree.
 
-To run the bench on its own from the QA build directory:
+The examples below assume an in-tree build and a `python3` command
+that runs Python 3.14 or newer. If your default is older, use
+`python3.14 run-tests.py` in place of `./run-tests.py`.
 
 ----
 cd qa
@@ -535,6 +538,6 @@ short tool self-tests `qa/tools/test_stability.py` and
 runs them too). Tool self-tests belong under `qa/tools/` rather than in
 the numbered functional bench. The build-system self-test runs
 out-of-tree configure probes in temporary directories and checks option
-handling, beta version generation, static-module selection and
-compilation of the public headers; it copies an in-tree configured
-source to a temporary source tree when needed.
+handling, Python interpreter selection, beta version generation,
+static-module selection and compilation of the public headers. It copies
+an in-tree configured source to a temporary source tree when needed.

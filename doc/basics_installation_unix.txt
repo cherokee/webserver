@@ -28,7 +28,7 @@ If you are building from a Git checkout rather than a release tarball,
 run `./autogen.sh` with the same arguments instead. It generates
 `./configure` and runs it for you. That path needs autoconf 2.71 or
 newer, automake 1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler
-and Python 3.8 or newer.
+and Python 3.14 or newer.
 
 . Compile the package:
 +
@@ -63,7 +63,7 @@ used parameters are these:
 |`--with-wwwuser=USER`   |User under which the server will run
 |`--with-wwwgroup=GROUP` |Group under which the server will run
 |`--with-php=PATH`       |Path to php-fpm or php-cgi
-|`--with-python=PATH`    |Python 3 interpreter for build, docs and QA (3.8 or newer)
+|`--with-python=PATH`    |Python 3.14 or newer for the build, documentation and QA
 |`--with-admin-python=PATH` |Python 2 interpreter for cherokee-admin
 |`--with-libssl[=DIR]`   |Build with OpenSSL support (default yes; `no` disables it)
 |`--enable-admin`        |Require cherokee-admin instead of skipping it when Python 2 is missing

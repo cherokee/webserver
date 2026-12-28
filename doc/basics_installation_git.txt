@@ -70,7 +70,7 @@ repository:
 ./autogen.sh
 ----
 
-The bootstrap script needs Python 3.8 or newer (it regenerates the
+The bootstrap script needs Python 3.14 or newer (it regenerates the
 translation templates and the build glue), autoconf 2.71 or newer,
 automake 1.11.2 or newer and libtool 2.4.2 or newer. When building from
 Git you also want a C11 compiler and, if you need TLS, the OpenSSL
