@@ -1,9 +1,14 @@
+Cherokee 1.4.0
+==============
+
+Not yet released.
+This file summarises the user-visible changes since 1.3.0.
+
 Cherokee 1.3.0
 ==============
 
 2026-12-28
-This file summarises the user-visible changes since 1.2.104. The
-manual has a companion page: doc/basics_upgrade_1_3.txt.
+The manual has a companion page: doc/basics_upgrade_1_3.txt.
 
 Security and request handling
 -----------------------------
