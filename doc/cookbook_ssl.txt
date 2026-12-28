@@ -239,9 +239,13 @@ ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM
   . `ssl_dh_length` selects Diffie-Hellman parameters: empty or `0`
     uses automatic selection on OpenSSL 1.1 and newer; `2048` and `4096`
     select explicit parameters (optionally loaded from
-    `server!tls!dh_param2048` / `dh_param4096`). The old 512/1024-bit
-    values are unsupported and fall back to automatic selection with a
-    warning.
+    `server!tls!dh_param2048` / `dh_param4096`; on OpenSSL 3.0 and newer
+    the ffdhe2048/ffdhe4096 group is used when no file is configured).
+    The old 512/1024-bit values are unsupported and fall back to
+    automatic selection with a warning. A TLS library built without DH
+    (`OPENSSL_NO_DH`) rejects configured `dh_param*` files and explicit
+    `2048`/`4096` lengths at startup; `512`/`1024` still warn and fall
+    back.
 
   . Session resumption across a graceful restart needs a static ticket
     key file (`server!tls!ticket_key_file`): each worker process

@@ -54,6 +54,10 @@ SSL_KEY_PASSPHRASE     = "cherokee-qa-tls"
 # used for startup-failure cases (certificate, key, CA list, DH params).
 SSL_CORRUPT_FILE       = "@abs_builddir@/ssl-keys/corrupt.pem"
 
+# Static 2048-bit DH parameters PEM (the same group used by the
+# embedded fallback) for positive custom dh_param2048 tests.
+SSL_DH_PARAMS_FILE     = "@abs_builddir@/ssl-keys/dh2048.pem"
+
 # Misc options
 SERVER_DELAY      = 10
 

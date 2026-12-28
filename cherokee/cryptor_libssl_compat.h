@@ -23,7 +23,7 @@
  * 02110-1301, USA.
  */
 
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
+#if !defined(OPENSSL_NO_DH) && OPENSSL_VERSION_NUMBER < 0x10100000L
 #include <string.h>
 #include <openssl/engine.h>
 

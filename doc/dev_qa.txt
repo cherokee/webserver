@@ -205,6 +205,8 @@ tests can assert on them; `qa/Makefile.am` holds the rules, `qa/openssl.cnf`,
   Used by `347` through an owner-only `ssl_certificate_key_password_file`.
 - `corrupt` - PEM-shaped file whose body is not base64: the invalid input
   for certificate, key, CA-list and DH-parameter startup failures.
+- `dh2048` - static 2048-bit DH parameters PEM (`SSL_DH_PARAMS_FILE`)
+  for the positive `server!tls!dh_param2048` case in `325`.
 
 A mismatched cert/key pair needs no file of its own: pairing `set-1.pem`
 with `set-2.key` makes the server fail startup. `encrypted.key` fails
@@ -213,7 +215,9 @@ startup without a password file and is usable with one (`347`).
 The TLS tests at 322 onward cover default protocol/cipher negotiation
 (`322`), SNI certificate and per-vserver cipher selection (`323`),
 client certificate modes (`324`), server-wide TLS configuration and
-startup validation (`325`), raw ClientHello policy enforcement (`326`),
+startup validation (`325`, including a DH capability probe that checks
+positive DH cases on supporting libraries and `SSL_DH_UNSUPPORTED`
+rejection on `OPENSSL_NO_DH` builds), raw ClientHello policy enforcement (`326`),
 malformed/truncated handshake, close_notify and abrupt-close robustness
 (`327`), handshake timeout (`328`), client-initiated renegotiation
 rejection (`329`), slow-reader backpressure/clean shutdown (`330`), the

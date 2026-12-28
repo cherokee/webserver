@@ -376,6 +376,7 @@ tools/test_build.py \
 tools/test_stability.py \
 openssl.cnf \
 ca-sign.cnf \
+dh2048.pem \
 int.ext \
 leaf.ext \
 client.ext
@@ -432,6 +433,9 @@ ssl-keys/int-client-full.pem: ssl-keys/int-client.pem ssl-keys/int.pem
 ssl-keys/corrupt.pem:
 	mkdir -p ssl-keys
 	printf '%s\n' '-----BEGIN CERTIFICATE-----' 'not base64' '-----END CERTIFICATE-----' > ssl-keys/corrupt.pem
+ssl-keys/dh2048.pem: $(srcdir)/dh2048.pem
+	mkdir -p ssl-keys
+	cp $(srcdir)/dh2048.pem ssl-keys/dh2048.pem
 ssl-keys/expired.key:
 	mkdir -p ssl-keys
 	@OPENSSL_BIN@ genrsa -out ssl-keys/expired.key 2048
@@ -461,7 +465,8 @@ QA_SSL_FIXTURES = ssl-keys/set-1.pem ssl-keys/set-2.pem ssl-keys/ca.pem \
 	ssl-keys/client.pem ssl-keys/int.pem ssl-keys/chain.pem \
 	ssl-keys/chain-full.pem ssl-keys/int-client.pem \
 	ssl-keys/int-client-full.pem ssl-keys/expired.pem \
-	ssl-keys/future.pem ssl-keys/encrypted.key ssl-keys/corrupt.pem
+	ssl-keys/future.pem ssl-keys/encrypted.key ssl-keys/corrupt.pem \
+	ssl-keys/dh2048.pem
 
 test-ssl: $(QA_SSL_FIXTURES)
 	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/run-tests.py -s
@@ -477,7 +482,7 @@ DISTCLEANFILES += ssl-keys/int.pem ssl-keys/int.key ssl-keys/int.csr \
 	ssl-keys/int-client.csr \
 	ssl-keys/expired.pem ssl-keys/expired.key ssl-keys/expired.csr \
 	ssl-keys/future.pem ssl-keys/future.key ssl-keys/future.csr \
-	ssl-keys/encrypted.key ssl-keys/corrupt.pem
+	ssl-keys/encrypted.key ssl-keys/corrupt.pem ssl-keys/dh2048.pem
 else
 test-ssl:
 	@echo "Skipping SSL tests: OpenSSL command-line tool (openssl) not found"

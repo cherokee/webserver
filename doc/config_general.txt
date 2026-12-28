@@ -85,9 +85,16 @@ its service manager to start it again.
 
 Optional PEM files with custom DH parameters can be set with
 `server!tls!dh_param2048` and `server!tls!dh_param4096`. These are used
-for the corresponding explicit `vserver!N!ssl_dh_length` values.
-Leaving `ssl_dh_length` empty selects automatic group selection on
-OpenSSL 1.1 and newer.
+for the corresponding explicit `vserver!N!ssl_dh_length` values. On
+OpenSSL 3.0 and newer they are loaded as EVP_PKEY DH parameters; when
+no file is configured, the standard `ffdhe2048` or `ffdhe4096` group is
+used instead. Older OpenSSL and LibreSSL use the embedded parameters
+unless a file is configured. Leaving `ssl_dh_length` empty selects
+automatic group selection on OpenSSL 1.1 and newer. A build against a
+TLS library compiled without Diffie-Hellman support (`OPENSSL_NO_DH`)
+rejects configured `dh_param*` files and explicit `ssl_dh_length`
+values 2048/4096 at startup; 512/1024 are ignored with a warning as on
+other builds.
 
 
 === Timeout

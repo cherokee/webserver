@@ -1505,3 +1505,7 @@ e('SSL_SNI_SRV',
 e('SSL_CONNECT',
   title = "OpenSSL: cannot connect: %s",
   desc  = SYSTEM_ISSUE)
+
+e('SSL_DH_UNSUPPORTED',
+  title = "Diffie-Hellman parameters are not supported by the TLS library in use",
+  desc  = "This build links against a TLS library compiled without Diffie-Hellman support (OPENSSL_NO_DH). Remove server!tls!dh_param2048 and server!tls!dh_param4096 and explicit vserver!N!ssl_dh_length values, or rebuild with a TLS library that supports DH.")
