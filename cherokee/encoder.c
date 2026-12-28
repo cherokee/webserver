@@ -36,6 +36,7 @@ cherokee_encoder_props_init_base (cherokee_encoder_props_t *props,
 {
 	props->perms         = cherokee_encoder_unset;
 	props->instance_func = NULL;
+	props->priority      = 0;
 
 	return cherokee_module_props_init_base (MODULE_PROPS(props), free_func);
 }

@@ -73,6 +73,7 @@ cherokee_encoder_gzip_configure (cherokee_config_node_t   *config,
 	}
 
 	props = PROP_GZIP(*_props);
+	props->base.priority = CHEROKEE_ENCODER_PRIORITY_GZIP;
 
 	cherokee_config_node_foreach (i, config) {
 		cherokee_config_node_t *subconf = CONFIG_NODE(i);
@@ -155,7 +156,6 @@ cherokee_encoder_gzip_add_headers (cherokee_encoder_gzip_t *encoder,
 
 	cherokee_buffer_ensure_addlen (buf, 50);
 	cherokee_buffer_add_str (buf, "Content-Encoding: gzip"CRLF);
-	cherokee_buffer_add_str (buf, "Vary: Accept-Encoding"CRLF);
 
 	return ret_ok;
 }

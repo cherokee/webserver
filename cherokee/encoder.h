@@ -57,10 +57,18 @@ typedef ret_t (* encoder_func_configure_t)   (cherokee_config_node_t *, cherokee
 
 /* Encoder properties
  */
+/* Server-side encoding preference for equal q-values. */
+#define CHEROKEE_ENCODER_PRIORITY_BROTLI  100
+#define CHEROKEE_ENCODER_PRIORITY_ZSTD     90
+#define CHEROKEE_ENCODER_PRIORITY_GZIP     80
+#define CHEROKEE_ENCODER_PRIORITY_DEFLATE  70
+
+
 typedef struct {
 	cherokee_module_props_t   base;
 	cherokee_encoder_perms_t  perms;
 	encoder_func_new_t        instance_func;
+	int                       priority;
 } cherokee_encoder_props_t;
 
 #define ENCODER_PROPS(x) ((cherokee_encoder_props_t *)(x))

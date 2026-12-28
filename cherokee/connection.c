@@ -77,6 +77,7 @@
 #include "header.h"
 #include "header_op.h"
 #include "header-protected.h"
+#include "accept_encoding.h"
 #include "iocache.h"
 #include "dtm.h"
 #include "flcache.h"
@@ -1021,6 +1022,170 @@ build_response_header_final (cherokee_connection_t *conn,
 }
 
 
+static ret_t
+vary_allowed_while (cherokee_buffer_t *key, void *value, void *param)
+{
+	cherokee_encoder_props_t *props   = (cherokee_encoder_props_t *)value;
+	cherokee_boolean_t       *allowed = (cherokee_boolean_t *)param;
+
+	UNUSED (key);
+
+	if ((props != NULL) && (props->perms == cherokee_encoder_allow)) {
+		*allowed = true;
+	}
+
+	return ret_ok;
+}
+
+static cherokee_boolean_t
+connection_has_allowed_encoder (cherokee_connection_t *conn)
+{
+	cherokee_boolean_t allowed = false;
+
+	if (conn->config_entry.encoders == NULL) {
+		return false;
+	}
+	if (cherokee_avl_is_empty (AVL_GENERIC(conn->config_entry.encoders))) {
+		return false;
+	}
+
+	cherokee_avl_while (AVL_GENERIC(conn->config_entry.encoders),
+	                    vary_allowed_while, &allowed, NULL, NULL);
+	return allowed;
+}
+
+static cherokee_http_t
+connection_response_code (cherokee_connection_t *conn)
+{
+	if (conn->error_internal_code != http_unset) {
+		return conn->error_internal_code;
+	}
+	return conn->error_code;
+}
+
+static cherokee_boolean_t
+connection_vary_eligible (cherokee_connection_t *conn)
+{
+	cherokee_http_t code = connection_response_code (conn);
+
+	if (conn->options & conn_op_cant_encoder) {
+		return false;
+	}
+	if ((conn->handler != NULL) &&
+	    HANDLER_SUPPORTS (conn->handler, hsupport_no_encoding))
+	{
+		return false;
+	}
+
+	if (code == http_partial_content) {
+		return false;
+	}
+	if (code != http_not_modified) {
+		if (! http_type_200 (code)) {
+			return false;
+		}
+		if (! http_code_with_body (code)) {
+			return false;
+		}
+		if (code == http_reset_content) {
+			return false;
+		}
+	}
+
+	return connection_has_allowed_encoder (conn);
+}
+
+static void
+scan_vary_headers (cherokee_buffer_t *buf,
+                   cherokee_boolean_t *has_star,
+                   cherokee_boolean_t *has_accept_encoding)
+{
+	const char *p;
+	const char *end;
+
+	*has_star            = false;
+	*has_accept_encoding = false;
+
+	if (cherokee_buffer_is_empty (buf)) {
+		return;
+	}
+
+	p   = buf->buf;
+	end = p + buf->len;
+
+	while (p < end) {
+		const char *line_end    = memchr (p, '\n', end - p);
+		const char *line_stop   = (line_end != NULL) ? line_end : end;
+		const char *content_end = line_stop;
+
+		if ((content_end > p) && (content_end[-1] == '\r')) {
+			content_end--;
+		}
+
+		if (((content_end - p) >= 5) &&
+		    (strncasecmp (p, "Vary:", 5) == 0))
+		{
+			const char *q = p + 5;
+
+			while (q < content_end) {
+				const char *tok_start;
+				const char *tok_end;
+
+				while ((q < content_end) && ((*q == ' ') || (*q == '\t'))) {
+					q++;
+				}
+				tok_start = q;
+				while ((q < content_end) && (*q != ',')) {
+					q++;
+				}
+				tok_end = q;
+				while ((tok_end > tok_start) &&
+				       ((tok_end[-1] == ' ') || (tok_end[-1] == '\t')))
+				{
+					tok_end--;
+				}
+
+				if (((tok_end - tok_start) == 1) && (*tok_start == '*')) {
+					*has_star = true;
+				} else if (((tok_end - tok_start) == 15) &&
+				           (strncasecmp (tok_start, "Accept-Encoding", 15) == 0))
+				{
+					*has_accept_encoding = true;
+				}
+
+				if ((q < content_end) && (*q == ',')) {
+					q++;
+				}
+			}
+		}
+
+		if (line_end == NULL) {
+			break;
+		}
+		p = line_end + 1;
+	}
+}
+
+static ret_t
+connection_add_vary_accept_encoding (cherokee_connection_t *conn,
+                                     cherokee_buffer_t     *buf)
+{
+	cherokee_boolean_t has_star;
+	cherokee_boolean_t has_accept_encoding;
+
+	if (! connection_vary_eligible (conn)) {
+		return ret_ok;
+	}
+
+	scan_vary_headers (buf, &has_star, &has_accept_encoding);
+	if (has_star || has_accept_encoding) {
+		return ret_ok;
+	}
+
+	return cherokee_buffer_add_str (buf, "Vary: Accept-Encoding"CRLF);
+}
+
+
 ret_t
 cherokee_connection_build_header (cherokee_connection_t *conn)
 {
@@ -1051,6 +1216,14 @@ cherokee_connection_build_header (cherokee_connection_t *conn)
 			return ret_error;
 		}
 	}
+
+	/* Vary: Accept-Encoding for negotiable 2xx/304 responses, emitted
+	 * once for normal and full-header (proxy) responses and stored in
+	 * the front-line cache header as well.
+	 */
+	ret = connection_add_vary_accept_encoding (conn, &conn->header_buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Front-line Cache (in): Handler headers
 	 */
@@ -1912,80 +2085,78 @@ get_host (cherokee_connection_t *conn,
 }
 
 
+typedef struct {
+	cherokee_connection_t    *conn;
+	cherokee_encoder_props_t *best_props;
+	cuint_t                   best_quality;
+	int                       best_priority;
+	cherokee_boolean_t        allowed_found;
+} encoder_negotiation_t;
+
 static ret_t
-get_encoding (cherokee_connection_t *conn,
-              char                  *ptr,
-              cherokee_avl_t        *encoders_accepted)
+negotiate_encoding_while (cherokee_buffer_t *key, void *value, void *param)
 {
-	ret_t                     ret;
-	char                      tmp;
-	char                     *i1;
-	char                     *i2;
-	char                     *end;
-	cherokee_encoder_props_t *props = NULL;
+	cherokee_encoder_props_t *props = (cherokee_encoder_props_t *)value;
+	encoder_negotiation_t    *ctx   = (encoder_negotiation_t *)param;
+	int                       quality;
 
-	/* ptr = Header at the "Accept-Encoding" position
-	 */
-	end = strchr (ptr, CHR_CR);
-	if (end == NULL) {
-		return ret_error;
+	if ((props == NULL) || (props->perms != cherokee_encoder_allow)) {
+		return ret_ok;
 	}
-	*end = '\0'; /* (1) */
 
-	i1 = ptr;
-	do {
-		while (*i1 == ' ')
-			i1++;
+	ctx->allowed_found = true;
 
-		i2 = strchr (i1, ',');
-		if (!i2) {
-			i2 = strchr (i1, ';');
-			if (!i2) {
-				i2 = end;
-			}
-		}
+	quality = cherokee_accept_encoding_quality (&ctx->conn->header,
+	                                             key->buf, key->len);
+	if (quality <= 0) {
+		return ret_ok;
+	}
 
-		/* Get the encoder configuration entry
-		 */
-		tmp = *i2;    /* (2) */
-		*i2 = '\0';
-		ret = cherokee_avl_get_ptr (encoders_accepted, i1, (void **)&props);
-		*i2 = tmp;    /* (2') */
+	if ((ctx->best_props == NULL) ||
+	    (quality > (int)ctx->best_quality) ||
+	    ((quality == (int)ctx->best_quality) &&
+	     (props->priority > ctx->best_priority)))
+	{
+		ctx->best_props    = props;
+		ctx->best_quality  = (cuint_t)quality;
+		ctx->best_priority = props->priority;
+	}
 
-		if ((ret == ret_ok) && (props != NULL)) {
-			if (props->perms == cherokee_encoder_allow) {
-				/* Use encoder
-				 */
-				conn->encoder_new_func = props->instance_func;
-				conn->encoder_props    = props;
-				break;
+	return ret_ok;
+}
 
-			} else if (props->perms == cherokee_encoder_forbid) {
-				/* Explicitly forbidden
-				 */
-				conn->encoder_new_func = NULL;
-				conn->encoder_props    = NULL;
-				break;
+static ret_t
+get_encoding (cherokee_connection_t *conn, cherokee_avl_t *encoders_accepted)
+{
+	ret_t                 ret;
+	encoder_negotiation_t ctx;
+	int                   identity_quality;
 
-			} else if (props->perms == cherokee_encoder_unset) {
-				/* Let's it be
-				 */
-				break;
-			}
+	memset (&ctx, 0, sizeof (ctx));
+	ctx.conn          = conn;
+	ctx.best_priority = -1;
 
-			SHOULDNT_HAPPEN;
+	ret = cherokee_avl_while (AVL_GENERIC(encoders_accepted),
+	                          negotiate_encoding_while, &ctx, NULL, NULL);
+	if (unlikely (ret != ret_ok)) {
+		return ret;
+	}
+
+	if (ctx.best_props != NULL) {
+		conn->encoder_new_func = ctx.best_props->instance_func;
+		conn->encoder_props    = ctx.best_props;
+		return ret_ok;
+	}
+
+	if (ctx.allowed_found) {
+		identity_quality = cherokee_accept_encoding_quality (
+			&conn->header, "identity", 8);
+		if (identity_quality == 0) {
+			conn->error_code = http_not_acceptable;
 			return ret_error;
 		}
+	}
 
-		/* Next iteration
-		 */
-		if (i2 < end) {
-			i1 = i2+1;
-		}
-
-	} while (i2 < end);
-
-	*end = CHR_CR; /* (1') */
 	return ret_ok;
 }
 
@@ -2768,6 +2939,10 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 		return ret_ok;
 	}
 
+	if (conn->options & conn_op_cant_encoder) {
+		return ret_ok;
+	}
+
 	/* No encoders are accepted
 	 */
 	if ((encoders_accepted == NULL) ||
@@ -2800,14 +2975,14 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 		}
 	}
 
-	/* Process the "Accept-Encoding" header
+	/* Negotiate the request's Accept-Encoding against the allowed
+	 * encoders.  A missing header keeps identity; unknown tokens and
+	 * malformed q-values fall back to identity unless identity itself
+	 * was explicitly refused (406).
 	 */
-	ret = cherokee_header_get_known (&conn->header, header_accept_encoding, &ptr, &ptr_len);
-	if (ret == ret_ok) {
-		ret = get_encoding (conn, ptr, encoders_accepted);
-		if (ret < ret_ok) {
-			return ret;
-		}
+	ret = get_encoding (conn, encoders_accepted);
+	if (ret < ret_ok) {
+		return ret;
 	}
 
 	return ret_ok;

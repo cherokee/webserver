@@ -172,3 +172,21 @@ A complete commit message is a hard requirement for every commit, including smal
 - See `doc/dev_compression.txt` for the full pipeline description,
   `qa/tools/compress_bench.py` for benchmarks and `doc/dev_qa.txt` for
   the QA preconditions/configuration rules.
+- Accept-Encoding negotiation lives in `accept_encoding.c`: allocation-free,
+  bounded parsing over all `Accept-Encoding` header lines (header.c keeps
+  earlier occurrences in `extras` and exposes `cherokee_header_known_count`/
+  `get_known_at`).  Last explicit duplicate wins, `*` applies only without an
+  explicit entry, only `x-gzip` is an alias, malformed q/tokens fall back to
+  identity.  `get_encoding()` in `connection.c` walks all rule encoders,
+  skips forbid/unset, chooses highest q then `props->priority`
+  (`br > zstd > gzip > deflate`), and returns 406 only when identity was
+  explicitly refused and no allowed encoder is acceptable.
+- `Vary: Accept-Encoding` is centralised in
+  `connection_add_vary_accept_encoding()` (called after handler headers are
+  collected in `connection_build_header()`, before flcache header copy);
+  encoder plugins only emit `Content-Encoding`.  Eligibility: rule has an
+  allowed encoder and response is body 2xx (200-207 except 204/205) or 304;
+  skip 1xx/204/205/3xx/4xx/5xx, `hsupport_no_encoding`,
+  `conn_op_cant_encoder`, Range/206 and no-encoder rules.  Merge existing
+  Vary without duplicates (keep one Accept-Encoding token) and leave
+  `Vary: *` untouched.

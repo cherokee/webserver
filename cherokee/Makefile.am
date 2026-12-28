@@ -1387,6 +1387,8 @@ dtm.c \
 header.h \
 header-protected.h \
 header.c \
+accept_encoding.h \
+accept_encoding.c \
 access.h \
 access.c \
 regex.h \

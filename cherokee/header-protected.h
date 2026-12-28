@@ -43,6 +43,12 @@ typedef struct {
 	int   header_info_len;
 } cherokee_header_unknown_entry_t;
 
+typedef struct {
+	cherokee_common_header_t header;
+	off_t                    info_off;
+	int                      info_len;
+} cherokee_header_extra_entry_t;
+
 
 struct cherokee_header {
 	/* Known headers
@@ -53,6 +59,10 @@ struct cherokee_header {
 	 */
 	cherokee_header_unknown_entry_t *unknowns;
 	cint_t                           unknowns_len;
+
+	/* Earlier occurrences of duplicate known headers, in order */
+	cherokee_header_extra_entry_t   *extras;
+	cint_t                           extras_len;
 
 	/* Properties
 	 */

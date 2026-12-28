@@ -70,3 +70,27 @@ vserver!1!rule!20!encoder!deflate = forbid
 
 The accepted values are `allow`, `forbid`, `1` and `0`; leaving the key
 out keeps whatever a previous rule set.
+
+[[negotiation]]
+== Negotiation, Vary and limits
+
+Response encoders are selected from the request's `Accept-Encoding`
+header using its quality values.  Tokens are matched case-insensitively,
+`x-gzip` is accepted as an alias for `gzip` (but `x-deflate` is not),
+duplicate tokens use the last explicit occurrence, and `*` selects the
+highest-priority allowed encoder only when no explicit entry applies.
+For equal q-values the server prefers `br > zstd > gzip > deflate`.
+Malformed q-values and unknown tokens fall back to identity.
+
+A 406 Not Acceptable is returned only when a rule has an allowed encoder,
+identity was explicitly refused (`identity;q=0` or `*;q=0` without a
+positive explicit identity entry) and no allowed encoder is acceptable.
+Rules without encoders, handlers that always produce identity output,
+Range/206 responses and known-length keep-alive responses stay identity.
+
+Eligible 2xx and 304 responses from rules with an allowed encoder carry
+`Vary: Accept-Encoding`, including identity responses and HEAD.  Error
+responses, 204/205, no-encoder rules, encoding-bypassed handlers and
+Range/206 responses do not.  Existing Vary values are preserved and
+`Vary: *` is left unchanged.  Range/partial responses are always served
+identity so `Content-Range` and `Content-Length` stay valid.

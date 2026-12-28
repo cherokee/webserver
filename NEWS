@@ -27,6 +27,17 @@ Compression
   header/footer loop.  Raw DEFLATE is unchanged for wire compatibility.
 - Range/206 responses and handlers that always produce identity output
   (media streaming) bypass response encoding.
+- Accept-Encoding negotiation now honours q-values, wildcards, aliases
+  (`x-gzip` only), duplicate tokens (last explicit entry wins), multiple
+  Accept-Encoding header lines, case and whitespace, and continues past
+  forbidden encoders.  Equal q-values use the server preference
+  `br > zstd > gzip > deflate`.  A scoped 406 is returned only when
+  identity is explicitly refused and no allowed encoder is acceptable.
+- `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
+  responses (including identity and HEAD), merged with existing Vary
+  values, left untouched for `Vary: *` and upstream Content-Encoding, and
+  omitted for error, no-encoder, no-encoding-handler and Range/206
+  responses.
 
 TLS
 ---

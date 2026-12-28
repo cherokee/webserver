@@ -374,6 +374,8 @@ run-tests.py \
 369-Slow-CGI-Gzip.py \
 370-Compression-Empty.py \
 371-Tiny-Gzip.py \
+372-Accept-Encoding-Negotiation.py \
+373-Vary-Matrix.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \

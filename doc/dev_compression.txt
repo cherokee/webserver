@@ -90,6 +90,44 @@ responses.
   their module pages; both use their libraries' streaming APIs with the
   same `encode`/`sync_flush`/`flush` state machine.
 
+[[negotiation]]
+== Accept-Encoding negotiation and Vary
+
+`accept_encoding.c` parses Accept-Encoding without allocating or modifying
+the request buffer.  It handles comma-separated lists, optional whitespace
+around tokens and parameters, case-insensitive coding names, `q=0..1`
+with up to three decimals, `*`, and multiple header field lines combined
+in order.  For duplicate explicit entries the last explicit occurrence
+wins; `*` applies only to codings without an explicit entry.  `x-gzip` is
+accepted as an alias for `gzip`; `x-deflate` is not matched, and short
+prefixes such as `gz` never match.  Malformed parameters or q-values
+invalidate that entry; unknown tokens and malformed values fall back to
+identity.
+
+`connection.c:get_encoding()` walks every configured encoder for the rule,
+skips `forbid`/`unset`, ignores effective quality `<= 0` and chooses the
+highest quality with server priority `br > zstd > gzip > deflate` as the
+tie-breaker (`CHEROKEE_ENCODER_PRIORITY_*` in `encoder.h`).  A missing
+Accept-Encoding header leaves identity.  A 406 is returned only when the
+request reaches negotiation for an encoding-eligible response whose rule
+has at least one allowed encoder, no acceptable encoder exists and
+identity was explicitly refused (`identity;q=0` or `*;q=0` without a
+positive explicit identity entry); rules with no allowed encoder,
+no-encoding handlers, Range/206 and keepalive known-length early returns
+stay identity without 406.
+
+`Vary: Accept-Encoding` is emitted centrally by
+`connection.c:connection_add_vary_accept_encoding()` after handler headers
+are collected (covering normal, proxy full-header and front-line cache
+stored headers).  It is added once when the rule has an allowed encoder
+and the effective response is a body 2xx (200-207, excluding 204/205) or a
+304, including HEAD and identity responses; it is skipped for 1xx, 204/205,
+3xx/4xx/5xx, no-encoder rules, `hsupport_no_encoding`, `conn_op_cant_encoder`
+(upstream/handler Content-Encoding or X-Sendfile), and Range/206.  An
+existing `Vary` is merged without duplicate `Accept-Encoding` tokens;
+`Vary: *` and upstream Content-Encoding responses keep their Vary
+untouched.  Encoder plugins no longer emit Vary themselves.
+
 [[range_no_encoding]]
 == Range, no-encoding handlers and flush audit
 

@@ -40,3 +40,8 @@ not the support for `deflate`.
 |Parameter                 |Type   |Description
 |`encoder!compression_level` |Number |zlib compression level from 0 (store) to 9 (best), validated at configuration load; default 4
 |====================================================================
+
+`Vary: Accept-Encoding` is added by the server for eligible negotiable
+responses (including identity responses and HEAD); the module only emits
+`Content-Encoding`.  Range/206 responses are served identity and do not
+advertise encoding negotiation.
