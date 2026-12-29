@@ -134,13 +134,15 @@ class Test (TestBase):
         self._expect_ok ("vserver!1!rule!3640!handler!rate = 0\n",
                          "rate disabled")
 
-        for value in ("0.5", "0.99", "10.01", "abc", "1e2", "-1"):
+        for value in ("0.5", "0.99", "10.01", "abc", "1e1", "1e2", "-1"):
             self._expect_error ("rate_factor", value)
-        for value in ("-1", "600.5", "601", "abc", "NaN"):
+        for value in ("-1", "600.5", "601", "abc", "NaN", "1e2"):
             self._expect_error ("rate_boost", value)
         for value in ("-1", "2147483648", "99999999999", "abc", "1.5",
                       "+100"):
             self._expect_error ("rate_cap", value)
+        for value in ("abc", "yes", "99999999999999999999"):
+            self._expect_error ("rate", value)
 
         # The admin wizard template must produce a valid configuration.
         extensions, rendered = self._wizard_config ()

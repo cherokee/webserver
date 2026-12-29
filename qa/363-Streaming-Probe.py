@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import threading
+from email.utils import formatdate
 
 from base import *
 from conf import CHEROKEE_MODS
@@ -118,6 +119,44 @@ class Test (TestBase):
                      "replaced ?t= body mismatch")
         media_helpers.check_offset_time (
             self.ffprobe, repl, start_b, 1.0)
+
+        # HEAD without ?t= must not probe: a HEAD on an unprobeable
+        # identity followed by an in-place replacement would hit a cached
+        # negative result if the HEAD had probed.
+        head_neg = os.path.join (media, "head-noprobe.mp4")
+        with open (head_neg, "wb") as f:
+            f.write (b'X' * len (self.aac_data))
+        os.chmod (head_neg, 0o644)
+        self._set_mtime (head_neg, 1700000030)
+        st, h, b = req ("HEAD", "/media363/head-noprobe.mp4")
+        self._check (st == 200 and b == b"",
+                     "HEAD no-probe request: status %d body %d" %
+                     (st, len (b)))
+        with open (head_neg, "wb") as f:
+            f.write (self.aac_data)
+        self._set_mtime (head_neg, 1700000030)
+        st, h, body = req ("GET", "/media363/head-noprobe.mp4?t=1")
+        self._check (st == 206,
+                     "HEAD probed the media (negative cache hit): status %d" % st)
+
+        # A matching conditional (304) must win before probing.
+        cond_neg = os.path.join (media, "cond-noprobe.mp4")
+        with open (cond_neg, "wb") as f:
+            f.write (b'X' * len (self.aac_data))
+        os.chmod (cond_neg, 0o644)
+        self._set_mtime (cond_neg, 1700000040)
+        future = formatdate (2000000000, usegmt=True)
+        st, h, b = req ("GET", "/media363/cond-noprobe.mp4?t=1",
+                        {"If-Modified-Since": future})
+        self._check (st == 304 and b == b"",
+                     "conditional before probe: status %d body %d" %
+                     (st, len (b)))
+        with open (cond_neg, "wb") as f:
+            f.write (self.aac_data)
+        self._set_mtime (cond_neg, 1700000040)
+        st, h, body = req ("GET", "/media363/cond-noprobe.mp4?t=1")
+        self._check (st == 206,
+                     "conditional 304 probed the media (negative cache hit): status %d" % st)
 
         # Malformed media is served unshaped and rejects ?t=.
         st, h, b = req ("GET", "/media363/notmedia.mp4")

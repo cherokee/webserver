@@ -85,19 +85,59 @@ class Test (TestBase):
                      "closed range Content-Range: %s" % h.get ("content-range"))
         self._check (b == mp4[10:30], "closed range body mismatch")
 
-        # Unsatisfiable range
-        st, h, b = req ("GET", path, {"Range": "bytes=%d-" % size})
-        self._check (st == 416, "unsatisfiable range status %d" % st)
-        self._check (h.get ("content-range") == "bytes */%d" % size,
-                     "unsatisfiable Content-Range: %s" % h.get ("content-range"))
+        # Unsatisfiable ranges answer 416 with the complete length
+        for header in ("bytes=%d-" % size,
+                       "bytes=%d-%d" % (size, size + 5),
+                       "bytes=-0"):
+            st, h, b = req ("GET", path, {"Range": header})
+            self._check (st == 416, "%s status %d" % (header, st))
+            self._check (h.get ("content-range") == "bytes */%d" % size,
+                         "%s Content-Range: %s" %
+                         (header, h.get ("content-range")))
 
         # Multiple ranges are ignored and the full body is served
-        for header in ("bytes=0-9, 20-29", "bytes=0-9,"):
+        for header in ("bytes=0-9, 20-29", "bytes=0-9,,20-29"):
             st, h, b = req ("GET", path, {"Range": header})
             self._check (st == 200, "%s status %d" % (header, st))
             self._check (b == mp4, "%s body mismatch" % header)
             self._check ("content-range" not in h,
                          "%s returned Content-Range" % header)
+
+        # Empty list elements are ignored; a single spec still wins
+        for header in ("bytes=0-9,", "bytes=,0-9,", "bytes=0-9, ,"):
+            st, h, b = req ("GET", path, {"Range": header})
+            self._check (st == 206, "%s status %d" % (header, st))
+            self._check (h.get ("content-range") == "bytes 0-9/%d" % size,
+                         "%s Content-Range: %s" %
+                         (header, h.get ("content-range")))
+            self._check (b == mp4[:10], "%s body mismatch" % header)
+
+        # Invalid specifiers and unsupported units are ignored
+        for header in ("bytes=abc", "bytes=5-3", "bytes=1.5", "bytes=",
+                       "items=0-9"):
+            st, h, b = req ("GET", path, {"Range": header})
+            self._check (st == 200, "%s status %d" % (header, st))
+            self._check (b == mp4, "%s body mismatch" % header)
+            self._check ("content-range" not in h,
+                         "%s returned Content-Range" % header)
+
+        # The range unit is matched case-insensitively
+        st, h, b = req ("GET", path, {"Range": "Bytes=0-9"})
+        self._check (st == 206 and b == mp4[:10],
+                     "case-insensitive unit: status %d, %d bytes" %
+                     (st, len (b)))
+        self._check (h.get ("content-range") == "bytes 0-9/%d" % size,
+                     "case-insensitive Content-Range: %s" %
+                     h.get ("content-range"))
+
+        # A suffix longer than the file selects the whole representation
+        st, h, b = req ("GET", path, {"Range": "bytes=-%d" % (size + 100)})
+        self._check (st == 206, "oversized suffix status %d" % st)
+        self._check (h.get ("content-range") ==
+                     "bytes 0-%d/%d" % (size - 1, size),
+                     "oversized suffix Content-Range: %s" %
+                     h.get ("content-range"))
+        self._check (b == mp4, "oversized suffix body mismatch")
 
         # HEAD requests
         st, h, b = req ("HEAD", path)
@@ -179,5 +219,19 @@ class Test (TestBase):
                         {"Range": "bytes=0-9, 20-29"})
         self._check (st == 200 and b == BIG_DATA,
                      "static multi-range: status %d, %d bytes" % (st, len (b)))
+
+        st, h, b = req ("GET", "/plainfile360/big.bin",
+                        {"Range": "bytes=abc"})
+        self._check (st == 200 and b == BIG_DATA,
+                     "static invalid range: status %d, %d bytes" %
+                     (st, len (b)))
+
+        st, h, b = req ("GET", "/plainfile360/big.bin",
+                        {"Range": "bytes=-0"})
+        self._check (st == 416,
+                     "static zero suffix status %d" % st)
+        self._check (h.get ("content-range") == "bytes */%d" % BIG_SIZE,
+                     "static zero suffix Content-Range: %s" %
+                     h.get ("content-range"))
 
         return 0
