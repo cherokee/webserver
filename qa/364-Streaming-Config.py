@@ -8,7 +8,7 @@ import tempfile
 
 from base import *
 from conf import (CHEROKEE_PATH, CHEROKEE_MODS, CHEROKEE_DEPS,
-                  CHEROKEE_THEMES)
+                  CHEROKEE_THEMES, HAVE_ZLIB)
 from tls_helpers import LocalServer
 import media_helpers
 
@@ -16,17 +16,21 @@ VSERVER = """
 vserver!1!rule!3640!match = directory
 vserver!1!rule!3640!match!directory = /media364
 vserver!1!rule!3640!handler = streaming
-vserver!1!rule!3640!encoder!gzip = 1
 
 vserver!1!rule!3641!match = directory
 vserver!1!rule!3641!match!directory = /plain364
 vserver!1!rule!3641!handler = file
-vserver!1!rule!3641!encoder!gzip = 1
 
 vserver!1!rule!3642!match = directory
 vserver!1!rule!3642!match!directory = /media364-norate
 vserver!1!rule!3642!handler = streaming
 vserver!1!rule!3642!handler!rate = 0
+"""
+
+if HAVE_ZLIB:
+    VSERVER += """
+vserver!1!rule!3640!encoder!gzip = 1
+vserver!1!rule!3641!encoder!gzip = 1
 """
 
 EXIT_OK_ONCE = 2
@@ -157,7 +161,8 @@ class Test (TestBase):
         # Encoding exclusion and HTTP behaviour on a live worker.
         with LocalServer (tls=self.is_ssl, extra_vserver=VSERVER) as server:
             if not server.wait_ready ():
-                return -1
+                raise AssertionError ("streaming worker failed to start: %s" %
+                                      server.output ()[-500:])
             www = os.path.join (server.tempdir, "www")
             paths = media_helpers.prepare_fixtures (
                 self, www, "media364", ["test.mp4"])
@@ -174,12 +179,15 @@ class Test (TestBase):
             req = lambda *a, **kw: media_helpers.request (
                 self, server.host, server.port, *a, **kw)
 
-            # Static file handler is encoded, streaming is not.
+            # Only the static file handler may encode, and only with zlib.
             st, h, b = req ("GET", "/plain364/file.txt",
                             {"Accept-Encoding": "gzip"})
-            self._check (st == 200 and h.get ("content-encoding") == "gzip",
+            encoding = "gzip" if HAVE_ZLIB else None
+            self._check (st == 200 and h.get ("content-encoding") == encoding,
                          "gzip control response: %d/%s" %
                          (st, h.get ("content-encoding")))
+            if not HAVE_ZLIB:
+                self._check (b == TEXT.encode (), "plain control body mismatch")
 
             for path, expected in (("/media364/test.mp4", mp4),
                                    ("/media364/plain.txt", TEXT.encode())):
