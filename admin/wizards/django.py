@@ -56,7 +56,7 @@ SOURCE = """
 source!%(src_num)d!type = interpreter
 source!%(src_num)d!nick = Django %(src_num)d
 source!%(src_num)d!host = 127.0.0.1:%(src_port)d
-source!%(src_num)d!interpreter = %(python_bin)s %(django_dir)s/manage.py runfcgi protocol=scgi host=127.0.0.1 port=%(src_port)d
+source!%(src_num)d!interpreter = %(python_bin_q)s %(django_manage_q)s runfcgi protocol=scgi host=127.0.0.1 port=%(src_port)d
 """
 
 CONFIG_VSERVER = SOURCE + """
@@ -111,6 +111,8 @@ class Commit:
         # Python 2
         # (When Django supports python3, this should be updated. Django 1.5?)
         python_bin = path_find_binary (['python2', 'python', 'python*'], default="python2")
+        python_bin_q = quote_command_arg(python_bin)
+        django_manage_q = quote_command_arg(os.path.join(django_dir, 'manage.py'))
 
         # Add the new rules
         config = CONFIG_VSERVER %(locals())
@@ -143,6 +145,8 @@ class Commit:
         # Python 2
         # (When Django supports python3, this should be updated. Django 1.5?)
         python_bin = path_find_binary (['python2', 'python', 'python*'], default="python2")
+        python_bin_q = quote_command_arg(python_bin)
+        django_manage_q = quote_command_arg(os.path.join(django_dir, 'manage.py'))
 
         # Add the new rules
         config = CONFIG_DIR %(locals())

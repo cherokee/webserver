@@ -404,6 +404,7 @@ run-tests.py \
 394-Interpreter-Argv.py \
 395-Interpreter-Config-Errors.py \
 396-CGI-Spawner-Compat.py \
+397-Admin-Interpreter-Quoting.py \
 secdownload_helpers.py \
 http_backend.py \
 media_helpers.py \

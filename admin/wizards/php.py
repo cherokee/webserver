@@ -578,7 +578,7 @@ def __source_add_std (php_path):
     CTK.cfg['%s!nick'          %(next)] = 'PHP Interpreter'
     CTK.cfg['%s!type'          %(next)] = 'interpreter'
     CTK.cfg['%s!host'          %(next)] = '%(host)s:%(TCP_PORT)d' %(locals())
-    CTK.cfg['%s!interpreter'   %(next)] = '%(php_path)s -b %(host)s:%(TCP_PORT)d' %(locals())
+    CTK.cfg['%s!interpreter'   %(next)] = '%s -b %s:%d' %(quote_command_arg(php_path), host, TCP_PORT)
     CTK.cfg['%s!env_inherited' %(next)] = '0'
 
     CTK.cfg['%s!env!PHP_FCGI_MAX_REQUESTS' %(next)] = SAFE_PHP_FCGI_MAX_REQUESTS
@@ -637,7 +637,7 @@ def __source_add_fpm (php_path):
     CTK.cfg['%s!nick'        %(next)] = 'PHP Interpreter'
     CTK.cfg['%s!type'        %(next)] = 'interpreter'
     CTK.cfg['%s!host'        %(next)] = listen
-    CTK.cfg['%s!interpreter' %(next)] = '%(php_path)s --fpm-config %(conf_file)s' %(locals())
+    CTK.cfg['%s!interpreter' %(next)] = '%s --fpm-config %s' %(quote_command_arg(php_path), quote_command_arg(conf_file))
 
     # In case FPM has specific UID/GID and differs from Cherokee's,
     # the interpreter must by spawned by root.

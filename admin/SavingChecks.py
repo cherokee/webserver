@@ -25,11 +25,34 @@
 import CTK
 import consts
 import os
+from util import first_command_arg, CommandLineError
 
 class Error:
     def __init__ (self, title='', url=''):
         self.title = title[:]
         self.url   = url[:]
+
+
+def _interpreter_exists (source, chroot, executable):
+    if '/' in executable:
+        if chroot:
+            return os.path.exists(chroot + executable)
+        return os.path.exists(executable)
+
+    path = CTK.cfg.get_val('source!%s!env!PATH'%(source))
+    if not path:
+        path = os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin')
+
+    for directory in path.split(':'):
+        if not directory.startswith('/'):
+            continue
+        candidate = os.path.join(directory, executable)
+        if chroot:
+            candidate = chroot + candidate
+        if os.path.exists(candidate):
+            return True
+
+    return False
 
 
 def check_config():
@@ -63,6 +86,14 @@ def check_config():
                 interpreter.strip() == ''):
                 errors.append (Error(_('Source without Interpreter'),
                                        '/source/%s'%(s)))
+                continue
+
+            try:
+                executable = first_command_arg(interpreter)
+            except CommandLineError, e:
+                errors.append (Error(_('Invalid interpreter command: %s') %(str(e)),
+                                       '/source/%s'%(s)))
+                continue
 
             if chroot:
                 if chroot[0] != '/':
@@ -73,11 +104,11 @@ def check_config():
                         errors.append (Error(_('Chroot folder does not exist'),
                                                '/source/%s'%(s)))
 
-                    elif not os.path.exists(chroot+interpreter.split(' ')[0]):
+                    elif not _interpreter_exists(s, chroot, executable):
                         errors.append (Error(_('Interpreter does not exist inside chroot'),
                                                '/source/%s'%(s)))
 
-            elif not os.path.exists(interpreter.split(' ')[0]):
+            elif not _interpreter_exists(s, '', executable):
                  errors.append (Error(_('Interpreter does not exist'),
                                         '/source/%s'%(s)))
 

@@ -8,6 +8,9 @@ import tempfile
 DFAULT_SCGI_PORT = 8000
 CTK_ROOT_DEFAULT = "@CHEROKEE_PATH_DATADIR@/cherokee/admin/CTK"
 
+def quote_command_arg (arg):
+    return "'" + arg.replace("'", "'\\''") + "'"
+
 def write_cherokee_conf (app_file, CTK_root, SCGI_port):
     # Path to the CTK app
     if app_file.startswith ('/'):
@@ -22,7 +25,7 @@ def write_cherokee_conf (app_file, CTK_root, SCGI_port):
     config = config.replace ('vserver!10!document_root = /var/www',
                              'vserver!10!document_root = %s' %(CTK_root))
     config = config.replace ('source!1!interpreter = /usr/bin/true',
-                             'source!1!interpreter = %s %s' %(python_executable, app_file_path))
+                             'source!1!interpreter = %s %s' %(quote_command_arg(python_executable), quote_command_arg(app_file_path)))
     config = config.replace ('source!1!host = localhost:8000',
                              'source!1!host = localhost:%s' %(SCGI_port))
     config = config.replace ('vserver!10!rule!200!document_root = /var/www/static',
@@ -58,7 +61,7 @@ def main():
     # Write config file
     app_file = filter (lambda x: x.endswith('.py'), sys.argv)[-1]
     cherokee_conf = write_cherokee_conf (app_file, CTK_root, SCGI_port)
-    command = "cherokee -C %s" %(cherokee_conf)
+    command = "cherokee -C %s" %(quote_command_arg(cherokee_conf))
 
     # Run
     print "Running:   %s" % (app_file)

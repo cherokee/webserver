@@ -31,6 +31,145 @@ import subprocess
 import CTK
 
 
+SHELL_METACHARS = "|&;<>()$`*?[]~#"
+MAX_INTERPRETER_ARG = 4096
+
+
+class CommandLineError(ValueError):
+    pass
+
+
+def quote_command_arg (arg):
+    if arg is None:
+        arg = ''
+    return "'" + arg.replace("'", "'\\''") + "'"
+
+
+def looks_like_assignment (arg):
+    if not arg:
+        return False
+    c = arg[0]
+    if not (('A' <= c <= 'Z') or ('a' <= c <= 'z') or c == '_'):
+        return False
+    n = 1
+    while n < len(arg):
+        c = arg[n]
+        if c == '=':
+            return True
+        if not (('A' <= c <= 'Z') or ('a' <= c <= 'z') or
+                ('0' <= c <= '9') or c == '_'):
+            return False
+        n += 1
+    return False
+
+
+def parse_command_line (command):
+    """Parse an interpreter command using the same grammar as the C server."""
+    if command is None:
+        command = ''
+
+    state = 'unquoted'
+    token = []
+    have_token = False
+    argv = []
+    i = 0
+
+    while i < len(command):
+        c = command[i]
+        i += 1
+
+        if c in ('\0', '\n', '\r'):
+            raise CommandLineError('control character in interpreter command')
+
+        if state == 'single':
+            if c == "'":
+                state = 'unquoted'
+                have_token = True
+            else:
+                token.append(c)
+                have_token = True
+            continue
+
+        if state == 'double':
+            if c == '"':
+                state = 'unquoted'
+                have_token = True
+                continue
+            if c == '\\':
+                if i >= len(command):
+                    raise CommandLineError('unclosed double quote')
+                nxt = command[i]
+                if nxt in ('"', '\\'):
+                    i += 1
+                    token.append(nxt)
+                else:
+                    token.append('\\')
+                have_token = True
+                continue
+            token.append(c)
+            have_token = True
+            continue
+
+        if c in (' ', '\t'):
+            if have_token:
+                if len(token) > MAX_INTERPRETER_ARG:
+                    raise CommandLineError('interpreter argument is too long')
+                argv.append(''.join(token))
+                token = []
+                have_token = False
+            continue
+
+        if c == "'":
+            state = 'single'
+            have_token = True
+            continue
+
+        if c == '"':
+            state = 'double'
+            have_token = True
+            continue
+
+        if c == '\\':
+            if i >= len(command):
+                raise CommandLineError('trailing backslash')
+            token.append(command[i])
+            i += 1
+            have_token = True
+            continue
+
+        if c in SHELL_METACHARS:
+            raise CommandLineError('unsupported shell metacharacter; quote literal characters')
+
+        if len(token) >= MAX_INTERPRETER_ARG:
+            raise CommandLineError('interpreter argument is too long')
+
+        token.append(c)
+        have_token = True
+
+    if state != 'unquoted':
+        raise CommandLineError('unclosed quote')
+
+    if have_token:
+        if len(token) > MAX_INTERPRETER_ARG:
+            raise CommandLineError('interpreter argument is too long')
+        argv.append(''.join(token))
+
+    if not argv:
+        raise CommandLineError('empty interpreter command')
+
+    if argv[0] == '':
+        raise CommandLineError('empty interpreter executable')
+
+    return argv
+
+
+def first_command_arg (command):
+    argv = parse_command_line(command)
+    if looks_like_assignment(argv[0]):
+        raise CommandLineError("environment assignment is not supported; use source!N!env")
+    return argv[0]
+
+
 #
 # Deal with os.popen and subprocess issues in Python 2.4
 #

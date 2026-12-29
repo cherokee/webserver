@@ -58,7 +58,7 @@ SOURCE = """
 source!%(src_num)d!type = interpreter
 source!%(src_num)d!nick = Mono %(src_num)d
 source!%(src_num)d!host = 127.0.0.1:%(src_port)d
-source!%(src_num)d!interpreter = %(mono_bin)s --socket=tcp --address=127.0.0.1 --port=%(src_port)d --applications=%(webdir)s:%(mono_dir)s
+source!%(src_num)d!interpreter = %(mono_bin_q)s --socket=tcp --address=127.0.0.1 --port=%(src_port)d %(mono_apps_q)s
 """
 
 CONFIG_VSERVER = SOURCE + """
@@ -120,6 +120,9 @@ class Commit:
             mono_bin      = path_find_binary (DEFAULT_BINS,
                                               extra_dirs  = DEFAULT_PATHS)
 
+        mono_bin_q = quote_command_arg(mono_bin)
+        mono_apps_q = quote_command_arg('--applications=%s:%s' % (webdir, mono_dir))
+
         # Add the new rules
         config = CONFIG_VSERVER %(locals())
         CTK.cfg.apply_chunk (config)
@@ -151,6 +154,9 @@ class Commit:
         if not mono_bin:
             mono_bin = path_find_binary (DEFAULT_BINS,
                                          extra_dirs  = DEFAULT_PATHS)
+
+        mono_bin_q = quote_command_arg(mono_bin)
+        mono_apps_q = quote_command_arg('--applications=%s:%s' % (webdir, mono_dir))
 
         # Add the new rules
         config = CONFIG_DIR %(locals())

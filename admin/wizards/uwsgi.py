@@ -68,7 +68,7 @@ NOTE_WEBDIR_P1    = N_("The default value is extracted from the configuration fi
 PREFIX    = 'tmp!wizard!uwsgi'
 URL_APPLY = r'/wizard/vserver/uwsgi/apply'
 
-UWSGI_CMDLINE_AUTOMAGIC = "-M -p %(CPU_num)d -z %(timeout)s -L -l %(SOMAXCONN)d %(filename)s"
+UWSGI_CMDLINE_AUTOMAGIC = "-M -p %(CPU_num)d -z %(timeout)s -L -l %(SOMAXCONN)d %(filename_q)s"
 UWSGI_DEFAULT_CONFS = ('.xml', '.ini', '.yml',)
 UWSGI_MAGIC_CONFS = ('.wsgi', '.py', '.psgi', '.pl', '.lua', '.ws', '.ru', '.rb',)
 
@@ -77,7 +77,7 @@ source!%(src_num)d!env_inherited = 1
 source!%(src_num)d!type = interpreter
 source!%(src_num)d!nick = uWSGI %(src_num)d
 source!%(src_num)d!host = %(src_addr)s
-source!%(src_num)d!interpreter = %(uwsgi_binary)s %(uwsgi_extra)s
+source!%(src_num)d!interpreter = %(uwsgi_binary_q)s %(uwsgi_extra)s
 """
 
 SINGLE_DIRECTORY = """
@@ -165,9 +165,10 @@ class Commit:
         src_addr = uwsgi_get_socket(uwsgi_cfg)
         if not src_addr:
             src_addr = "127.0.0.1:%d" % cfg_source_find_free_port ()
-            uwsgi_extra = "-s %s %s" % (src_addr, uwsgi_extra)
+            uwsgi_extra = "-s %s %s" % (quote_command_arg(src_addr), uwsgi_extra)
         elif src_addr.startswith(':'):
             src_addr = "127.0.0.1%s" % src_addr
+        uwsgi_binary_q = quote_command_arg(uwsgi_binary)
 
         # Build the config
         cvs = CONFIG_VSERVER
@@ -211,10 +212,11 @@ class Commit:
         src_addr = uwsgi_get_socket(uwsgi_cfg)
         if not src_addr:
             src_addr = "127.0.0.1:%d" % cfg_source_find_free_port ()
-            uwsgi_extra = "-s %s %s" % (src_addr, uwsgi_extra)
+            uwsgi_extra = "-s %s %s" % (quote_command_arg(src_addr), uwsgi_extra)
         else:
             if src_addr.startswith(':'):
                 src_addr = "127.0.0.1%s" % src_addr
+        uwsgi_binary_q = quote_command_arg(uwsgi_binary)
 
         # Add the new rules
         webdir = uwsgi_find_mountpoint(uwsgi_cfg)[0]
@@ -337,12 +339,14 @@ def is_uwsgi_cfg (filename):
     return filename
 
 def uwsgi_get_extra(filename):
+    filename_q = quote_command_arg(filename)
+
     if filename.endswith('.xml'):
-        return "-x %s" % filename
+        return "-x %s" % filename_q
     elif filename.endswith('.ini'):
-        return "--ini %s" % filename
+        return "--ini %s" % filename_q
     elif filename.endswith('.yml'):
-        return "--yaml %s" % filename
+        return "--yaml %s" % filename_q
 
     CPU_num   = figure_CPU_num() * 2
     timeout   = CTK.cfg.get_val('server!timeout', '15')

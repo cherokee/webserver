@@ -4,13 +4,16 @@ import os
 import sys
 import tempfile
 
+def quote_command_arg (arg):
+    return "'" + arg.replace("'", "'\\''") + "'"
+
 def write_cherokee_conf (test):
     # Figure out paths
     here = os.path.abspath (os.path.dirname (__file__))
     root = os.path.abspath (os.path.join (here, ".."))
 
     # Write the custom configuration file
-    test_path = "python %s" %(os.path.join (here, test))
+    test_path = "python %s" %(quote_command_arg (os.path.join (here, test)))
 
     config = open('cherokee.conf.orig', 'r').read()
     config = config.replace ('vserver!10!document_root = /var/www',
@@ -32,7 +35,7 @@ def write_cherokee_conf (test):
 
 def main (test):
     cherokee_conf = write_cherokee_conf (test)
-    command = "cherokee -C %s" %(cherokee_conf)
+    command = "cherokee -C %s" %(quote_command_arg (cherokee_conf))
 
     print "Running:   %s" % (test)
     print "Executing: %s" % (command)

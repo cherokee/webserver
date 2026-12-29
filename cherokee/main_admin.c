@@ -32,6 +32,7 @@
 #include "socket.h"
 #include "config_reader.h"
 #include "server-protected.h"
+#include "source_interpreter.h"
 #include "util.h"
 
 #ifdef HAVE_SYS_WAIT_H
@@ -181,6 +182,69 @@ print_connection_info (void)
 
 
 static ret_t
+add_admin_interpreter (cherokee_buffer_t *buf,
+                       const char        *appdir,
+                       int                port,
+                       const char        *target,
+                       cherokee_boolean_t use_unix_socket,
+                       int                debug)
+{
+	ret_t             ret;
+	cherokee_buffer_t script = CHEROKEE_BUF_INIT;
+	cherokee_buffer_t port_buf = CHEROKEE_BUF_INIT;
+
+	ret = cherokee_buffer_add_va (&script, "%s/server.py", appdir);
+	if (unlikely (ret != ret_ok))
+		goto error;
+
+	if (use_unix_socket) {
+		ret = cherokee_buffer_add_str (&port_buf, DEFAULT_UNIX_SOCKET);
+	} else {
+		ret = cherokee_buffer_add_va (&port_buf, "%d", port);
+	}
+	if (unlikely (ret != ret_ok))
+		goto error;
+
+	ret = cherokee_buffer_add_str (buf, "source!1!interpreter = ");
+	if (unlikely (ret != ret_ok))
+		goto error;
+
+	ret = cherokee_source_interpreter_quote_arg (buf, script.buf);
+	if (unlikely (ret != ret_ok))
+		goto error;
+	ret = cherokee_buffer_add_char (buf, ' ');
+	if (unlikely (ret != ret_ok))
+		goto error;
+	ret = cherokee_source_interpreter_quote_arg (buf, port_buf.buf);
+	if (unlikely (ret != ret_ok))
+		goto error;
+	ret = cherokee_buffer_add_char (buf, ' ');
+	if (unlikely (ret != ret_ok))
+		goto error;
+	ret = cherokee_source_interpreter_quote_arg (buf, target);
+	if (unlikely (ret != ret_ok))
+		goto error;
+
+	if (debug) {
+		ret = cherokee_buffer_add_str (buf, " -x");
+		if (unlikely (ret != ret_ok))
+			goto error;
+	}
+
+	ret = cherokee_buffer_add_char (buf, '\n');
+
+	cherokee_buffer_mrproper (&script);
+	cherokee_buffer_mrproper (&port_buf);
+	return ret;
+
+error:
+	cherokee_buffer_mrproper (&script);
+	cherokee_buffer_mrproper (&port_buf);
+	return ret_error;
+}
+
+
+static ret_t
 config_server (cherokee_server_t *srv)
 {
 	ret_t                  ret;
@@ -238,24 +302,26 @@ config_server (cherokee_server_t *srv)
 		                         "source!1!nick = app-logic\n"
 		                         "source!1!type = interpreter\n"
 		                         "source!1!timeout = " TIMEOUT "\n"
-		                         "source!1!host = %s\n"
-		                         "source!1!interpreter = %s/server.py %s %s %s\n"
-		                         "source!1!env_inherited = 1\n",
-		                         DEFAULT_UNIX_SOCKET, document_root,
-		                         DEFAULT_UNIX_SOCKET, config_file,
-		                         (debug) ? "-x" : "");
+		                         "source!1!host = %s\n",
+		                         DEFAULT_UNIX_SOCKET);
+		ret = add_admin_interpreter (&buf, document_root, scgi_port,
+		                             config_file, true, debug);
+		if (ret != ret_ok)
+			return ret;
+		cherokee_buffer_add_str (&buf, "source!1!env_inherited = 1\n");
 
 	} else {
 		cherokee_buffer_add_va  (&buf,
 		                         "source!1!nick = app-logic\n"
 		                         "source!1!type = interpreter\n"
 		                         "source!1!timeout = " TIMEOUT "\n"
-		                         "source!1!host = localhost:%d\n"
-		                         "source!1!interpreter = %s/server.py %d %s %s\n"
-		                         "source!1!env_inherited = 1\n",
-		                         scgi_port, document_root,
-		                         scgi_port, config_file,
-		                         (debug) ? "-x" : "");
+		                         "source!1!host = localhost:%d\n",
+		                         scgi_port);
+		ret = add_admin_interpreter (&buf, document_root, scgi_port,
+		                             config_file, false, debug);
+		if (ret != ret_ok)
+			return ret;
+		cherokee_buffer_add_str (&buf, "source!1!env_inherited = 1\n");
 	}
 
 	if (debug) {
@@ -505,10 +571,18 @@ process_parameters (int argc, char **argv)
 			}
 			break;
 		case 'd':
+			if (strpbrk (optarg, "\r\n") != NULL) {
+				PRINT_MSG ("ERROR: The application directory cannot contain newlines.\n");
+				exit (1);
+			}
 			free (document_root);
 			document_root = strdup(optarg);
 			break;
 		case 'C':
+			if (strpbrk (optarg, "\r\n") != NULL) {
+				PRINT_MSG ("ERROR: The configuration file path cannot contain newlines.\n");
+				exit (1);
+			}
 			free (config_file);
 			config_file = strdup(optarg);
 			break;

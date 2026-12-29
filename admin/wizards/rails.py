@@ -82,19 +82,19 @@ source!%(src_num)d!env_inherited = 0
 """
 
 SOURCE_FCGI = """
-source!%(src_num)d!interpreter = spawn-fcgi -n -d %(ror_dir)s -f %(ror_dir)s/public/dispatch.fcgi -p %(src_port)d
+source!%(src_num)d!interpreter = spawn-fcgi -n -d %(ror_dir_q)s -f %(ror_fcgi_q)s -p %(src_port)d
 """
 
 SOURCE_PROXY = """
-source!%(src_num)d!interpreter = %(ror_dir)s/script/server -p %(src_port)d
+source!%(src_num)d!interpreter = %(ror_server_q)s -p %(src_port)d
 """
 
 SOURCE_PROXY3 = """
-source!%(src_num)d!interpreter = %(ror_dir)s/script/rails s -p %(src_port)d -P tmp/pids/cherokee_$(src_port)d.pid
+source!%(src_num)d!interpreter = %(ror_rails_q)s s -p %(src_port)d -P tmp/pids/cherokee_%(src_port)d.pid
 """
 
 SOURCE_PROXY4 = """
-source!%(src_num)d!interpreter = %(ror_dir)s/bin/rails s -p %(src_port)d
+source!%(src_num)d!interpreter = %(ror_bin_rails_q)s s -p %(src_port)d
 """
 
 SOURCE_ENV = """
@@ -206,6 +206,12 @@ class Commit:
             CONFIG += CONFIG_VSRV_PROXY
             SRC    += get_proxy_source (ror_dir)
 
+        ror_dir_q      = quote_command_arg(ror_dir)
+        ror_fcgi_q     = quote_command_arg(os.path.join(ror_dir, 'public', 'dispatch.fcgi'))
+        ror_server_q   = quote_command_arg(os.path.join(ror_dir, 'script', 'server'))
+        ror_rails_q    = quote_command_arg(os.path.join(ror_dir, 'script', 'rails'))
+        ror_bin_rails_q = quote_command_arg(os.path.join(ror_dir, 'bin', 'rails'))
+
         # Add the new main rules
         config = CONFIG % (locals())
 
@@ -264,6 +270,12 @@ class Commit:
         else:
             CONFIG += CONFIG_RULES_PROXY
             SRC    += get_proxy_source (ror_dir)
+
+        ror_dir_q      = quote_command_arg(ror_dir)
+        ror_fcgi_q     = quote_command_arg(os.path.join(ror_dir, 'public', 'dispatch.fcgi'))
+        ror_server_q   = quote_command_arg(os.path.join(ror_dir, 'script', 'server'))
+        ror_rails_q    = quote_command_arg(os.path.join(ror_dir, 'script', 'rails'))
+        ror_bin_rails_q = quote_command_arg(os.path.join(ror_dir, 'bin', 'rails'))
 
         # Add the new rules
         config = CONFIG % (locals())
