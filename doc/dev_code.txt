@@ -465,6 +465,35 @@ Policy notes that are easy to get wrong:
 * `SHOULDNT_HAPPEN` and `RET_UNKNOWN` for paths that should be
   unreachable.
 
+[[source_spawning]]
+== Information source spawning
+
+`source!N!interpreter` in `cherokee/source_interpreter.c` is parsed into
+an executable plus argv at configuration load. The lexer accepts single
+quotes, double quotes (escaping only `"` and `\\`) and backslash escapes
+outside quotes; it rejects unquoted shell metacharacters, control
+characters, unclosed quotes and `NAME=value` assignment tokens. There is
+no shell interpreter or fallback mode. Executable resolution respects a
+configured source `chroot` and the effective PATH (`source!N!env!PATH`
+when custom, otherwise inherited PATH or a fixed default), and stores
+the absolute in-jail path used by both spawn paths.
+
+`cherokee_services_client_spawn()` and the services spawn protocol carry
+the executable path plus a length-prefixed argv array, with bounded
+decoding, `SERVICES_MAX_ARGC` (256) and the existing
+`SERVICES_MESSAGE_MAX_SIZE` (4096-byte) datagram limit. Local spawn and
+the services spawner perform the same chdir/chroot, user/group and
+execv/execve sequence. CGI in `handler_cgi.c` deliberately keeps the
+historical `/bin/sh -c "exec <path>"` spawner behaviour by sending an
+explicit `/bin/sh` argv; only interpreter sources run directly.
+
+Admin command generation quotes every dynamic argument through
+`cherokee_source_interpreter_quote_arg()` and the matching Python helper
+`quote_command_arg()`/`parse_command_line()` in `admin/util.py`. Keep
+the C and Python lexer/quoting rules in sync and cover both with shared
+test vectors. QA tests 394-396 cover direct argv execution, command
+validation and CGI spawner compatibility.
+
 [[streaming_handler]]
 == Streaming handler
 

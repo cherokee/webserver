@@ -501,7 +501,7 @@ Information sources follow the format:
 |nick         |String   |Alias to identify the source
 |env          |String   |Variable to be set in the environment
 |host         |String   |host:port or path to unix socket
-|interpreter  |String   |command to launch the service if any
+|interpreter  |String   |executable and arguments to launch the service if any (direct argv, no shell)
 |type         |Type     |`host` \| `interpreter`
 |timeout      |Number   |spawning timeout specified in seconds
 |tls          |Bool     |connect to the source over TLS (default off)
@@ -532,6 +532,22 @@ source!1!type = interpreter
 source!1!host = localhost:1234
 source!1!type = host
 ----
+
+The `interpreter` value is parsed directly into an executable and
+argument list. Unquoted spaces and tabs separate arguments. Single
+quotes preserve their contents literally, double quotes allow `\"` and
+`\\` escapes, and a backslash outside quotes escapes the next character.
+No shell expansion, globbing, command substitution or shell operators
+are performed; unquoted metacharacters are rejected at configuration
+load. Quote arguments that contain spaces or metacharacters:
+
+----
+source!1!interpreter = '/opt/My App/python' '/srv/My App/server.py' '--label=hello world'
+----
+
+The executable is resolved against the source's `chroot` (when set) and
+the effective PATH: `source!N!env!PATH` for a custom environment,
+the inherited process PATH, or `/usr/local/bin:/usr/bin:/bin`.
 
 [[balancers]]
 == Balancers

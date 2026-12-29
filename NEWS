@@ -4,6 +4,25 @@ Cherokee 1.4.0
 Not yet released.
 This file summarises the user-visible changes since 1.3.0.
 
+Interpreter sources
+-------------------
+
+- `source!N!interpreter` commands are parsed into an executable and argv
+  at configuration load and launched directly with execv/execve instead
+  of through `/bin/sh -c`. Shell operators, variable expansion and
+  unquoted shell metacharacters are no longer interpreted and fail
+  configuration validation; quote arguments containing spaces or
+  metacharacters with single or double quotes. See the configuration
+  manual for the exact quoting grammar.
+- Executable resolution now consistently honours the source chroot and
+  effective PATH for both local and services spawn paths, and the
+  services spawn protocol carries a bounded argv array.
+- cherokee-admin quotes generated interpreter arguments, fixing paths
+  with spaces (including `--target` and `--appdir`) and shell
+  metacharacters.
+- CGI handler spawner execution is unchanged and still uses
+  `/bin/sh -c "exec <path>"`.
+
 Compression
 -----------
 
