@@ -35,24 +35,41 @@ NOTE_RATE_BOOST  = N_('Initial burst, in seconds of media, sent before pacing st
 NOTE_RATE_CAP    = N_('Hard per-connection bandwidth ceiling in bits per second. 0 means unlimited. Default: 0.')
 
 
-def validate_rate_factor (value):
-    try:
-        val = float(value)
-    except:
+def parse_decimal (value):
+    text = str(value)
+    if not text:
         raise ValueError(_('Malformed float number'))
+
+    digits = 0
+    seen_dot = False
+    for char in text:
+        if '0' <= char <= '9':
+            digits += 1
+            if digits > 64:
+                raise ValueError(_('Malformed float number'))
+        elif char == '.' and not seen_dot:
+            seen_dot = True
+        else:
+            raise ValueError(_('Malformed float number'))
+
+    if digits == 0:
+        raise ValueError(_('Malformed float number'))
+
+    return text, float(text)
+
+
+def validate_rate_factor (value):
+    text, val = parse_decimal (value)
     if not (1.0 <= val <= 10.0):
         raise ValueError(_('Value must be between 1.0 and 10.0'))
-    return str(value)
+    return text
 
 
 def validate_rate_boost (value):
-    try:
-        val = float(value)
-    except:
-        raise ValueError(_('Malformed float number'))
+    text, val = parse_decimal (value)
     if not (0.0 <= val <= 600.0):
         raise ValueError(_('Value must be between 0 and 600'))
-    return str(value)
+    return text
 
 
 def validate_rate_cap (value):
