@@ -65,7 +65,7 @@ Building from a Git checkout needs autoconf 2.71 or newer, automake
 1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler and Python 3.14
 or newer. The README lists packages and optional dependencies. If your
 default `python3` is older, pass `--with-python=/path/to/python3.14` to
-`./autogen.sh` to select an interpreter for bootstrap and configure.
+`./autogen.sh` to select the interpreter for the build, QA, cherokee-admin and CTK.
 
     ./autogen.sh
     make

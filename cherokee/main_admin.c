@@ -233,29 +233,43 @@ config_server (cherokee_server_t *srv)
 	cherokee_buffer_add_str (&buf, "vserver!1!nick = default\n");
 	cherokee_buffer_add_va  (&buf, "vserver!1!document_root = %s\n", document_root);
 
-	if (scgi_port <= 0) {
-		cherokee_buffer_add_va  (&buf,
-		                         "source!1!nick = app-logic\n"
-		                         "source!1!type = interpreter\n"
-		                         "source!1!timeout = " TIMEOUT "\n"
-		                         "source!1!host = %s\n"
-		                         "source!1!interpreter = %s/server.py %s %s %s\n"
-		                         "source!1!env_inherited = 1\n",
-		                         DEFAULT_UNIX_SOCKET, document_root,
-		                         DEFAULT_UNIX_SOCKET, config_file,
-		                         (debug) ? "-x" : "");
+	/* Interpreter sources execute via /bin/sh. Keep paths in quoted
+	 * environment arguments, including the user-selected target file.
+	 */
+	if ((setenv ("CHEROKEE_ADMIN_PYTHON", PATH_PYTHON3, 1) != 0) ||
+	    (setenv ("CHEROKEE_ADMIN_ROOT", document_root, 1) != 0) ||
+	    (setenv ("CHEROKEE_ADMIN_CONFIG", config_file, 1) != 0)) {
+		cherokee_buffer_mrproper (&buf);
+		return ret_error;
+	}
 
+	if (scgi_port <= 0) {
+		ret = cherokee_buffer_add_str (&buf, "source!1!host = " DEFAULT_UNIX_SOCKET "\n");
 	} else {
-		cherokee_buffer_add_va  (&buf,
-		                         "source!1!nick = app-logic\n"
-		                         "source!1!type = interpreter\n"
-		                         "source!1!timeout = " TIMEOUT "\n"
-		                         "source!1!host = localhost:%d\n"
-		                         "source!1!interpreter = %s/server.py %d %s %s\n"
-		                         "source!1!env_inherited = 1\n",
-		                         scgi_port, document_root,
-		                         scgi_port, config_file,
-		                         (debug) ? "-x" : "");
+		ret = cherokee_buffer_add_va (&buf, "source!1!host = 127.0.0.1:%d\n", scgi_port);
+	}
+	if (ret == ret_ok) {
+		ret = cherokee_buffer_add_str (&buf,
+		        "source!1!nick = app-logic\n"
+		        "source!1!type = interpreter\n"
+		        "source!1!timeout = " TIMEOUT "\n"
+		        "source!1!env_inherited = 1\n"
+		        "source!1!interpreter = /usr/bin/env \"$CHEROKEE_ADMIN_PYTHON\" "
+		        "\"$CHEROKEE_ADMIN_ROOT/server.py\" ");
+	}
+	if (ret == ret_ok) {
+		if (scgi_port <= 0) {
+			ret = cherokee_buffer_add_str (&buf, DEFAULT_UNIX_SOCKET);
+		} else {
+			ret = cherokee_buffer_add_va (&buf, "%d", scgi_port);
+		}
+	}
+	if (ret == ret_ok) {
+		ret = cherokee_buffer_add_va (&buf, " \"$CHEROKEE_ADMIN_CONFIG\"%s\n", debug ? " -x" : "");
+	}
+	if (unlikely (ret != ret_ok)) {
+		cherokee_buffer_mrproper (&buf);
+		return ret;
 	}
 
 	if (debug) {
@@ -469,6 +483,7 @@ process_parameters (int argc, char **argv)
 		{"version",         no_argument,       NULL, 'V'},
 		{"debug",           no_argument,       NULL, 'x'},
 		{"unsecure",        no_argument,       NULL, 'u'},
+		{"internal-unix",   no_argument,       NULL, 't'},
 		{"internal-tcp",    no_argument,       NULL, 't'},
 		{"disable-iocache", no_argument,       NULL, 'i'},
 		{"bind",            optional_argument, NULL, 'b'},
@@ -556,25 +571,23 @@ check_for_python (void)
 	int         re;
 	pid_t       pid;
 	int         exitcode = -1;
-#ifdef PATH_PYTHON2
-	char const *args[]   = {"env", PATH_PYTHON2, "-c", "raise SystemExit", NULL};
-#else
-	char const *args[]   = {"env", "python2", "-c", "raise SystemExit", NULL};
-#endif
+	char const *args[]   = {PATH_PYTHON3, "-c",
+	                        "import sys; sys.exit(sys.version_info < (3, 14))", NULL};
 
 	pid = fork();
 	if (pid == -1) {
 		return ret_error;
 
 	} else if (pid == 0) {
-		execv ("/usr/bin/env", (char * const *) args);
+		execv (args[0], (char * const *) args);
+		_exit (EXIT_FAILURE);
 
 	} else {
 		do {
 			re = waitpid (pid, &exitcode, 0);
 		} while (re == -1 && errno == EINTR);
 
-		return (WEXITSTATUS(exitcode) == 0)? ret_ok : ret_error;
+		return (re == pid && WIFEXITED(exitcode) && WEXITSTATUS(exitcode) == 0) ? ret_ok : ret_error;
 	}
 
 	SHOULDNT_HAPPEN;
@@ -631,7 +644,7 @@ main (int argc, char **argv)
 	/* Python */
 	ret = check_for_python();
 	if (ret != ret_ok) {
-		PRINT_MSG ("ERROR: Couldn't find python.\n");
+		PRINT_MSG ("ERROR: Cherokee-admin requires Python 3.14 or newer at " PATH_PYTHON3 ".\n");
 		exit (EXIT_ERROR);
 	}
 

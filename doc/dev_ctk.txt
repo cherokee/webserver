@@ -57,16 +57,18 @@ started.
 
 === CTK-run
 
-You can quickly try out your CTK applications by using the provided
-CTK-run command. It will launch an instance of Cherokee listening to
-port 9091, and it will be set to communicate with any SCGI application
-running on port 8000.
-
-The syntax of CTK-run is pretty straight forward:
+The default Cherokee installation includes `CTK-run`. It uses the
+Python 3.14 or newer interpreter chosen by configure and adds the
+installed CTK package to the application’s import path. Run it from
+the command line and open http://127.0.0.1:9091 in a browser.
 
 ----
- python CTK-run [-d /path/to/CTK] <file.py>
------
+CTK-run [-d /path/to/CTK] [-s SCGI_PORT] file.py
+----
+
+Use `-d` to test a different CTK directory. The SCGI back end should
+listen on `127.0.0.1` and the port specified by `-s` (default 8000).
+Press Ctrl+C to stop the server.
 
 === Basic CTK app
 
@@ -87,7 +89,7 @@ launch them with CTK-run. You will be able to check the output by
 accessing http://localhost:9091 on your web-browser.
 
 Besides the basic examples listed here, you can take a look at
-CTK/tests to see some very basic examples using CTK. Those have been
+`admin/CTK/tests` in the source tree for more examples. Those have been
 written as quick tests for some of the basic widgets. Any of them can
 be run using the provided CTK-run command.
 
@@ -106,10 +108,14 @@ class default:
         return page.Render()
 
 CTK.publish ('', default)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 ----
 
-As you can see, CTK is mapping the URL `''` to the default
+CTK matches each route against `CTK.request.path`, which omits the
+query string and any trailing slash except for the root path. For the
+original URI, including the query, read `CTK.request.url`.
+
+In this example CTK maps the URL `''` to the default
 class. Ordinarily you would map a specific URL, but since this
 application is so simple we are using an empty URL. CTK processes
 these mappings by matching the incoming requests against a list of
@@ -130,7 +136,7 @@ import CTK
 class default:
     def __call__ (self):
         text = CTK.RawHTML ('Hello World!')
-        box  = CTK.Box (text)
+        box  = CTK.Box (content=text)
 
         hide = CTK.Button ('Hide')
         hide.bind('click', box.JS_to_hide())
@@ -146,7 +152,7 @@ class default:
         return page.Render()
 
 CTK.publish ('', default)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 ----
 
 It is embedding the HTML contents into a CTK.Box, which is in reality
@@ -206,7 +212,7 @@ class default:
 
 CTK.publish ('', default)
 CTK.publish ('^/apply$', apply, method='POST', validation=VALIDATIONS)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 ----
 
 Notice the line where the '^/apply$' URL is published. As you can see,
@@ -304,7 +310,7 @@ class default:
         return page.Render()
 
 CTK.publish ('', default)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 ----
 
 === Tabs
@@ -332,7 +338,7 @@ class default:
         return page.Render()
 
 CTK.publish ('', default)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 -----
 
 === Refreshable elements
@@ -373,7 +379,7 @@ class Default:
         return page.Render()
 
 CTK.publish ('', Default)
-CTK.run (port=8000)
+CTK.run (host='127.0.0.1', port=8000)
 ----
 
 So, what does it do? It instantiates two CTK.Refreshable elements,

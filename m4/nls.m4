@@ -22,7 +22,7 @@ AC_PREREQ([2.50])
 AC_DEFUN([AM_NLS],
 [
   AC_MSG_CHECKING([whether NLS is requested])
-  dnl Cherokee defaults NLS off when the legacy admin UI is disabled;
+  dnl Cherokee defaults NLS off when the admin UI is disabled;
   dnl callers may set nls_default before invoking AM_PO_SUBDIRS.
   AC_ARG_ENABLE([nls],
     [  --disable-nls           do not use Native Language Support],

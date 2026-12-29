@@ -3,10 +3,9 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:other.html[Other information] -> link:other_bundle.html[Man pages]
 
-This is the administration interface that allows for hassle-free,
-simple and easy configuration of the Cherokee web server. It is the
-only administration mechanism that should be to such task and is in
-fact the only recommended option.
+`cherokee-admin` provides a web interface for configuring Cherokee.
+It uses the Cherokee Toolkit (CTK) and the Python 3.14 or newer
+interpreter selected when Cherokee was built.
 
 image::media/images/admin_index.png[Cherokee Admin interface]
 

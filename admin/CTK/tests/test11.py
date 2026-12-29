@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+import subprocess
 import CTK
 
 UPLOAD_DIR = "/tmp"
@@ -30,15 +31,18 @@ $('#%s').bind ('upload_finished', function (event) {
 def handler_complete (filename, target_dir, target_file, params):
     """ Server-Side 'complete' event handler """
 
-    print "I'm python, and this is the uploaded file:"
-    print os.popen("ls -l '%s'" %(os.path.join(target_dir, target_file))).read()
-    print "And these the parameters", params
+    print("I'm python, and this is the uploaded file:")
+    listing = subprocess.run(
+        ['ls', '-l', os.path.join(target_dir, target_file)],
+        capture_output=True, text=True, check=False).stdout
+    print(listing)
+    print("And these the parameters", params)
 
     return 'ok'
 
 def get():
-    file = CTK.request.url[len('/get/'):]
-    return open(os.path.join (UPLOAD_DIR, file)).read()
+    filename = os.path.basename(CTK.request.path)
+    return CTK.HTTP_XSendfile(os.path.join(UPLOAD_DIR, filename))
 
 class default:
     def __init__ (self):

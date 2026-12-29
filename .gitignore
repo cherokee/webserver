@@ -23,6 +23,7 @@ Makefile.in
 ChangeLog
 aclocal.m4
 admin/configured.py
+admin/upgrade_config.py
 admin/CTK/CTK-run
 autom4te.cache/
 cherokee-*.tar.gz
@@ -65,6 +66,7 @@ cget/cget
 cherokee.conf.sample
 cherokee/cherokee
 cherokee/cherokee-admin
+cherokee/cherokee-admin-launcher
 cherokee/cherokee-worker
 constants.h
 contrib/cherokee

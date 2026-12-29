@@ -17,10 +17,11 @@ it.
 
 There is also a command line utility for the same job,
 `upgrade_config.py`, installed under `$prefix/share/cherokee/admin/`.
-It is a Python 2 script:
+It uses the Python 3.14 or newer interpreter chosen by configure.
+For an installation under `/usr`, run
 
 ----
-  /usr/share/cherokee/admin/upgrade_config.py /etc/cherokee/cherokee.conf
+/usr/share/cherokee/admin/upgrade_config.py /etc/cherokee/cherokee.conf
 ----
 
 Check the result before restarting the server. A configuration produced

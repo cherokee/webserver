@@ -19,7 +19,7 @@ To build from the repository you need ``autoconf`` (2.71 or newer),
 compiler and Python 3.14 or newer. ``configure`` selects and
 verifies an ISO C11 mode, so the compiler must accept ``-std=c11``.
 Optional dependencies are detected automatically: ``libssl`` for TLS,
-``gettext``/``msgfmt`` for the legacy admin translations, PAM, OpenLDAP,
+``gettext``/``msgfmt`` for the admin translations, PAM, OpenLDAP,
 MySQL/MariaDB, GeoIP, FFmpeg/libav and a system PCRE. Missing optional
 dependencies disable their feature with a warning; an explicitly
 requested dependency that cannot be satisfied fails configure.
@@ -41,6 +41,11 @@ distribution defaults to an older Python, install Python 3.14 or newer
 alongside it. Both ``autogen.sh`` and ``configure`` look for versioned
 executables such as ``python3.14``. To select one explicitly, pass
 ``--with-python=/path/to/python3.14`` to either script.
+
+Cherokee-admin and the Cherokee Toolkit (CTK) are installed by default.
+Keep the selected interpreter available at runtime. To omit the web
+interface, CTK and their launchers, configure with ``--disable-admin``.
+The server's independent admin handler remains available.
 
 On macOS with Homebrew's keg-only OpenSSL, pass its prefix and runtime
 library path explicitly::

@@ -274,7 +274,9 @@ def test_python_selection():
 
         builddir = os.path.join(tmp, "auto")
         os.mkdir(builddir)
-        run_configure(builddir, ["--disable-admin"], env=env)
+        _, output = run_configure(builddir, ["--disable-admin"], env=env)
+        if not re.search(r"^Admin support\s+no$", output, re.M):
+            fail("--disable-admin did not disable the admin interface")
         qa_dir = os.path.join(builddir, "qa")
         proc = subprocess.run(
             [old, "-c", "import conf"], cwd=qa_dir, stdout=subprocess.PIPE,
@@ -301,6 +303,16 @@ def test_beta_version():
         os.makedirs(builddir)
         _, output = run_configure(builddir, ["--enable-beta"])
         config = read_config(builddir)
+        if not re.search(r"^Admin support\s+yes$", output, re.M):
+            fail("the admin interface should be enabled by default")
+        if f'#define PATH_PYTHON3 "{sys.executable}"' not in config:
+            fail("the admin launcher does not use the build interpreter")
+        for helper in ("admin/CTK/CTK-run", "admin/upgrade_config.py",
+                       "cherokee/cherokee-admin-launcher"):
+            with open(os.path.join(builddir, helper), encoding="utf-8") as script:
+                if script.readline().rstrip() != "#!" + sys.executable:
+                    fail(f"{helper} does not use the build interpreter")
+                compile(script.read(), helper, "exec")
 
         match = re.search(r'^#define PACKAGE_PATCH_VERSION "([^"]*)"',
                           config, re.M)
@@ -554,7 +566,7 @@ def test_public_headers():
                         os.path.join(incdir, "cherokee-config.h"))
         pub_text = open(public_config, "r", encoding="utf-8").read()
         for forbidden in ("SIZEOF_", "TMPDIR", "CHEROKEE_CONFIG_ARGS",
-                          "PATH_PYTHON2"):
+                          "PATH_PYTHON2", "PATH_PYTHON3"):
             if forbidden in pub_text:
                 fail("public cherokee-config.h contains %s" % forbidden)
         if re.search(r"@[A-Za-z0-9_]+@", pub_text):

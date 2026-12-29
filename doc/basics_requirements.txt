@@ -44,14 +44,10 @@ several tools and libraries.
   `--with-python=PATH` to select an interpreter explicitly. The build
   stops if that interpreter is unavailable or too old.
 
-* Python 2 (optional): link:other_bundle_cherokee-admin.html[cherokee-admin],
-  the legacy web configuration interface, is written in Python 2.
-  Configure detects a Python 2 interpreter (`python2`, `python2.7`,
-  ...) or takes one with `--with-admin-python=PATH`. If none is found,
-  cherokee-admin is skipped with a warning; pass `--enable-admin` to
-  make that a hard error instead, or `--disable-admin` to skip it on
-  purpose. The rest of the server and the QA suite do not need
-  Python 2.
+* link:other_bundle_cherokee-admin.html[cherokee-admin] and the Cherokee
+  Toolkit (CTK) use that same interpreter at runtime. Keep it installed
+  at the configured path. Pass `--disable-admin` to omit the interface,
+  CTK and their launchers. The server's admin handler remains available.
 
 * If you are building Cherokee in a non-POSIX compliant platform,
   you will need a POSIX threads implementation. Although

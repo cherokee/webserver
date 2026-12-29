@@ -26,10 +26,10 @@ make
 
 Configure selects and verifies ISO C11 itself, so no `-std=` override
 is needed on C23-default compilers. The build, documentation and test
-bench require Python 3.14 or newer. `cherokee-admin` needs Python 2 and
-is skipped with a warning when it is missing.
-Run `make check` for the deterministic build,
-documentation, translation and tool checks, and `make test` for the
+bench require Python 3.14 or newer. The default installation includes
+`cherokee-admin` and CTK, which use the same interpreter.
+Run `make check` for the deterministic build, documentation,
+translation, admin and tool checks, and `make test` for the
 full QA suite.
 
 You should read the rest of the link:dev.html[development section] of
@@ -45,13 +45,22 @@ link:dev_qa.html[QA] bench to ensure you are not introducing
 regressions. The link:dev_debug.html[debugging page] explains the
 trace facility and the sanitizer build.
 
-If you are modifying cherokee-admin, run the modified instance rather
-than the one installed on the system. The `-d` (`--appdir`) parameter
-points it at your checkout:
+For admin or CTK changes, run `make -C admin test` in the build
+directory. To check the UI, install to a private prefix and run the
+installed launcher against a copy of the sample configuration. For
+example, after configuring with `--prefix="$HOME/cherokee-dev"` and
+running `make install`, use
 
 ----
-cherokee-admin -d ~/cherokee/admin
+cp cherokee.conf.sample "$HOME/cherokee-dev/test.conf"
+"$HOME/cherokee-dev/sbin/cherokee-admin" -C "$HOME/cherokee-dev/test.conf"
 ----
+
+Open the printed loopback address and sign in with the one-time
+password. Save an edit, reopen the file and verify the result with
+`cherokee-worker -t -C FILE` from the same installation. A successful
+test prints `OK` and returns status 2. Run `cherokee-admin -t` to use
+a Unix socket for the internal SCGI connection.
 
 And that is about it. You should be able to get your hands dirty from
 here. Happy hacking!

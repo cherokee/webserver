@@ -1638,48 +1638,20 @@ if test -z "$PYTHON" || ! "$PYTHON" -c "$cherokee_python_check" >/dev/null 2>&1;
 *** Python 3.14 or newer is required for the build, documentation and QA
 *** tools. Use --with-python=PATH to select a suitable interpreter.])
 fi
+dnl Installed script shebangs and the launcher need an absolute path.
+AS_CASE([$PYTHON], [/*], [], [PYTHON=$("$PYTHON" -c 'import sys; print(sys.executable)')])
 AC_MSG_RESULT([$PYTHON])
 AC_SUBST([PYTHON])
 
 dnl
-dnl Cherokee admin (optional legacy Python 2 component)
+dnl Cherokee admin and CTK use the same interpreter as the build.
 dnl
-wants_admin="auto"
-admin_explicit="no"
 AC_ARG_ENABLE([admin],
-          AS_HELP_STRING([--enable-admin],[Build Cherokee-admin (requires Python 2)]),
-          [wants_admin="$enableval"; admin_explicit="yes"], [])
-
-AC_ARG_WITH([admin-python], AS_HELP_STRING([--with-admin-python=/path/to/python2],[Path to Python 2 interpreter for admin]),
-          ADMIN_PYTHON="$withval",
-[
-   AC_PATH_PROGS(ADMIN_PYTHON, [python2 python2.7 python2.6 python2.5 python2.4])
-])
-
-admin_python_ok="no"
-if test "x$ADMIN_PYTHON" != "x"; then
-   if $ADMIN_PYTHON -c 'import sys; sys.exit(0 if sys.version_info[0] == 2 else 1)' >/dev/null 2>&1; then
-      admin_python_ok="yes"
-      AC_DEFINE_UNQUOTED(PATH_PYTHON2, ["$ADMIN_PYTHON"], [Define path to Python 2.x interpreter for admin])
-   fi
-fi
-
-if test "x$wants_admin" != "xno"; then
-   if test "x$admin_python_ok" != "xyes"; then
-      if test "x$admin_explicit" = "xyes"; then
-         AC_MSG_ERROR([
-*** Cherokee-admin requires Python 2, but no Python 2 interpreter was found.
-*** Install Python 2 or use --disable-admin to build without the legacy admin UI.])
-      else
-         AC_MSG_WARN([Python 2 was not found; disabling Cherokee-admin. Use --with-admin-python to enable it.])
-         wants_admin="no"
-      fi
-   fi
-else
-   wants_admin="no"
-fi
-AC_SUBST(ADMIN_PYTHON)
-AM_CONDITIONAL(INSTALL_ADMIN, test "x$wants_admin" != "xno")
+          AS_HELP_STRING([--disable-admin],[Do not install Cherokee-admin or CTK]),
+          [wants_admin="$enableval"], [wants_admin=yes])
+AS_CASE([$wants_admin], [yes|no], [], [AC_MSG_ERROR([--enable-admin expects yes or no])])
+AC_DEFINE_UNQUOTED([PATH_PYTHON3], ["$PYTHON"], [Python 3.14+ interpreter for Cherokee-admin])
+AM_CONDITIONAL([INSTALL_ADMIN], [test "x$wants_admin" = "xyes"])
 
 dnl
 dnl Native Language Support
@@ -1695,7 +1667,7 @@ if test "x$USE_NLS" = "xyes"; then
    AC_CHECK_PROG([HAVE_MSGFMT], [msgfmt], [yes], [no])
 
    if test "x$HAVE_MSGFMT" = "xno"; then
-      if test "x$nls_explicit" = "xyes" || test "x$wants_admin" = "xyes"; then
+      if test "x$nls_explicit" = "xyes"; then
          AC_MSG_ERROR([msgfmt not found. Install the 'gettext' package or pass --disable-nls to configure.])
       else
          AC_MSG_WARN([msgfmt not found; disabling NLS])
@@ -1987,12 +1959,14 @@ AC_CONFIG_FILES([Makefile
                  admin/static/js/Makefile
                  admin/wizards/Makefile
                  admin/configured.py
+                 admin/upgrade_config.py
                  cget/Makefile
                  cherokee-config
                  cherokee.pc
                  cherokee.spec
                  cherokee/cherokee-config.h
                  cherokee/Makefile
+                 cherokee/cherokee-admin-launcher
                  constants.h
                  cherokee.conf.sample
                  performance.conf.sample

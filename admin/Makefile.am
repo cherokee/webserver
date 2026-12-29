@@ -1,9 +1,8 @@
 ## Cherokee: Makefile.am  -*- makefile -*-
 
-SUBDIRS = plugins wizards CTK icons
-
+SUBDIRS =
 if INSTALL_ADMIN
-SUBDIRS += static
+SUBDIRS += plugins wizards CTK icons static
 endif
 
 gen_data = configured.py
@@ -72,17 +71,20 @@ endif
 
 EXTRA_DIST = \
 configured.py.in \
+test_admin.py \
 $(html_data) \
 $(admin_data) \
-$(admin_scripts) \
+server.py \
+upgrade_config.py.in \
 $(template_data)
 
 DISTCLEANFILES = \
-$(gen_data)
+$(gen_data) upgrade_config.py
 
 test:
 if INSTALL_ADMIN
-	$(ADMIN_PYTHON) -B -c "import os,sys; [compile(open(os.path.join(r,f),'rb').read(),os.path.join(r,f),'exec') for r,d,fs in os.walk(sys.argv[1]) for f in fs if f.endswith('.py')]" $(srcdir)
+	$(PYTHON) -B -c "import os,sys; [compile(open(os.path.join(r,f),'rb').read(),os.path.join(r,f),'exec') for r,d,fs in os.walk(sys.argv[1]) for f in fs if f.endswith('.py')]" $(srcdir)
+	$(PYTHON) -B "$(srcdir)/test_admin.py"
 else
 	@echo "Skipping admin tests: Cherokee-admin is disabled"
 endif

@@ -9,8 +9,11 @@ Build and packaging
 
 - Building Cherokee, generating documentation and running QA now
   require Python 3.14 or newer. Both autogen.sh and configure accept
-  --with-python=PATH to select the interpreter. The optional legacy
-  admin interface still uses its separate Python 2 interpreter.
+  --with-python=PATH to select the interpreter.
+- Cherokee-admin and CTK now run on the same Python 3.14+ interpreter
+  and are installed by default. Remove --with-admin-python from build
+  scripts. Use --disable-admin to omit the web interface, CTK and
+  their launchers. The server's admin handler remains available.
 
 TLS
 ---

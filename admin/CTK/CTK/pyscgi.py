@@ -35,13 +35,8 @@ This module has been written as part of the Cherokee project:
 # ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-import SocketServer
-import traceback
+import socketserver
 import socket
-import errno
-import time
-import sys
-import os
 
 __version__   = '1.16.1'
 __author__    = 'Alvaro Lopez Ortega'
@@ -49,122 +44,48 @@ __copyright__ = 'Copyright (C) 2011-2026 Alvaro Lopez Ortega'
 __license__   = 'BSD'
 
 
-class SCGIHandler (SocketServer.StreamRequestHandler):
+class SCGIHandler (socketserver.StreamRequestHandler):
     def __init__ (self, request, client_address, server):
         self.env    = {}
         self.post   = None
-        SocketServer.StreamRequestHandler.__init__ (self, request, client_address, server)
+        socketserver.StreamRequestHandler.__init__ (self, request, client_address, server)
 
-    def __safe_read (self, length):
-        info = ''
-        while True:
-            if len(info) >= length:
-                return info
-
-            chunk = None
-            try:
-                to_read = length - len(info)
-                chunk = os.read (self.rfile.fileno(), to_read)
-                if not len(chunk):
-                    return info
-                info += chunk
-            except OSError, e:
-                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINPROGRESS):
-                    if chunk:
-                        info += chunk
-                        continue
-                    time.sleep(0.001)
-                    continue
-                raise
-
-    def send(self, buf):
-        pending = len(buf)
-        offset  = 0
-
-        while True:
-            if not pending:
-                return
-
-            try:
-                sent = os.write (self.wfile.fileno(), buf[offset:])
-                pending -= sent
-                offset  += sent
-            except OSError, e:
-                if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINPROGRESS):
-                    time.sleep(0.001)
-                    continue
-                raise
-
-    def __read_netstring_size (self):
-        size = ""
-        while True:
-            c = self.__safe_read(1)
-            if c == ':':
-                break
-            elif not c:
-                raise IOError, 'Malformed netstring'
-            size += c
-        return long(size)
-
-    def __read_netstring (self):
-        data = ""
-        size = self.__read_netstring_size()
-        while size > 0:
-            s = self.__safe_read(size)
-            if not s:
-                raise IOError, 'Malformed netstring'
-            data += s
-            size -= len(s)
-            if self.__safe_read(1) != ',':
-                raise IOError, 'Missing netstring terminator'
+    def _read_exactly (self, size):
+        if size < 0:
+            raise ValueError('Negative SCGI length')
+        data = self.rfile.read(size)
+        if len(data) != size:
+            raise EOFError('Incomplete SCGI request')
         return data
 
+    def send (self, buf):
+        if isinstance(buf, str):
+            buf = buf.encode('utf-8')
+        self.wfile.write(buf)
+
     def __read_env (self):
-        headers = self.__read_netstring()
-        items   = headers.split('\0')[:-1]
-        itemsn  = len(items)
-        if itemsn % 2 != 0:
-            raise Exception, 'Malformed headers'
-        for i in range(0, itemsn, 2):
-            self.env[items[i]] = items[i+1]
+        # Use the same buffered stream for headers, form data and uploads.
+        size = bytearray()
+        while (ch := self._read_exactly(1)) != b':':
+            if not ch.isdigit():
+                raise ValueError('Malformed SCGI netstring length')
+            size.extend(ch)
+
+        headers = self._read_exactly(int(size))
+        if self._read_exactly(1) != b',' or not headers.endswith(b'\0'):
+            raise ValueError('Malformed SCGI netstring')
+        items = headers[:-1].decode('utf-8').split('\0')
+        self.env = dict(zip(items[::2], items[1::2], strict=True))
 
     def handle_post (self):
-        if self.post:
-            return
-
-        if not self.env.has_key('CONTENT_LENGTH'):
-            return
-
-        length = int(self.env['CONTENT_LENGTH'])
-        self.post = self.__safe_read(length)
+        if self.post is None and 'CONTENT_LENGTH' in self.env:
+            self.post = self._read_exactly(int(self.env['CONTENT_LENGTH']))
 
     def handle (self):
+        # StreamRequestHandler closes both streams and the server owns the
+        # socket. Waiting here for the peer to close would tie up a thread.
         self.__read_env()
-
-        try:
-            self.handle_request()
-        except:
-            if sys.exc_type != SystemExit:
-                traceback.print_exc()  # Print the error
-
-        try: # Closes wfile and rfile
-            self.finish()
-        except: pass
-
-        try: # Send a FIN signal
-            self.request.shutdown (socket.SHUT_WR)
-        except: pass
-
-        try: # Wait for the client's ACK+FIN
-            while True:
-                if not self.request.recv(1):
-                    break;
-        except: pass
-
-        try: # Send either ACK, or RST
-            self.request.close()
-        except: pass
-
+        self.handle_request()
 
     def handle_request (self):
         self.send('Status: 200 OK\r\n')
@@ -172,7 +93,7 @@ class SCGIHandler (SocketServer.StreamRequestHandler):
         self.send("handle_request() should be overridden")
 
 
-class ThreadingMixIn_Custom (SocketServer.ThreadingMixIn):
+class ThreadingMixIn_Custom (socketserver.ThreadingMixIn):
     def set_synchronous (self, sync):
         assert type(sync) == bool
         self.syncronous = sync
@@ -181,27 +102,29 @@ class ThreadingMixIn_Custom (SocketServer.ThreadingMixIn):
         if hasattr(self, 'syncronous') and self.syncronous:
             return self.process_request_thread (request, client_address)
 
-        return SocketServer.ThreadingMixIn.process_request (self, request, client_address)
+        return socketserver.ThreadingMixIn.process_request (self, request, client_address)
 
 
-class ThreadingUnixStreamServer_Custom (ThreadingMixIn_Custom, SocketServer.UnixStreamServer):
+class ThreadingUnixStreamServer_Custom (ThreadingMixIn_Custom, socketserver.UnixStreamServer):
     pass
 
-class ThreadingTCPServer_Custom (ThreadingMixIn_Custom, SocketServer.TCPServer):
+class ThreadingTCPServer_Custom (ThreadingMixIn_Custom, socketserver.TCPServer):
     def server_bind (self):
-        host, port = self.server_address
+        host = self.server_address[0]
+        port = self.server_address[1]
 
         # Binding to a IP/host
         if host:
             return self.server_bind_multifamily()
 
         # Binding all interfaces
-        return SocketServer.TCPServer.server_bind (self)
+        return socketserver.TCPServer.server_bind (self)
 
     def server_bind_multifamily (self):
         # Loop over the different addresses of 'host'
-        host, port = self.server_address
-        addresses = socket.getaddrinfo (host, port, socket.AF_UNSPEC,
+        host = self.server_address[0]
+        port = self.server_address[1]
+        addresses = socket.getaddrinfo (str(host), int(port), socket.AF_UNSPEC,
                                         socket.SOCK_STREAM, 0, socket.AI_PASSIVE)
 
         # Find a suitable address
@@ -230,8 +153,9 @@ class ThreadingTCPServer_Custom (ThreadingMixIn_Custom, SocketServer.TCPServer):
 
         # If none successfully bind report error
         if not s:
-            raise socket.error, "Could not create server socket"
+            raise socket.error("Could not create server socket")
 
+        self.socket.close()
         self.socket = s
 
         # Finally, fix the server_address
@@ -245,10 +169,10 @@ class SCGIServer (ThreadingTCPServer_Custom):
         self.allow_reuse_address = True
         ThreadingTCPServer_Custom.__init__ (self, (host, port), handler_class)
 
-class SCGIServerFork (SocketServer.ForkingTCPServer):
+class SCGIServerFork (socketserver.ForkingTCPServer):
     def __init__(self, handler_class=SCGIHandler, host="", port=4000):
         self.allow_reuse_address = True
-        SocketServer.ForkingTCPServer.__init__ (self, (host, port), handler_class)
+        socketserver.ForkingTCPServer.__init__ (self, (host, port), handler_class)
 
 # Unix socket
 #
@@ -257,10 +181,10 @@ class SCGIUnixServer (ThreadingUnixStreamServer_Custom):
         self.allow_reuse_address = True
         ThreadingUnixStreamServer_Custom.__init__ (self, unix_socket, handler_class)
 
-class SCGIUnixServerFork (SocketServer.UnixStreamServer):
+class SCGIUnixServerFork (socketserver.UnixStreamServer):
     def __init__(self, unix_socket, handler_class=SCGIHandler):
         self.allow_reuse_address = True
-        SocketServer.UnixStreamServer.__init__ (self, unix_socket, handler_class)
+        socketserver.UnixStreamServer.__init__ (self, unix_socket, handler_class)
 
 
 def ServerFactory (threading=False, *args, **kargs):
