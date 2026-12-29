@@ -3,25 +3,74 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:cookbook.html[Cookbook]
 
-It's really easy to configure Cherokee so it streams audio and video
-files instead of sending then as a regular file.
+It is easy to configure Cherokee to serve audio and video files with
+HTTP byte ranges, time seek and adaptive bandwidth pacing instead of
+sending them as plain files.
 
-The first thing you have to ensure is that Cherokee has been compiled
-with the required libraries. In this case, the FFMpeg library set is
-required. Cherokee uses it to extract information of the media files.
+The streaming handler needs FFmpeg 5.1 or newer development libraries
+(libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28) at
+build time. When FFmpeg is not found during configure, the streaming
+plugin is omitted with a warning; the rest of the server is unaffected.
+`--with-ffmpeg=DIR` points configure at a non-standard prefix and fails
+loudly when the libraries are missing or too old.
 
 [[wizard]]
 == Standard configuration
 
-To configure Cherokee to stream media files is trivial. The only thing
-you will have to do is to choose the virtual server on which you want
-to enable the streaming functionality, and then click on the `Add New`
-button located at the top of the panel.
+To configure Cherokee to stream media files, choose the virtual server
+on which you want to enable streaming and click on the `Add New`
+button at the top of the panel.
 
 image::media/images/admin_vserver_wizard.png[Virtual Server Wizards]
 
-Once in there, the only thing left to do is finding the Streaming
-wizard under the `Tasks` category, and following the
-instructions. Right after which the virtual server will be ready to
-stream your media files, including MP3, OGG, OGV, MP4, etc.
+Find the Streaming wizard under the `Tasks` category and follow the
+instructions. The wizard creates a rule matching MP4, M4V, M4A, WebM,
+MKV, Ogg, Opus, FLAC, WAV, AAC and MP3 files and configures the
+streaming handler with pacing enabled.
 
+[[manual]]
+== Manual configuration
+
+A minimal rule looks like this:
+
+----
+vserver!1!rule!100!match = directory
+vserver!1!rule!100!match!directory = /media
+vserver!1!rule!100!handler = streaming
+vserver!1!rule!100!handler!rate = 1
+vserver!1!rule!100!handler!rate_factor = 1.1
+vserver!1!rule!100!handler!rate_boost = 5
+vserver!1!rule!100!handler!rate_cap = 0
+----
+
+`rate_factor` multiplies the average media bitrate to obtain the pacing
+rate (range 1.0 to 10.0). `rate_boost` is the initial burst in seconds
+of media sent before pacing starts (range 0 to 600; 0 paces
+immediately). `rate_cap` is an optional hard ceiling in bits per second
+(0 means unlimited). The handler serves correct HTTP ranges and seeks
+with `?t=seconds`; see
+link:modules_handlers_streaming.html[the streaming handler reference]
+for the full parameter table, supported containers and probe limits.
+
+== Supported formats
+
+The streaming handler serves the MOV/MP4 family (MP4, MOV, M4A, M4V and
+fragmented MP4), Matroska/WebM, Ogg, MP3, FLAC, WAV and AAC ADTS.
+Modern codecs are passed through unchanged. AVI and FLV are not
+supported, and the old FLV `?start=` parameter was removed; use HTTP
+`Range` or the `?t=` time seek instead.
+
+For progressive MP4 playback, place the `moov` atom at the beginning of
+the file (the FFmpeg `+faststart` option or `qt-faststart`). Files with
+`moov` at the end still play and seek, but the player has to download
+the end of the file first.
+
+== Bandwidth shaping
+
+With `rate` enabled, the handler measures the media bitrate on the
+first request, caches the metadata, and paces each response over the
+media timeline. Stopped playback therefore stops pulling bandwidth,
+and one worker can serve more concurrent slow streams without sleeping.
+Responses are always sent unencoded, so gzip or deflate settings do not
+apply to media files. If a file cannot be probed, it is still served
+normally, just without shaping or `?t=` support.

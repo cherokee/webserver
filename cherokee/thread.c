@@ -776,6 +776,7 @@ process_active_connections (cherokee_thread_t *thd)
 		/* Traffic shaping limiter
 		 */
 		if (conn->limit_blocked_until > 0) {
+			cherokee_connection_update_timeout (conn);
 			cherokee_thread_retire_active_connection (thd, conn);
 			cherokee_limiter_add_conn (&thd->limiter, conn);
 			continue;
@@ -2284,6 +2285,11 @@ ret_t
 cherokee_thread_inject_active_connection (cherokee_thread_t *thd, cherokee_connection_t *conn)
 {
 	ret_t ret;
+
+	/* A limiter wait is not idle time: refresh the timeout before the
+	 * connection re-enters the active set.
+	 */
+	cherokee_connection_update_timeout (conn);
 
 	ret = cherokee_fdpoll_add (thd->fdpoll, SOCKET_FD(&conn->socket), FDPOLL_MODE_WRITE);
 	if (ret != ret_ok) {

@@ -450,6 +450,16 @@ Policy notes that are easy to get wrong:
 * `SHOULDNT_HAPPEN` and `RET_UNKNOWN` for paths that should be
   unreachable.
 
+[[streaming_handler]]
+== Streaming handler
+
+The `streaming` handler is a media-aware wrapper around the file
+handler. Its probe cache, pread-based AVIO, `?t=` seek mapping and
+token-bucket pacing are documented in
+link:dev_streaming.html[Streaming handler internals]. Read that page
+before changing `handler_streaming.c`, `media.c` or the file handler
+flags it relies on.
+
 [[modules]]
 == Modules and registration
 

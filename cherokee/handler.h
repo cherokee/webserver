@@ -43,7 +43,7 @@ typedef enum {
 	hsupport_range         = 1 << 2,    /* Can handle "Range: bytes=" requests     */
 	hsupport_error         = 1 << 3,    /* It is an error handler                  */
 	hsupport_full_headers  = 1 << 4,    /* Handler adds the full header stack      */
-	hsupport_no_encoding   = 1 << 5     /* Always produces an identity representation */
+	hsupport_no_encoding   = 1 << 5     /* Content must not be encoded             */
 } cherokee_handler_support_t;
 
 

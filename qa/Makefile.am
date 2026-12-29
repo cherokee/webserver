@@ -367,6 +367,11 @@ run-tests.py \
 357-Proxy-Chunked.py \
 358-Chunked-Bad-Framing.py \
 359-TLS-Groups-SecurityLevel.py \
+360-Streaming-Range.py \
+361-Streaming-Seek.py \
+362-Streaming-Shaping.py \
+363-Streaming-Probe.py \
+364-Streaming-Config.py \
 365-Range-Gzip.py \
 366-Invalid-Encoder-Level.py \
 367-Gzip-Multichunk.py \
@@ -391,6 +396,7 @@ run-tests.py \
 386-Duplicate-Accept-Encoding-Consumers.py \
 387-Slow-CGI-Brotli-Zstd.py \
 http_backend.py \
+media_helpers.py \
 tls_backend.py \
 tls_helpers.py \
 ocsp_helpers.py \

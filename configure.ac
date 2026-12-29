@@ -308,7 +308,7 @@ AC_CHECK_SIZEOF(off_t)
 AC_CHECK_SIZEOF(size_t)
 AC_CHECK_SIZEOF(time_t)
 
-AC_CHECK_FUNCS(dup2 fork ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize malloc memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pstat_getdynamic realloc realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
+AC_CHECK_FUNCS(dup2 fork ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize malloc memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pread pstat_getdynamic realloc realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
 
 FW_CHECK_PWD
 FW_CHECK_GRP
@@ -1454,16 +1454,19 @@ AM_CONDITIONAL(HAVE_GEOIP, test "x$have_geoip" = "xyes")
 
 
 dnl
-dnl FFMpeg library
+dnl FFMpeg library (streaming handler needs FFmpeg 5.1 or newer:
+dnl libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)
 dnl
 FFMPEG_CFLAGS=""
 FFMPEG_LIBS=""
+FFMPEG_VERSION=""
 have_ffmpeg="no"
 ffmpeg_explicit="no"
 ffmpeg_path=""
 ffmpeg_pkgs="no"
+ffmpeg_too_old="no"
 AC_ARG_WITH([ffmpeg],
-        AS_HELP_STRING([--with-ffmpeg@<:@=ARG@:>@],[use the FFMpeg library @<:@default=auto@:>@, optionally specify path to dev libs]),
+        AS_HELP_STRING([--with-ffmpeg@<:@=ARG@:>@],[use FFmpeg 5.1 or newer for the streaming handler @<:@default=auto@:>@, optionally specify path to dev libs]),
         [
         ffmpeg_explicit="yes"
         if test "$withval" = "no"; then
@@ -1485,46 +1488,78 @@ if test "x$want_ffmpeg" != "xno"; then
     fi
     FFMPEG_CFLAGS="-I$ffmpeg_path/include"
     FFMPEG_LIBS="-L$ffmpeg_path/lib"
-  elif test "x$want_ffmpeg" = "xauto" && test -n "$PKG_CONFIG" && \
+  elif test -n "$PKG_CONFIG" && \
        $PKG_CONFIG --exists libavformat libavcodec libavutil 2>/dev/null; then
-    FFMPEG_CFLAGS=`$PKG_CONFIG --cflags libavformat libavcodec libavutil 2>/dev/null`
-    FFMPEG_LIBS=`$PKG_CONFIG --libs libavformat libavcodec libavutil 2>/dev/null`
-    ffmpeg_pkgs="yes"
+    if $PKG_CONFIG --exists 'libavformat >= 59.27' 'libavcodec >= 59.37' 'libavutil >= 57.28' 2>/dev/null; then
+      FFMPEG_CFLAGS=`$PKG_CONFIG --cflags libavformat libavcodec libavutil 2>/dev/null`
+      FFMPEG_LIBS=`$PKG_CONFIG --libs libavformat libavcodec libavutil 2>/dev/null`
+      FFMPEG_VERSION=`$PKG_CONFIG --modversion libavformat libavcodec libavutil 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'`
+      ffmpeg_pkgs="yes"
+    else
+      ffmpeg_too_old="yes"
+    fi
   fi
-  if test "x$ffmpeg_pkgs" != "xyes"; then
+  if test "x$ffmpeg_too_old" != "xyes" && test "x$ffmpeg_pkgs" != "xyes"; then
     FFMPEG_LIBS="$FFMPEG_LIBS -lavformat -lavcodec -lavutil"
   fi
 
-  saved_CPPFLAGS="$CPPFLAGS"
-  saved_LIBS="$LIBS"
-  CPPFLAGS="$CPPFLAGS $FFMPEG_CFLAGS"
-  LIBS="$LIBS $FFMPEG_LIBS"
-  AC_MSG_CHECKING([for FFmpeg library with the handler streaming API])
-  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <libavformat/avformat.h>]], [[
-      AVFormatContext *ctx = NULL;
-      AVPacket pkt;
-      av_register_all();
-      av_lockmgr_register(NULL);
-      avformat_open_input(&ctx, NULL, NULL, NULL);
-      avformat_find_stream_info(ctx, NULL);
-      av_read_frame(ctx, &pkt);
-      av_init_packet(&pkt);
-      av_free_packet(&pkt);
-      av_seek_frame(ctx, 0, 0, 0);
-      avformat_close_input(&ctx);
-  ]])], [have_ffmpeg="yes"], [have_ffmpeg="no"])
-  AC_MSG_RESULT([$have_ffmpeg])
-  CPPFLAGS="$saved_CPPFLAGS"
-  LIBS="$saved_LIBS"
+  if test "x$ffmpeg_too_old" != "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $FFMPEG_CFLAGS"
+    LIBS="$LIBS $FFMPEG_LIBS"
+    AC_MSG_CHECKING([for FFmpeg 5.1 API (libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)])
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+        #include <libavformat/avformat.h>
+        #include <libavcodec/avcodec.h>
+        #include <libavutil/avutil.h>
+        #if LIBAVFORMAT_VERSION_MAJOR < 59 || (LIBAVFORMAT_VERSION_MAJOR == 59 && LIBAVFORMAT_VERSION_MINOR < 27)
+        #error libavformat is older than 59.27
+        #endif
+        #if LIBAVCODEC_VERSION_MAJOR < 59 || (LIBAVCODEC_VERSION_MAJOR == 59 && LIBAVCODEC_VERSION_MINOR < 37)
+        #error libavcodec is older than 59.37
+        #endif
+        #if LIBAVUTIL_VERSION_MAJOR < 57 || (LIBAVUTIL_VERSION_MAJOR == 57 && LIBAVUTIL_VERSION_MINOR < 28)
+        #error libavutil is older than 57.28
+        #endif
+    ]], [[
+        AVFormatContext *ctx = NULL;
+        AVPacket *pkt = av_packet_alloc();
+        avformat_open_input(&ctx, "", NULL, NULL);
+        avformat_find_stream_info(ctx, NULL);
+        avformat_seek_file(ctx, -1, INT64_MIN, 0, 0, AVSEEK_FLAG_BACKWARD);
+        av_seek_frame(ctx, -1, 0, AVSEEK_FLAG_BACKWARD);
+        avformat_flush(ctx);
+        if (pkt) av_packet_unref(pkt);
+        av_packet_free(&pkt);
+        avformat_close_input(&ctx);
+    ]])], [have_ffmpeg="yes"], [have_ffmpeg="no"])
+    AC_MSG_RESULT([$have_ffmpeg])
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+  fi
   if test "x$have_ffmpeg" = "xyes"; then
-    AC_DEFINE([USE_FFMPEG], 1, [Whether to use FFMpeg])
+    :
   else
+    FFMPEG_CFLAGS=""
+    FFMPEG_LIBS=""
+    FFMPEG_VERSION=""
     if test "x$ffmpeg_explicit" = "xyes"; then
-      AC_MSG_ERROR([FFmpeg was requested but its headers or libraries do not provide the API required by handler_streaming.c])
+      AC_MSG_ERROR([FFmpeg 5.1 or newer was requested but the required libraries were not found or are too old (need libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)])
     else
-      AC_MSG_WARN([FFmpeg library or API not found; disabling streaming handler])
+      AC_MSG_WARN([FFmpeg 5.1 or newer (libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28) not found; disabling streaming handler])
     fi
   fi
+fi
+
+if test "x$have_ffmpeg" = "xyes"; then
+  if test -n "$FFMPEG_VERSION"; then
+    ffmpeg_summary="yes ($FFMPEG_VERSION)"
+  else
+    ffmpeg_summary="yes"
+  fi
+else
+  ffmpeg_summary="no"
 fi
 
 AC_SUBST(FFMPEG_CFLAGS)
@@ -2446,7 +2481,7 @@ printf 'Python                %s (%s)\n' "$have_python" "$PYTHON"
 printf 'LDAP                  %s\n' "$have_ldap"
 printf 'MySQL                 %s\n' "$have_mysql"
 printf 'GeoIP                 %s\n' "$have_geoip"
-printf 'FFMpeg                %s\n' "$have_ffmpeg"
+printf 'FFMpeg                %s\n' "$ffmpeg_summary"
 printf 'zlib compression      %s\n' "$have_zlib"
 printf 'Brotli compression    %s\n' "$have_brotli"
 printf 'Zstandard compression %s\n' "$have_zstd"

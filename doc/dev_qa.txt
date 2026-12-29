@@ -455,6 +455,18 @@ Some behaviour depends on the build. A 64-bit build cannot show a
 exercise TLS. Where a test depends on such a condition, say so in its
 description or check the arithmetic in a 32-bit build separately.
 
+The streaming handler tests (`360` to `364`) generate media fixtures
+with the local `ffmpeg` and `ffprobe` CLI through `qa/media_helpers.py`
+and skip cleanly when the CLI, an encoder or the streaming plugin is
+missing. They set `proxy_suitable = False`; the pacing test also sets
+`wrapper_sensitive = True` and runs a one-thread `LocalServer` so it
+can measure burst and sustained rates without wall-clock noise from
+other tests. Under `-s`, the shared-server tests use the runner TLS
+listener and the private-server tests start `LocalServer` with
+`tls=self.is_ssl`, so the suite exercises TLS without a proxy. See
+link:dev_streaming.html[Streaming handler internals] for the probe,
+cache and pacing invariants being exercised.
+
 [[proxy]]
 == Running the bench through a proxy
 

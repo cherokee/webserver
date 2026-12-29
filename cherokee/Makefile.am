@@ -829,7 +829,9 @@ endif
 #
 handler_streaming = \
 handler_streaming.c \
-handler_streaming.h
+handler_streaming.h \
+media.c \
+media.h
 
 libplugin_streaming_la_LDFLAGS = $(module_ldflags)
 libplugin_streaming_la_SOURCES = $(handler_streaming)

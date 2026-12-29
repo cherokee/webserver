@@ -3,65 +3,136 @@
 [role="breadcrumb"]
 link:index.html[Index] -> link:modules.html[Modules] -> link:modules_handlers.html[Handlers]
 
-This handler is used to stream media files. Both audio and video files
-are supported.
+This handler serves media files with HTTP byte ranges, time based seek
+and optional bandwidth shaping. It is a media-aware file handler: it
+uses the FFmpeg libraries to inspect the container and then lets the
+regular file serving code deliver the bytes.
 
-The two main features of this module are:
+The streaming handler is built only when FFmpeg 5.1 or newer is
+available (libavformat >= 59.27, libavcodec >= 59.37, libavutil >=
+57.28). The rest of the server builds normally without FFmpeg; the
+streaming plugin is simply omitted.
 
-  . `Automatic Traffic Shaping`: All the media files handled by this
-    module will be analyzed, so it figures the media bitrate. Once the
-    module knows it, it will limit the speed to that bitrate, so
-    server bandwidth is not wasted in the case the client stops
-    watching or listening to the file before it has finished. This
-    feature also helps the server to handle a higher user concurrency
-    before the bandwidth limit is reached.
+== Supported formats
 
-  . `Seeking support`: There are some web media players that support
-    media seeking by using a ?'start'= parameter. So far, this method
-    is supported for FLV files, and it will be eventually supported
-    for H264 videos as well.
+The probe whitelist accepts the modern container families used by web
+players:
 
-If the 'Automatic Traffic Shaping' is enabled, all the media formats
-will be streamed, independently on whether or not seeking is supported
-for that format.  For instance, even though 'seeking' wouldn't work,
-any MP3, OGG, AVI or Matroska file would be streamed according to
-their bitrate.
+* MOV/MP4 family: MP4, MOV, M4A, M4V and fragmented MP4 (`mov`)
+* Matroska and WebM (`matroska`)
+* Ogg, including Ogg Opus and Ogg Vorbis (`ogg`)
+* MP3, FLAC, WAV and AAC ADTS (`mp3`, `flac`, `wav`, `aac`)
 
+Codecs are passed through unchanged (for example H.264, HEVC, AV1, VP8,
+VP9, AAC, Opus, Vorbis, MP3, FLAC and PCM). AVI and FLV are not
+supported, and the legacy `?start=` parameter has been removed.
+
+MP4 and MOV files with the `moov` atom at the front of the file start
+playing and seeking faster. Files with the atom at the end still work,
+but a player has to fetch the tail before it can seek. Faststart tools
+such as `qt-faststart` or the FFmpeg `+faststart` option move the atom
+to the front.
+
+== HTTP Range and time seek
+
+Byte serving follows RFC 9110 and common server practice:
+
+* responses advertise `Accept-Ranges: bytes`;
+* `Range: bytes=a-b`, suffix and open-ended ranges answer `206 Partial
+  Content` with `Content-Range` (the `bytes=` unit is matched
+  case-insensitively);
+* a suffix range longer than the representation selects the whole
+  representation and answers `206` for it;
+* an unsatisfiable range, including a zero-length suffix (`bytes=-0`),
+  answers `416 Range Not Satisfiable` with `Content-Range: bytes */size`;
+* an unsupported range unit, a malformed range specifier, or a `Range`
+  header with multiple comma-separated ranges is ignored and the full
+  file is sent with `200 OK`; empty list elements such as a trailing
+  comma are ignored, so a single remaining range still answers `206`;
+* `If-Range`, `If-None-Match` and `If-Modified-Since` are evaluated by
+  the file serving code; a matching conditional yields `304 Not
+  Modified` without probing the media.
+
+The handler adds a Cherokee extension for simple players: `?t=seconds`
+maps a media time to the keyframe-aligned byte offset at or before the
+requested time and answers `206 Partial Content` with that range. The
+value must be a plain decimal number of seconds (digits and one
+optional dot); malformed values answer `400 Bad Request`. A time past
+the media duration, or a time that cannot be mapped, answers `416 Range
+Not Satisfiable`. A valid `Range` header always wins over `?t=`. `?t=`
+is ignored on `OPTIONS`. `HEAD` without `?t=` does not probe or read the
+file; `HEAD` with `?t=` computes the same `Content-Range` and
+`Content-Length` as `GET` without sending a body.
+
+Media responses are always sent with identity encoding. The handler
+opts out of gzip, deflate and the other content encoders because
+compressed media is already compressed and encoding breaks range and
+seek accounting.
+
+== Bandwidth shaping
+
+When `Auto Rate` is enabled and the media metadata provides a usable
+bitrate, the handler paces the response over the media timeline with a
+token bucket driven by the server limiter. The token bucket uses a
+burst in seconds of media (`Initial Boost`), a multiplier over the
+average bitrate (`Speedup Factor`) and an optional hard ceiling
+(`Rate Cap`). Headers are never delayed by pacing. A `Range` or `?t=`
+response is a new response and gets its own fresh burst.
+
+Pacing does not sleep a worker thread: a connection that has no tokens
+returns to the event loop and is retired to the connection limiter until
+its next token time. The connection timeout is refreshed while it waits.
+If a file cannot be probed, it is served unshaped and `?t=` is not
+available. If `rate` is disabled, the handler uses the regular file
+serving path, including sendfile when possible.
 
 == Parameters: Listing
-[cols="20%,10%,70%",options="header"]
+[cols="22%,12%,66%",options="header"]
 |====================================================================
-|Parameters       |Type    |Description
-|`Auto Rate`      |boolean |Whether to enable the bitrate based
-                            bandwidth limit.
-|`Speedup Factor` |float   |Optional. It is the factor by which the
-                            bandwidth limit would be multiplied.
-                            Default: 0.1.
-|`Initial Boost`  |number  |Optional. Seconds of media that should be
-                            sent before setting the bandwidth limit.
-                            This allows the client to buffer some
-                            media. Default: 5 (seconds).
+|Parameter        |Type    |Description
+|`rate`           |boolean |Enable media-aware bandwidth pacing. Default: 1 (enabled).
+|`rate_factor`    |float   |Factor applied to the media bit rate to compute the pacing rate. Range: 1.0 to 10.0. Default: 1.1.
+|`rate_boost`     |float   |Initial burst in seconds of media sent before pacing starts. Range: 0 to 600. 0 starts pacing immediately with no initial burst. Default: 5.
+|`rate_cap`       |integer |Hard per-connection bandwidth ceiling in bits per second. Range: 0 to 2147483647. 0 means unlimited. Default: 0.
 |====================================================================
 
+Invalid values for `rate`, `rate_factor`, `rate_boost` or `rate_cap`
+abort configuration (including the `-t` configuration check) with an
+error naming the property and its valid range. Old configurations with
+out-of-range values such as `rate_factor = 0.1` or `0.5` must be
+updated.
 
-== Notes on FLV streaming
+== Probe limits and security
 
-It is important to remember that FLV videos must be indexed. It is
-only possible to seek along the media file if it has some meta data
-tags. Without these tags, seeking just would not work.
+The handler probes the open file descriptor directly and never passes a
+path string to FFmpeg. The probe reads through a private `pread`-based
+AVIO stream so the serving file offset is never moved. Demuxers are
+restricted to the format whitelist, nested protocol opens are denied,
+external data references in MOV files are disabled, and probesize,
+analyzeduration and stream count are capped:
 
-There are tools like link:http://inlet-media.de/flvtool2[FLVTool2],
-link:http://www.buraks.com/flvmdi/[FLVMDI] or
-link:http://yamdi.sourceforge.net/[Yamdi] that can be used to insert
-these tags.
+[cols="30%,70%",options="header"]
+|====================================================================
+|Limit                       |Value
+|Format whitelist            |`mov,matroska,ogg,mp3,flac,wav,aac`
+|Nested protocols            |denied
+|MOV external data references|disabled (`enable_drefs=0`)
+|Probe size                  |2 MiB
+|Analyze duration            |2 seconds
+|Maximum streams             |32
+|====================================================================
 
-== Notes on H264 (mp4) streaming
+Only regular files are served. Local playlists and files that reference
+external resources are rejected instead of following the reference.
+Probe results, including negative results for files that cannot be
+probed, are cached in memory by file identity (device, inode, size and
+modification time). The cache is bounded and thread-safe, and a file
+replacement or metadata change invalidates its entry on the next
+request.
 
-H264 files must be written in a special way so the server can stream
-them. If a H264 file is ready for progressive streaming, Flash 9 (and
-higher) will be able to play it while it's being downloaded.
+== See also
 
-From a technical point of view, the server needs the H264 file to have
-its moov atoms (or boxes) in front of the data. The `qt-faststart.c`
-program - shipped with FFMpeg - rewrites H264 files so their atoms are
-placed in the required order.
+link:dev_streaming.html[Streaming handler internals] describes the
+probe cache, seek mapping and pacing implementation for developers.
+link:cookbook_streaming.html[Streaming audio and video] has a
+configuration walkthrough.

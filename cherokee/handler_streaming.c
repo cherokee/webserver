@@ -27,19 +27,149 @@
 
 #include "connection.h"
 #include "connection-protected.h"
-#include "avl.h"
 #include "util.h"
 
-#define ENTRIES    "streaming"
-#define FLV_HEADER "FLV\x1\x1\0\0\0\x9\0\0\0\x9"
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
+#include <stdint.h>
+#include <unistd.h>
 
+#define ENTRIES "streaming"
 
-/* Global 'stream rate' cache
- */
-static cherokee_avl_t _streaming_cache;
+#define STREAMING_MAX_PACE_BPS      (1024ULL * 1024ULL * 1024ULL)  /* 1 GiB/s */
+#define STREAMING_MAX_CAPACITY      (2ULL * 1024ULL * 1024ULL * 1024ULL) /* 2 GiB */
+#define STREAMING_MAX_WAIT_MS       5000
+#define STREAMING_BOOST0_BUCKET_MS  50ULL
+#define STREAMING_BOOST0_BUCKET_MAX (16ULL * 1024ULL * 1024ULL)
 
 
 PLUGIN_INFO_HANDLER_EASY_INIT (streaming, http_all_methods);
+
+
+static ret_t
+parse_decimal (const char *str, double *value)
+{
+	double             val        = 0.0;
+	double             frac_scale = 0.1;
+	cherokee_boolean_t seen_dot   = false;
+	int                digits     = 0;
+
+	if ((str == NULL) || (*str == '\0')) {
+		return ret_error;
+	}
+
+	while (*str != '\0') {
+		if ((*str >= '0') && (*str <= '9')) {
+			if (++digits > 64) {
+				return ret_error;
+			}
+			if (! seen_dot) {
+				val = val * 10.0 + (double)(*str - '0');
+			} else {
+				val += (double)(*str - '0') * frac_scale;
+				frac_scale *= 0.1;
+			}
+		} else if ((*str == '.') && (! seen_dot)) {
+			seen_dot = true;
+		} else {
+			return ret_error;
+		}
+		str++;
+	}
+
+	if (digits == 0) {
+		return ret_error;
+	}
+
+	*value = val;
+	return ret_ok;
+}
+
+
+static ret_t
+parse_uint_cap (const char *str, cuint_t *value)
+{
+	uint64_t val = 0;
+
+	if ((str == NULL) || (*str == '\0')) {
+		return ret_error;
+	}
+
+	while (*str != '\0') {
+		uint64_t d;
+
+		if ((*str < '0') || (*str > '9')) {
+			return ret_error;
+		}
+
+		d = (uint64_t)(*str - '0');
+		if (val > (((uint64_t)INT_MAX) - d) / 10) {
+			return ret_error;
+		}
+		val = val * 10 + d;
+		str++;
+	}
+
+	*value = (cuint_t)val;
+	return ret_ok;
+}
+
+
+static ret_t
+parse_time_seconds (const char *str, int64_t *time_us)
+{
+	const uint64_t     max_secs    = (uint64_t)(INT64_MAX / 1000000);
+	uint64_t           secs        = 0;
+	uint64_t           frac        = 0;
+	uint64_t           total;
+	int                frac_digits = 0;
+	int                digits      = 0;
+	cherokee_boolean_t seen_dot    = false;
+
+	if ((str == NULL) || (*str == '\0')) {
+		return ret_error;
+	}
+
+	while (*str != '\0') {
+		if ((*str >= '0') && (*str <= '9')) {
+			uint64_t d = (uint64_t)(*str - '0');
+
+			digits++;
+			if (! seen_dot) {
+				if (secs > (max_secs - d) / 10) {
+					return ret_deny;
+				}
+				secs = secs * 10 + d;
+			} else if (frac_digits < 6) {
+				frac = frac * 10 + d;
+				frac_digits++;
+			}
+		} else if ((*str == '.') && (! seen_dot)) {
+			seen_dot = true;
+		} else {
+			return ret_error;
+		}
+		str++;
+	}
+
+	if (digits == 0) {
+		return ret_error;
+	}
+
+	while ((frac_digits > 0) && (frac_digits < 6)) {
+		frac *= 10;
+		frac_digits++;
+	}
+
+	total = secs * 1000000 + frac;
+	if (total > (uint64_t)INT64_MAX) {
+		return ret_deny;
+	}
+
+	*time_us = (int64_t)total;
+	return ret_ok;
+}
 
 
 ret_t
@@ -69,10 +199,11 @@ cherokee_handler_streaming_configure (cherokee_config_node_t   *conf,
 		cherokee_handler_props_init_base (HANDLER_PROPS(n),
 		     MODULE_PROPS_FREE(cherokee_handler_streaming_props_free));
 
-		n->props_file       = NULL;
-		n->auto_rate        = true;
-		n->auto_rate_factor = 0.1;
-		n->auto_rate_boost  = 5;
+		n->rate        = true;
+		n->rate_factor = 1.1;
+		n->rate_boost  = 5.0;
+		n->rate_cap    = 0;
+		n->props_file  = NULL;
 
 		*_props = MODULE_PROPS(n);
 	}
@@ -85,15 +216,38 @@ cherokee_handler_streaming_configure (cherokee_config_node_t   *conf,
 		cherokee_config_node_t *subconf = CONFIG_NODE(i);
 
 		if (equal_buf_str (&subconf->key, "rate")) {
-			ret = cherokee_atob (subconf->val.buf, &props->auto_rate);
-			if (ret != ret_ok) return ret_error;
+			ret = cherokee_atob (subconf->val.buf, &props->rate);
+			if (ret != ret_ok) {
+				LOG_ERROR (CHEROKEE_ERROR_HANDLER_STREAMING_RATE, subconf->val.buf);
+				return ret_error;
+			}
 
 		} else if (equal_buf_str (&subconf->key, "rate_factor")) {
-			props->auto_rate_factor = strtof (subconf->val.buf, NULL);
+			ret = parse_decimal (subconf->val.buf, &props->rate_factor);
+			if ((ret != ret_ok) ||
+			    (props->rate_factor < 1.0) ||
+			    (props->rate_factor > 10.0))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_HANDLER_STREAMING_RATE_FACTOR, subconf->val.buf);
+				return ret_error;
+			}
 
 		} else if (equal_buf_str (&subconf->key, "rate_boost")) {
-			ret = cherokee_atou (subconf->val.buf, &props->auto_rate_boost);
-			if (ret != ret_ok) return ret_error;
+			ret = parse_decimal (subconf->val.buf, &props->rate_boost);
+			if ((ret != ret_ok) ||
+			    (props->rate_boost < 0.0) ||
+			    (props->rate_boost > 600.0))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_HANDLER_STREAMING_RATE_BOOST, subconf->val.buf);
+				return ret_error;
+			}
+
+		} else if (equal_buf_str (&subconf->key, "rate_cap")) {
+			ret = parse_uint_cap (subconf->val.buf, &props->rate_cap);
+			if (ret != ret_ok) {
+				LOG_ERROR (CHEROKEE_ERROR_HANDLER_STREAMING_RATE_CAP, subconf->val.buf);
+				return ret_error;
+			}
 		}
 	}
 
@@ -106,11 +260,17 @@ cherokee_handler_streaming_configure (cherokee_config_node_t   *conf,
 ret_t
 cherokee_handler_streaming_free (cherokee_handler_streaming_t *hdl)
 {
-	if (hdl->handler_file != NULL) {
-		cherokee_handler_free ((void *) hdl->handler_file);
+	if (hdl->shaping) {
+		TRACE (ENTRIES, "shaping summary: waits=%llu total_wait_ms=%llu\n",
+		       (unsigned long long)hdl->wait_count,
+		       (unsigned long long)hdl->wait_total_ms);
 	}
 
-	cherokee_buffer_mrproper (&hdl->local_file);
+	if (hdl->handler_file != NULL) {
+		cherokee_handler_free ((void *) hdl->handler_file);
+		hdl->handler_file = NULL;
+	}
+
 	return ret_ok;
 }
 
@@ -132,28 +292,36 @@ cherokee_handler_streaming_new (cherokee_handler_t      **hdl,
 	HANDLER(n)->step        = (handler_func_step_t) cherokee_handler_streaming_step;
 	HANDLER(n)->add_headers = (handler_func_add_headers_t) cherokee_handler_streaming_add_headers;
 
+	/* Init the instance fields before the sub-handler can fail
+	 */
+	n->handler_file           = NULL;
+	memset (&n->media_identity, 0, sizeof (n->media_identity));
+	memset (&n->media_info, 0, sizeof (n->media_info));
+	n->media_info.duration_us = CHEROKEE_MEDIA_DURATION_UNKNOWN;
+	n->media_identity_valid   = false;
+
+	n->shaping        = false;
+	n->tokens         = 0;
+	n->capacity       = 0;
+	n->bucket_max     = 0;
+	n->pace_bps       = 0;
+	n->last_refill_ms = 0;
+	n->wait_count     = 0;
+	n->wait_total_ms  = 0;
+
 	/* Instance the sub-handler
 	 */
 	ret = cherokee_handler_file_new ((cherokee_handler_t **)&n->handler_file, cnt,
 	                                 MODULE_PROPS(PROP_STREAMING(props)->props_file));
-	if (ret != ret_ok) {
-		return ret_ok;
+	if (unlikely (ret != ret_ok)) {
+		cherokee_handler_free (HANDLER(n));
+		return ret;
 	}
 
-	/* Supported features
-	*/
-	HANDLER(n)->support = HANDLER(n->handler_file)->support | hsupport_no_encoding;
-
-	/* Init props
+	/* Supported features: inherit the file sub-handler flags and
+	 * never serve media encoded.
 	 */
-	cherokee_buffer_init (&n->local_file);
-
-	n->avformat      = NULL;
-	n->start         = -1;
-	n->start_flv     = false;
-	n->start_time    = -1;
-	n->auto_rate_bps = -1;
-	n->boost_until   = 0;
+	HANDLER(n)->support = HANDLER(n->handler_file)->support | hsupport_no_encoding;
 
 	/* Return the object
 	 */
@@ -161,237 +329,397 @@ cherokee_handler_streaming_new (cherokee_handler_t      **hdl,
 	return ret_ok;
 }
 
-static ret_t
-parse_time_start (cherokee_handler_streaming_t *hdl,
-                  cherokee_buffer_t            *value)
-{
-	float                  start;
-	char                  *end    = NULL;
-	cherokee_connection_t *conn   = HANDLER_CONN(hdl);
-
-	start = strtof (value->buf, &end);
-	if (*end != '\0') {
-		goto error;
-	}
-
-	if (start < 0) {
-		goto error;
-	}
-
-	TRACE(ENTRIES, "Starting time: %f\n", start);
-	hdl->start_time = start;
-	return ret_ok;
-
-error:
-	conn->error_code = http_range_not_satisfiable;
-	return ret_error;
-}
-
 
 static ret_t
-parse_offset_start (cherokee_handler_streaming_t *hdl,
-                    cherokee_buffer_t            *value)
+streaming_media_identity (cherokee_handler_streaming_t *hdl)
 {
-	long                   start;
-	char                  *end    = NULL;
-	cherokee_connection_t *conn   = HANDLER_CONN(hdl);
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
 
-	start = strtol (value->buf, &end, 10);
-	if (*end != '\0') {
-		goto error;
-	}
-
-	if (start < 0) {
-		goto error;
-	}
-
-	if (start > hdl->handler_file->info->st_size) {
-		goto error;
-	}
-
-	TRACE(ENTRIES, "Starting point: %d\n", start);
-	hdl->start = start;
-	return ret_ok;
-
-error:
-	conn->error_code = http_range_not_satisfiable;
-	return ret_error;
-}
-
-
-static ret_t
-seek_mp3 (cherokee_handler_streaming_t *hdl)
-{
-	int      re;
-	ret_t    ret;
-	long     timestamp;
-	AVPacket pkt;
-
-	/* Calculate timestamp
-	*/
-	timestamp = hdl->start_time * AV_TIME_BASE;
-
-	if (hdl->avformat->start_time != AV_NOPTS_VALUE) {
-		timestamp += hdl->avformat->start_time;
-	}
-
-	/* Seek
-	*/
-	re = av_seek_frame (hdl->avformat,         /* AVFormatContext  */
-	                    -1,                    /* Stream index     */
-	                    timestamp,             /* target timestamp */
-	                    AVSEEK_FLAG_BACKWARD); /* flags            */
-	if (re < 0) {
-		PRINT_MSG ("WARNING: Couldn't seek: %d\n", re);
-		return ret_error;
-	}
-
-	/* Read Frame
-	*/
-	av_init_packet (&pkt);
-	av_read_frame (hdl->avformat, &pkt);
-	hdl->start = pkt.pos;
-	av_free_packet (&pkt);
-
-	/* Seek at the beginning of the frame
-	*/
-	TRACE(ENTRIES, "Seeking: %d\n", hdl->start);
-
-	ret = cherokee_handler_file_seek (hdl->handler_file, hdl->start);
-	if (unlikely (ret != ret_ok)) {
-		return ret_error;
-	}
-
-	return ret_ok;
-}
-
-static ret_t
-set_rate (cherokee_handler_streaming_t *hdl,
-          cherokee_connection_t        *conn,
-          long                          rate)
-{
-	cherokee_handler_streaming_props_t *props = HDL_STREAMING_PROP(hdl);
-
-	if (rate <= 0)
+	if (hdl->media_identity_valid) {
 		return ret_ok;
-
-	/* This will be the real limit
-	 */
-	hdl->auto_rate_bps = rate + (rate * props->auto_rate_factor);
-
-	/* Special 'initial boosting' limit
-	 */
-	conn->limit_bps = props->auto_rate_boost * hdl->auto_rate_bps;
-	conn->limit_rate = true;
-
-	/* How long the initial boost last..
-	 */
-	if (hdl->start > 0) {
-		hdl->boost_until = hdl->start + conn->limit_bps;
-	} else {
-		hdl->boost_until = conn->limit_bps;
+	}
+	if ((fhdl == NULL) || (fhdl->fd < 0)) {
+		return ret_error;
+	}
+	if (cherokee_media_identity_from_fd (fhdl->fd, &hdl->media_identity) != ret_ok) {
+		return ret_error;
 	}
 
-	TRACE(ENTRIES, "Limiting rate (initial boost): %d bytes, until=%d\n",
-	      conn->limit_bps, hdl->boost_until);
+	hdl->media_identity_valid = true;
 	return ret_ok;
 }
 
 
 static ret_t
-open_media_file (cherokee_handler_streaming_t *hdl)
+streaming_probe_media (cherokee_handler_streaming_t *hdl)
 {
-	int re;
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
 
-	if (hdl->avformat != NULL)
-		return ret_ok;
-
-	/* Open the media stream
-	 */
-	TRACE(ENTRIES, "open_media_file %s\n", hdl->local_file.buf);
-	re = avformat_open_input (&hdl->avformat, hdl->local_file.buf, NULL, NULL);
-	if (re != 0) {
-		goto error;
+	if ((fhdl == NULL) || (fhdl->fd < 0)) {
+		return ret_error;
 	}
-
-	/* Read the info
-	 */
-	re = avformat_find_stream_info (hdl->avformat, NULL);
-	if (re < 0) {
-		goto error;
+	if (streaming_media_identity (hdl) != ret_ok) {
+		return ret_error;
+	}
+	if (cherokee_media_probe (fhdl->fd, &hdl->media_identity, &hdl->media_info) != ret_ok) {
+		return ret_error;
+	}
+	if (! hdl->media_info.probed) {
+		return ret_error;
 	}
 
 	return ret_ok;
-error:
-	if (hdl->avformat != NULL) {
-		TRACE(ENTRIES, "close_file (error) %s\n", hdl->local_file.buf);
-		avformat_close_input (&hdl->avformat);
-		hdl->avformat = NULL;
+}
+
+
+static ret_t
+streaming_seek_time (cherokee_handler_streaming_t *hdl,
+                     int64_t                       time_us,
+                     off_t                        *offset_out)
+{
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+	uint64_t                 offset = 0;
+	ret_t                    ret;
+
+	if ((fhdl == NULL) || (fhdl->fd < 0) || (fhdl->info == NULL)) {
+		return ret_error;
 	}
+	if (streaming_media_identity (hdl) != ret_ok) {
+		return ret_error;
+	}
+
+	ret = cherokee_media_seek (fhdl->fd, &hdl->media_identity, time_us, &offset);
+	if (ret != ret_ok) {
+		return ret;
+	}
+
+	if ((fhdl->info->st_size <= 0) ||
+	    (offset >= (uint64_t)fhdl->info->st_size) ||
+	    ((uint64_t)(off_t)offset != offset))
+	{
+		return ret_error;
+	}
+
+	*offset_out = (off_t)offset;
+	return ret_ok;
+}
+
+
+static ret_t
+streaming_range_not_satisfiable (cherokee_handler_streaming_t *hdl,
+                                 cherokee_connection_t        *conn)
+{
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+
+	/* The error handler renders "Content-Range: bytes *" "/" size
+	 * from conn->range_end.
+	 */
+	conn->range_start = 0;
+	conn->range_end   = (fhdl->info != NULL) ? fhdl->info->st_size : 0;
+	conn->error_code  = http_range_not_satisfiable;
 
 	return ret_error;
 }
 
 
-static ret_t
-set_auto_rate (cherokee_handler_streaming_t *hdl)
+static cherokee_boolean_t
+streaming_avg_bit_rate (cherokee_handler_streaming_t *hdl,
+                        int64_t                       file_size,
+                        double                       *avg_bps)
 {
-	ret_t                  ret;
-	long                   rate;
-	long                   secs;
-	void                  *tmp    = NULL;
-	cherokee_connection_t *conn   = HANDLER_CONN(hdl);
+	cherokee_media_info_t *mi       = &hdl->media_info;
+	double                 declared = 0.0;
+	double                 computed = 0.0;
 
-	/* Check the cache
-	 */
-	ret = cherokee_avl_get (&_streaming_cache, &hdl->local_file, &tmp);
-	if (ret == ret_ok) {
-		rate = POINTER_TO_INT(tmp);
-
-		if (rate <= 0)
-			return ret_ok;
-
-		return set_rate (hdl, conn, rate);
+	if ((mi->bit_rate > 0) && isfinite ((double)mi->bit_rate)) {
+		declared = (double)mi->bit_rate;
 	}
 
-	/* Open the media stream
-	 */
-	ret = open_media_file (hdl);
-	if (unlikely (ret != ret_ok)) {
-		return ret_error;
-	}
+	if ((mi->duration_us > 0) && (file_size > 0)) {
+		long double bits = (long double)file_size * 8.0L * 1000000.0L;
+		long double bps  = bits / (long double)mi->duration_us;
 
-	/* bits/s to bytes/s
-	 */
-	rate = (hdl->avformat->bit_rate / 8);
-	secs = (hdl->avformat->duration / AV_TIME_BASE);
-
-	TRACE(ENTRIES, "Duration: %d seconds\n", hdl->avformat->duration / AV_TIME_BASE);
-	TRACE(ENTRIES, "Rate: %d bps (%d bytes/s)\n", hdl->avformat->bit_rate, rate);
-
-	/* Sanity Check
-	 */
-	if ((rate < 0) || (secs < 0)) {
-		return ret_error;
-	}
-
-	if (likely (secs > 0)) {
-		long tmp;
-
-		tmp = (hdl->handler_file->info->st_size / secs);
-		if (tmp > rate) {
-			rate = tmp;
-			TRACE(ENTRIES, "New rate: %d bytes/s\n", rate);
+		if (bps > 0.0L) {
+			if (bps > (long double)INT64_MAX) {
+				bps = (long double)INT64_MAX;
+			}
+			computed = (double)bps;
 		}
 	}
 
-	ret = set_rate (hdl, conn, rate);
+	*avg_bps = (declared > computed) ? declared : computed;
 
-	cherokee_avl_add (&_streaming_cache,
-	                  &hdl->local_file,
-	                  INT_TO_POINTER(rate));
+	return ((*avg_bps > 0.0) && isfinite (*avg_bps));
+}
 
-	return ret;
+
+static void
+streaming_shaping_start (cherokee_handler_streaming_t *hdl)
+{
+	cherokee_connection_t              *conn  = HANDLER_CONN(hdl);
+	cherokee_handler_file_t            *fhdl  = hdl->handler_file;
+	cherokee_handler_streaming_props_t *props = HDL_STREAMING_PROP(hdl);
+	cherokee_media_info_t              *mi    = &hdl->media_info;
+	int64_t                             file_size;
+	double                              avg_bps;
+	double                              pace;
+	double                              capacity;
+	uint64_t                            quantum;
+
+	hdl->shaping = false;
+
+	if ((! props->rate) || (! mi->probed)) {
+		return;
+	}
+	if (! http_method_with_body (conn->header.method)) {
+		return;
+	}
+
+	file_size = (fhdl->info != NULL) ? (int64_t)fhdl->info->st_size : (int64_t)hdl->media_identity.size;
+	if (file_size <= 0) {
+		return;
+	}
+
+	if (! streaming_avg_bit_rate (hdl, file_size, &avg_bps)) {
+		TRACE (ENTRIES, "shaping disabled: no usable bitrate or duration\n");
+		return;
+	}
+
+	pace = (avg_bps / 8.0) * props->rate_factor;
+	if ((! isfinite (pace)) || (pace < 1.0)) {
+		pace = 1.0;
+	}
+	if (pace > (double)STREAMING_MAX_PACE_BPS) {
+		pace = (double)STREAMING_MAX_PACE_BPS;
+	}
+
+	if (props->rate_cap > 0) {
+		uint64_t cap_bytes = (uint64_t)props->rate_cap / 8;
+
+		if (cap_bytes < 1) {
+			cap_bytes = 1;
+		}
+		if ((uint64_t)pace > cap_bytes) {
+			pace = (double)cap_bytes;
+		}
+	}
+
+	hdl->pace_bps = (uint64_t)pace;
+	if (hdl->pace_bps < 1) {
+		hdl->pace_bps = 1;
+	}
+
+	capacity = props->rate_boost * (double)hdl->pace_bps;
+	if ((! isfinite (capacity)) || (capacity < 0.0)) {
+		capacity = 0.0;
+	}
+	if (capacity > (double)STREAMING_MAX_CAPACITY) {
+		capacity = (double)STREAMING_MAX_CAPACITY;
+	}
+	hdl->capacity = (uint64_t)capacity;
+
+	/* With rate_boost 0 the bucket holds no burst but still has to
+	 * accumulate enough tokens to make progress, so use a quantum of
+	 * about 50 ms of bandwidth as the bucket ceiling. This keeps the
+	 * limiter wait (millisecond resolution) from throttling the
+	 * effective rate far below the configured pace.
+	 */
+	if (hdl->capacity > 0) {
+		hdl->bucket_max = hdl->capacity;
+	} else {
+		/* 50 ms of bandwidth, clamped to [1 byte, 16 MiB]. */
+		quantum = (hdl->pace_bps * STREAMING_BOOST0_BUCKET_MS) / 1000ULL;
+		if (quantum < 1) {
+			quantum = 1;
+		}
+		if (quantum > STREAMING_BOOST0_BUCKET_MAX) {
+			quantum = STREAMING_BOOST0_BUCKET_MAX;
+		}
+		hdl->bucket_max = quantum;
+	}
+
+	hdl->tokens         = hdl->capacity;
+	hdl->last_refill_ms = cherokee_bogonow_msec;
+	hdl->wait_count     = 0;
+	hdl->wait_total_ms  = 0;
+	hdl->shaping        = true;
+
+	TRACE (ENTRIES, "shaping: avg=%llu bit/s pace=%llu B/s cap=%llu B burst=%.2fs tokens=%llu\n",
+	       (unsigned long long)(avg_bps > 0.0 ? (uint64_t)avg_bps : 0),
+	       (unsigned long long)hdl->pace_bps,
+	       (unsigned long long)hdl->capacity,
+	       props->rate_boost,
+	       (unsigned long long)hdl->tokens);
+}
+
+
+static void
+streaming_refill_tokens (cherokee_handler_streaming_t *hdl,
+                         cherokee_msec_t               now)
+{
+	cherokee_msec_t elapsed;
+	uint64_t        q;
+	uint64_t        r;
+	uint64_t        add;
+	uint64_t        rem;
+
+	elapsed = (now > hdl->last_refill_ms) ? (now - hdl->last_refill_ms) : 0;
+	hdl->last_refill_ms = now;
+
+	if ((elapsed == 0) || (hdl->tokens >= hdl->bucket_max)) {
+		return;
+	}
+
+	q = (uint64_t)(elapsed / 1000);
+	r = (uint64_t)(elapsed % 1000);
+
+	if ((hdl->pace_bps > 0) && (q > UINT64_MAX / hdl->pace_bps)) {
+		add = UINT64_MAX;
+	} else {
+		add = q * hdl->pace_bps;
+		rem = (r * hdl->pace_bps) / 1000;
+		if (add > (UINT64_MAX - rem)) {
+			add = UINT64_MAX;
+		} else {
+			add += rem;
+		}
+	}
+
+	if ((add >= hdl->bucket_max) || (hdl->tokens >= (hdl->bucket_max - add))) {
+		hdl->tokens = hdl->bucket_max;
+	} else {
+		hdl->tokens += add;
+	}
+}
+
+
+static cherokee_msec_t
+streaming_wait_ms (uint64_t deficit,
+                    uint64_t pace_bps)
+{
+	uint64_t num;
+	uint64_t ms;
+
+	if ((deficit == 0) || (pace_bps == 0)) {
+		return 1;
+	}
+
+	if (deficit > (UINT64_MAX / 1000)) {
+		num = UINT64_MAX;
+	} else {
+		num = deficit * 1000;
+	}
+
+	ms = num / pace_bps;
+	if ((num % pace_bps) != 0) {
+		ms++;
+	}
+
+	if (ms < 1) {
+		ms = 1;
+	}
+	if (ms > STREAMING_MAX_WAIT_MS) {
+		ms = STREAMING_MAX_WAIT_MS;
+	}
+
+	return (cherokee_msec_t)ms;
+}
+
+
+static ret_t
+streaming_step_shaped (cherokee_handler_streaming_t *hdl,
+                       cherokee_buffer_t            *buffer)
+{
+	cherokee_connection_t  *conn = HANDLER_CONN(hdl);
+	cherokee_handler_file_t *fhdl = hdl->handler_file;
+	off_t                   remaining;
+	off_t                   want;
+	uint64_t                target;
+	cherokee_msec_t         now;
+	ssize_t                 total;
+	size_t                  to_read;
+
+	if (unlikely (conn->header.method == http_options)) {
+		return ret_eof;
+	}
+
+	remaining = conn->range_end - fhdl->offset + 1;
+	if (remaining <= 0) {
+		return ret_eof;
+	}
+
+	now = cherokee_bogonow_msec;
+	streaming_refill_tokens (hdl, now);
+
+	want = MIN ((off_t)DEFAULT_READ_SIZE, remaining);
+	if (want <= 0) {
+		return ret_eof;
+	}
+
+	target = (uint64_t)want;
+	if (target > hdl->bucket_max) {
+		target = hdl->bucket_max;
+	}
+	if (target == 0) {
+		target = 1;
+	}
+
+	if (hdl->tokens < target) {
+		uint64_t        deficit  = target - hdl->tokens;
+		cherokee_msec_t wait_ms  = streaming_wait_ms (deficit, hdl->pace_bps);
+		cherokee_msec_t until    = now + wait_ms;
+
+		if (until > conn->limit_blocked_until) {
+			conn->limit_blocked_until = until;
+		}
+
+		if (hdl->wait_count == 0) {
+			TRACE (ENTRIES, "token wait: need=%llu tokens=%llu pace=%llu wait=%llums\n",
+			       (unsigned long long)deficit,
+			       (unsigned long long)hdl->tokens,
+			       (unsigned long long)hdl->pace_bps,
+			       (unsigned long long)wait_ms);
+		}
+		hdl->wait_count++;
+		hdl->wait_total_ms += wait_ms;
+
+		return ret_eagain;
+	}
+
+	to_read = (size_t)MIN ((uint64_t)want, hdl->tokens);
+	if (to_read == 0) {
+		return ret_eagain;
+	}
+
+	if (unlikely (cherokee_buffer_ensure_size (buffer, (size_t)(to_read + 1)) != ret_ok)) {
+		return ret_error;
+	}
+
+	do {
+		total = read (fhdl->fd, buffer->buf, to_read);
+	} while ((total == -1) && (errno == EINTR));
+
+	switch (total) {
+	case 0:
+		return ret_eof;
+	case -1:
+		return ret_error;
+	default:
+		buffer->len = (cuint_t)total;
+		buffer->buf[buffer->len] = '\0';
+		fhdl->offset += total;
+		if ((uint64_t)total >= hdl->tokens) {
+			hdl->tokens = 0;
+		} else {
+			hdl->tokens -= (uint64_t)total;
+		}
+	}
+
+	if (fhdl->offset > conn->range_end) {
+		return ret_eof_have_data;
+	}
+
+	return ret_ok;
 }
 
 
@@ -399,93 +727,139 @@ ret_t
 cherokee_handler_streaming_init (cherokee_handler_streaming_t *hdl)
 {
 	ret_t                               ret;
-	cherokee_buffer_t                  *value;
-	cherokee_boolean_t                  is_flv = false;
-	cherokee_boolean_t                  is_mp3 = false;
-	cherokee_buffer_t                  *mime   = NULL;
-	cherokee_connection_t              *conn   = HANDLER_CONN(hdl);
-	cherokee_handler_streaming_props_t *props  = HDL_STREAMING_PROP(hdl);
+	cherokee_buffer_t                  *value = NULL;
+	cherokee_boolean_t                  has_range;
+	cherokee_boolean_t                  has_t          = false;
+	cherokee_boolean_t                  t_out_of_range = false;
+	int64_t                             time_us        = 0;
+	cherokee_handler_file_t            *fhdl  = hdl->handler_file;
+	cherokee_connection_t              *conn  = HANDLER_CONN(hdl);
+	cherokee_handler_streaming_props_t *props = HDL_STREAMING_PROP(hdl);
+#ifdef TRACE_ENABLED
+	struct timeval                      probe_tv0;
+	struct timeval                      probe_tv1;
+#endif
 
-	/* Local File
-	 */
-	cherokee_buffer_add_buffer (&hdl->local_file, &conn->local_directory);
-	cherokee_buffer_add_buffer (&hdl->local_file, &conn->request);
-
-	/* Init sub-handler
-	 */
-	ret = cherokee_handler_file_init (hdl->handler_file);
-	if (unlikely (ret != ret_ok))
-		return ret;
-
-	/* Media type detection
-	 */
-	if (hdl->handler_file->mime) {
-		cherokee_mime_entry_get_type (hdl->handler_file->mime, &mime);
-	}
-
-	if (mime != NULL) {
-		if (cherokee_buffer_cmp_str (mime, "video/x-flv") == 0) {
-			is_flv = true;
-		} else if (cherokee_buffer_cmp_str (mime, "audio/mpeg") == 0) {
-			is_mp3 = true;
-		}
-	}
-
-	/* Parse arguments
+	/* Parse the query arguments
 	 */
 	ret = cherokee_connection_parse_args (conn);
-	if (ret == ret_ok) {
-		ret = cherokee_avl_get_ptr (conn->arguments, "start", (void **) &value);
-		if ((ret == ret_ok) && (value != NULL) && (value->len > 0)) {
-			/* Set the starting point
-			 */
-			if (is_flv) {
-				ret = parse_offset_start (hdl, value);
-				if (ret != ret_ok)
-					return ret_error;
+	if (unlikely (ret != ret_ok)) {
+		conn->error_code = http_internal_error;
+		return ret_error;
+	}
 
-			} else if (is_mp3) {
-				ret = parse_time_start (hdl, value);
-				if (ret != ret_ok)
-					return ret_error;
+	has_range = ((conn->range_start != -1) || (conn->range_end != -1));
+
+	/* Time based seek: ?t=<seconds>. A valid Range header takes
+	 * precedence and OPTIONS requests are never probed or seeked.
+	 */
+	if ((! has_range) &&
+	    (conn->header.method != http_options) &&
+	    (cherokee_avl_get_ptr (conn->arguments, "t", (void **)&value) == ret_ok))
+	{
+		if ((value == NULL) || (value->len == 0)) {
+			conn->error_code = http_bad_request;
+			return ret_error;
+		}
+
+		ret = parse_time_seconds (value->buf, &time_us);
+		if (ret == ret_error) {
+			conn->error_code = http_bad_request;
+			return ret_error;
+		}
+		if (ret == ret_deny) {
+			t_out_of_range = true;
+		}
+		has_t = true;
+	}
+
+	/* The file sub-handler must not share an iocache inode with a
+	 * proxy/seeked fd offset; sendfile is only allowed when the
+	 * request needs no probe nor seek.
+	 */
+	fhdl->bypass_iocache   = true;
+	fhdl->disable_sendfile = (props->rate || has_t);
+
+	/* Init the file sub-handler (stat, mime, conditionals, Range)
+	 */
+	ret = cherokee_handler_file_init (fhdl);
+	if (unlikely (ret != ret_ok)) {
+		return ret;
+	}
+
+	/* OPTIONS, matching conditional validators (304) and any other
+	 * case without an open file are answered without probing.
+	 */
+	if ((conn->header.method == http_options) ||
+	    (fhdl->not_modified) ||
+	    (fhdl->fd < 0))
+	{
+		return ret_ok;
+	}
+
+	if (has_t && t_out_of_range) {
+		return streaming_range_not_satisfiable (hdl, conn);
+	}
+
+	/* Probe when a time seek was requested or when pacing needs the
+	 * media metadata. HEAD without ?t= never probes.
+	 */
+	if (has_t ||
+	    (props->rate && http_method_with_body (conn->header.method)))
+	{
+#ifdef TRACE_ENABLED
+		gettimeofday (&probe_tv0, NULL);
+#endif
+		if (streaming_probe_media (hdl) != ret_ok) {
+			if (has_t) {
+				return streaming_range_not_satisfiable (hdl, conn);
 			}
+			TRACE(ENTRIES, "Media could not be probed: %s\n", conn->request.buf);
 		}
+#ifdef TRACE_ENABLED
+		gettimeofday (&probe_tv1, NULL);
+		{
+			long long dsec  = (long long)(probe_tv1.tv_sec - probe_tv0.tv_sec);
+			long long dusec = (long long)(probe_tv1.tv_usec - probe_tv0.tv_usec);
+			long long pms   = dsec * 1000 + dusec / 1000;
+			if (pms < 0) pms = 0;
+
+			TRACE(ENTRIES, "probe: %lldms format=%s probed=%d bitrate=%lld duration=%lldus\n",
+			      pms, hdl->media_info.format, hdl->media_info.probed,
+			      (long long)hdl->media_info.bit_rate,
+			      (long long)hdl->media_info.duration_us);
+		}
+#endif
 	}
 
-	/* Seeking
-	 */
-	if ((is_flv) && (hdl->start > 0)) {
-		ret = cherokee_handler_file_seek (hdl->handler_file, hdl->start);
+	if (has_t) {
+		off_t offset;
+
+		if ((hdl->media_info.duration_us >= 0) &&
+		    (time_us >= hdl->media_info.duration_us))
+		{
+			return streaming_range_not_satisfiable (hdl, conn);
+		}
+
+		ret = streaming_seek_time (hdl, time_us, &offset);
 		if (unlikely (ret != ret_ok)) {
+			return streaming_range_not_satisfiable (hdl, conn);
+		}
+
+		conn->range_start = offset;
+		conn->range_end   = fhdl->info->st_size - 1;
+		conn->error_code  = http_partial_content;
+		fhdl->offset      = offset;
+
+		/* The probe uses pread() and never moves the fd offset. */
+		if (lseek (fhdl->fd, offset, SEEK_SET) < 0) {
+			conn->error_code = http_internal_error;
 			return ret_error;
 		}
-		hdl->start_flv = true;
-
-	} else if ((is_mp3) && (hdl->start_time > 0)) {
-		ret = open_media_file (hdl);
-		if (ret != ret_ok) {
-			return ret_error;
-		}
-
-		ret = seek_mp3 (hdl);
-		if (unlikely (ret != ret_ok)) {
-			goto out;
-		}
 	}
 
-	/* Set the Bitrate limit
-	 */
-	if (props->auto_rate) {
-		set_auto_rate (hdl);
-	}
-
-out:
-	/* Close our ffmpeg handle, all information has been gathered
-	 */
-	if (hdl->avformat != NULL) {
-		TRACE(ENTRIES, "close_file %s\n", hdl->local_file.buf);
-		avformat_close_input (&hdl->avformat);
-	}
+	/* Start pacing when enabled and media metadata is usable */
+	streaming_shaping_start (hdl);
 
 	return ret_ok;
 }
@@ -501,72 +875,27 @@ cherokee_handler_streaming_add_headers (cherokee_handler_streaming_t *hdl,
 	 */
 	ret = cherokee_handler_file_add_headers (hdl->handler_file, buffer);
 
-	/* The handler support flags might have changed. Re-sync.
+	/* The handler support flags might have changed. Re-sync while
+	 * keeping the no-encoding flag.
 	 */
 	HANDLER(hdl)->support = HANDLER(hdl->handler_file)->support | hsupport_no_encoding;
 
 	return ret;
 }
 
+
 ret_t
 cherokee_handler_streaming_step (cherokee_handler_streaming_t *hdl,
                                  cherokee_buffer_t            *buffer)
 {
-	cherokee_connection_t *conn = HANDLER_CONN(hdl);
-
-	/* FLV's "start" parameter
-	 */
-	if (hdl->start_flv) {
-		cherokee_buffer_add_str (buffer, FLV_HEADER);
-		hdl->start_flv = false;
-		return ret_ok;
-	}
-
-	/* Check the initial boost
-	 */
-	if ((conn->limit_bps > hdl->auto_rate_bps) &&
-	    (hdl->handler_file->offset > hdl->boost_until))
-	{
-		conn->limit_bps  = hdl->auto_rate_bps;
-		conn->limit_rate = true;
-
-		TRACE(ENTRIES, "Limiting rate: %d bytes/s\n", conn->limit_bps);
+	if (hdl->shaping) {
+		return streaming_step_shaped (hdl, buffer);
 	}
 
 	/* Call the real step
 	 */
 	return cherokee_handler_file_step (hdl->handler_file, buffer);
 }
-
-
-/* Lock manager
- */
-
-#ifdef HAVE_PTHREAD
-static int ff_lockmgr(void **mutex, enum AVLockOp op)
-{
-	CHEROKEE_MUTEX_T(**pmutex) = (void*)mutex;
-
-	switch (op) {
-	case AV_LOCK_CREATE:
-		*pmutex = malloc(sizeof(**pmutex));
-		CHEROKEE_MUTEX_INIT(*pmutex, NULL);
-		break;
-	case AV_LOCK_OBTAIN:
-		CHEROKEE_MUTEX_LOCK(*pmutex);
-		break;
-	case AV_LOCK_RELEASE:
-		CHEROKEE_MUTEX_UNLOCK(*pmutex);
-		break;
-	case AV_LOCK_DESTROY:
-		CHEROKEE_MUTEX_DESTROY(*pmutex);
-		free(*pmutex);
-		break;
-	}
-
-	return 0;
-}
-#endif
 
 
 /* Library init function
@@ -583,14 +912,7 @@ PLUGIN_INIT_NAME(streaming) (cherokee_plugin_loader_t *loader)
 	 */
 	cherokee_plugin_loader_load (loader, "file");
 
-	/* Initialize the global cache
+	/* Initialize the media probe cache
 	 */
-	cherokee_avl_init (&_streaming_cache);
-
-	/* Initialize FFMpeg
-	 */
-	av_register_all();
-#ifdef HAVE_PTHREAD
-	av_lockmgr_register(ff_lockmgr);
-#endif
+	cherokee_media_cache_init ();
 }
