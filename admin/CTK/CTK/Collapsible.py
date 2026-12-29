@@ -78,7 +78,10 @@ class Collapsible (Box):
         return self.content.JS_to_show(100) + self.title_hide.JS_to_show() + self.title_show.JS_to_hide()
 
     def __JS_hide (self):
-        return self.content.JS_to_hide() + self.title_hide.JS_to_hide() + self.title_show.JS_to_show()
+        # A pending show animation would otherwise reopen the hidden content.
+        content = f"$('#{self.content.id}').stop(true, true)"
+        return (self.content.JS_to_hide(selector=content) +
+                self.title_hide.JS_to_hide() + self.title_show.JS_to_show())
 
     def Render (self):
         render = Box.Render (self)
