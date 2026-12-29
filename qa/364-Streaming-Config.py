@@ -155,7 +155,7 @@ class Test (TestBase):
         self._expect_ok (rendered, "admin wizard template")
 
         # Encoding exclusion and HTTP behaviour on a live worker.
-        with LocalServer (tls=False, extra_vserver=VSERVER) as server:
+        with LocalServer (tls=self.is_ssl, extra_vserver=VSERVER) as server:
             if not server.wait_ready ():
                 return -1
             www = os.path.join (server.tempdir, "www")

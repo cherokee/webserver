@@ -63,10 +63,9 @@ DIRS = [
 CAP_BITS = 400000
 
 
-def timed_get(host, port, path, timeout=30):
+def timed_get(test, host, port, path, timeout=30):
     """Fetch a path recording header and body chunk arrival times."""
-    sock = socket.create_connection((host, port), timeout=timeout)
-    sock.settimeout(timeout)
+    sock = test.OpenSocket(host, port, timeout=timeout)
     t0 = time.monotonic()
     try:
         req = ("GET %s HTTP/1.1\r\nHost: localhost\r\n"
@@ -140,7 +139,7 @@ class Test (TestBase):
     def Run (self, host, port):
         # One worker thread: a sleeping handler would stall the second
         # connection during the concurrency check below.
-        server = LocalServer (tls=False,
+        server = LocalServer (tls=self.is_ssl,
                               extra_server="server!thread_number = 1\n",
                               extra_vserver=VSERVER)
         with server:
@@ -170,7 +169,7 @@ class Test (TestBase):
                          "fixture too small to measure sustained pacing")
 
             st, h, body, t_hdr, chunks = timed_get (
-                server.host, server.port, "/media362/test-pace.mp4")
+                self, server.host, server.port, "/media362/test-pace.mp4")
             self._check (st == 200 and body == pace_data,
                          "paced GET: status %d, %d of %d bytes" %
                          (st, len (body), len (pace_data)))
@@ -204,7 +203,7 @@ class Test (TestBase):
                 ffprobe, fast_path, factor=1.1, boost=0)
             expected_dur = float (rt0["size"]) / rt0["pace"]
             st, h, body, t_hdr, chunks = timed_get (
-                server.host, server.port,
+                self, server.host, server.port,
                 "/media362-burst0/test-fast.mp4")
             self._check (st == 200 and body == fast_data,
                          "burst0 GET: status %d, %d bytes" % (st, len (body)))
@@ -219,7 +218,7 @@ class Test (TestBase):
 
             # Default boost 5 serves the small file entirely as burst.
             st, h, body, t_hdr, chunks = timed_get (
-                server.host, server.port, "/media362/test-fast.mp4")
+                self, server.host, server.port, "/media362/test-fast.mp4")
             self._check (st == 200 and body == fast_data,
                          "boosted GET: status %d, %d bytes" % (st, len (body)))
             boosted = chunks[-1][0] if chunks else 0.0
@@ -236,7 +235,7 @@ class Test (TestBase):
             self._check (rtc["pace"] == CAP_BITS // 8,
                          "unexpected capped pace %d" % rtc["pace"])
             st, h, body, t_hdr, chunks = timed_get (
-                server.host, server.port, "/media362-cap/test-fast.mp4")
+                self, server.host, server.port, "/media362-cap/test-fast.mp4")
             self._check (st == 200 and body == fast_data,
                          "capped GET: status %d, %d bytes" % (st, len (body)))
             cap_total = chunks[-1][0] if chunks else 0.0
@@ -249,9 +248,9 @@ class Test (TestBase):
 
             # rate = false: byte-identical to the file handler.
             st1, h1, b1, _, _ = timed_get (
-                server.host, server.port, "/media362-norate/test.mp4")
+                self, server.host, server.port, "/media362-norate/test.mp4")
             st2, h2, b2, _, _ = timed_get (
-                server.host, server.port, "/media362-file/test.mp4")
+                self, server.host, server.port, "/media362-file/test.mp4")
             self._check (st1 == 200 and st2 == 200,
                          "rate=false parity status: %d/%d" % (st1, st2))
             self._check (b1 == b2, "rate=false body differs from file handler")
@@ -264,7 +263,7 @@ class Test (TestBase):
             # ?t= still works with rate = false.
             nr_data = self._read (src_paths["test.mp4"])
             st, h, body, _, _ = timed_get (
-                server.host, server.port, "/media362-norate/test.mp4?t=1")
+                self, server.host, server.port, "/media362-norate/test.mp4?t=1")
             self._check (st == 206, "rate=false ?t= status %d" % st)
             cr = h.get ("content-range", "")
             self._check (cr.startswith ("bytes "),
@@ -275,7 +274,7 @@ class Test (TestBase):
 
             # A paced stream longer than the 1 s rule timeout survives.
             st, h, body, t_hdr, chunks = timed_get (
-                server.host, server.port,
+                self, server.host, server.port,
                 "/media362-timeout/test-fast.mp4")
             self._check (st == 200 and body == fast_data,
                          "timeout rule GET: status %d, %d bytes" %
@@ -287,8 +286,7 @@ class Test (TestBase):
 
             # While one paced stream waits, a second request is served
             # immediately even though the server has one worker thread.
-            sock = socket.create_connection ((server.host, server.port),
-                                             timeout=10)
+            sock = self.OpenSocket (server.host, server.port, timeout=10)
             try:
                 sock.sendall (b"GET /media362-burst0/test-fast.mp4 HTTP/1.1\r\n"
                               b"Host: localhost\r\nConnection: close\r\n\r\n")
@@ -304,7 +302,8 @@ class Test (TestBase):
 
                 t0 = time.monotonic ()
                 st2, h2, b2, _, _ = timed_get (
-                    server.host, server.port, "/media362-file/test.mp4")
+                    self, server.host, server.port,
+                    "/media362-file/test.mp4")
                 second = time.monotonic () - t0
                 self._check (st2 == 200 and second < 0.5,
                              "second request stalled %.3fs (status %d)" %

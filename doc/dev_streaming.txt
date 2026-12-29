@@ -243,10 +243,14 @@ removal.
 Streaming tests set `proxy_suitable = False`; pacing tests also set
 `wrapper_sensitive = True` because they assert wall-clock bounds. Media
 fixtures and generated copies belong under each test's own unique
-directory, and every test uses globally unique rule IDs. The QA proxy
-and TLS modes are not used for the raw protocol and pacing checks.
-Cross-version FFmpeg differences mean tests assert rate bounds and
-keyframe ordering, not exact durations or byte offsets.
+directory, and every test uses globally unique rule IDs. Proxy mode
+skips these tests by design (`proxy_suitable = False`), because the QA
+proxy runs its own Range/encoding parser and would distort pacing and
+hide origin behaviour. Under `-s`, tests 360/361/363 use the runner's
+TLS listener and 362/364 start their private `LocalServer` with
+`tls=self.is_ssl`, so all five run over TLS as well. Cross-version
+FFmpeg differences mean tests assert rate bounds and keyframe ordering,
+not exact durations or byte offsets.
 
 [[v2]]
 == v2 backlog
