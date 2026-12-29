@@ -59,7 +59,6 @@ URL_APPLY       = r'/wizard/vserver/symfony/apply'
 
 CONFIG_DIR = """
 %(pre_rule_plus2)s!document_root = %(local_src_dir)s/web/sf
-%(pre_rule_plus2)s!encoder!gzip = 1
 %(pre_rule_plus2)s!handler = file
 %(pre_rule_plus2)s!handler!iocache = 1
 %(pre_rule_plus2)s!match = directory
@@ -97,7 +96,6 @@ CONFIG_VSERVER = """
 %(pre_vsrv)s!directory_index = index.php,index.html
 
 %(pre_rule_plus1)s!document_root = %(local_src_dir)s/web/sf
-%(pre_rule_plus1)s!encoder!gzip = 1
 %(pre_rule_plus1)s!handler = file
 %(pre_rule_plus1)s!handler!iocache = 1
 %(pre_rule_plus1)s!match = directory
@@ -159,6 +157,7 @@ class Commit:
 
         config = CONFIG_VSERVER %(props)
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (props['pre_rule_plus1'], 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{next}!rule')
@@ -189,6 +188,7 @@ class Commit:
 
         config = CONFIG_DIR %(props)
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (props['pre_rule_plus2'], 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{next}!rule')

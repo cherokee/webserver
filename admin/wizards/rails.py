@@ -116,7 +116,6 @@ CONFIG_VSRV = """
 %(vsrv_pre)s!rule!10!expiration!time = 7d
 
 %(vsrv_pre)s!rule!1!match = default
-%(vsrv_pre)s!rule!1!encoder!gzip = 1
 """
 
 CONFIG_VSRV_FCGI = """
@@ -155,7 +154,6 @@ CONFIG_RULES = """
 
 %(rule_pre)s!match = directory
 %(rule_pre)s!match!directory = %(webdir)s
-%(rule_pre)s!encoder!gzip = 1
 """
 
 CONFIG_RULES_FCGI = """
@@ -223,6 +221,7 @@ class Commit:
 
         # Apply the configuration
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (f'{vsrv_pre}!rule!1', 'gzip', '1')
 
         # Usual Static Files
         Wizard.AddUsualStaticFiles (f"{vsrv_pre}!rule!500")
@@ -282,6 +281,7 @@ class Commit:
 
         # Apply the configuration
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (rule_pre, 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{vsrv_pre}!rule')

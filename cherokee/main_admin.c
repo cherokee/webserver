@@ -291,10 +291,6 @@ config_server (cherokee_server_t *srv)
 	generate_password  (&buf);
 	cherokee_buffer_add_char (&buf, '\n');
 
-	if (! debug) {
-		cherokee_buffer_add_str (&buf, RULE_PRE "1!encoder!gzip = 1\n");
-	}
-
 	cherokee_buffer_add_str (&buf,
 	                         RULE_PRE "2!match = directory\n"
 	                         RULE_PRE "2!match!directory = /about\n"
@@ -368,15 +364,21 @@ config_server (cherokee_server_t *srv)
 	                         RULE_PRE "10!match!final = 0\n"
 	                         RULE_PRE "10!document_root = %s\n", CHEROKEE_DOCDIR);
 
-	/* GZip
-	 */
+#ifdef HAVE_ZLIB
+	/* Compress SCGI responses and static assets only when gzip is built. */
 	if (! debug) {
-		cherokee_buffer_add_va (&buf,
-		                        RULE_PRE "15!match = extensions\n"
-		                        RULE_PRE "15!match!extensions = css,js,html\n"
-		                        RULE_PRE "15!match!final = 0\n"
-		                        RULE_PRE "15!encoder!gzip = 1\n");
+		ret = cherokee_buffer_add_str (&buf,
+		                               RULE_PRE "1!encoder!gzip = 1\n"
+		                               RULE_PRE "15!match = extensions\n"
+		                               RULE_PRE "15!match!extensions = css,js,html\n"
+		                               RULE_PRE "15!match!final = 0\n"
+		                               RULE_PRE "15!encoder!gzip = 1\n");
+		if (unlikely (ret != ret_ok)) {
+			cherokee_buffer_mrproper (&buf);
+			return ret;
+		}
 	}
+#endif
 
 	/* RRDtool graphs
 	 */

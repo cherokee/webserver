@@ -24,6 +24,7 @@
 
 import re
 import CTK
+import Cherokee
 import Wizard
 from CTK.i18n import _, N_
 from util import *
@@ -94,6 +95,8 @@ class Commit:
         x, rule_pre = cfg_vsrv_rule_get_next (vsrv_pre)
 
         if tipe == 'encoded':
+            if not Cherokee.support.has_plugin('gzip'):
+                return {'ret': 'unsatisfactory'}
             # Encoded content
             extensions = CTK.cfg.get_val (f'{PREFIX}!encoded_exts')
             config = ENCODED_EXTS_CONF % (locals())
@@ -133,7 +136,8 @@ class Create:
         cont = CTK.Container()
 
         # Basic Funcionality
-        combo_type = CTK.ComboCfg (f'{PREFIX}!policy',    trans_options(POLICIES))
+        policies = [p for p in POLICIES if p[0] != 'encoded' or Cherokee.support.has_plugin('gzip')]
+        combo_type = CTK.ComboCfg (f'{PREFIX}!policy', trans_options(policies))
 
         table = CTK.PropsTable()
         table.Add (_('Type of Caching'), combo_type, _(NOTE_POLICY))

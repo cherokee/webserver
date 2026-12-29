@@ -66,7 +66,6 @@ CONFIG_VSERVER = SOURCE + """
 %(vsrv_pre)s!document_root = /dev/null
 
 %(vsrv_pre)s!rule!1!match = default
-%(vsrv_pre)s!rule!1!encoder!gzip = 1
 %(vsrv_pre)s!rule!1!handler = proxy
 %(vsrv_pre)s!rule!1!handler!balancer = ip_hash
 %(vsrv_pre)s!rule!1!handler!balancer!source!1 = %(src_num)d
@@ -86,7 +85,6 @@ vserver!120!rule!100!match!final = 1
 CONFIG_DIR = SOURCE + """
 %(rule_pre)s!match = directory
 %(rule_pre)s!match!directory = %(webdir)s
-%(rule_pre)s!encoder!gzip = 1
 %(rule_pre)s!handler = proxy
 %(rule_pre)s!handler!balancer = ip_hash
 %(rule_pre)s!handler!balancer!source!1 = %(src_num)d
@@ -112,6 +110,7 @@ class Commit:
         # Add the new rules
         config = CONFIG_VSERVER %(locals())
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (f'{vsrv_pre}!rule!1', 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{vsrv_pre}!rule')
@@ -136,6 +135,7 @@ class Commit:
         # Add the new rules
         config = CONFIG_DIR %(locals())
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (rule_pre, 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{vsrv_pre}!rule')

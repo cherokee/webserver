@@ -507,8 +507,8 @@ class AdminTest(unittest.TestCase):
         import Cherokee
         import SavingChecks
         self.request('/advanced')
-        for directory in (False, True):
-            with self.subTest(directory=directory):
+        for directory, gzip_available in ((False, False), (True, True)):
+            with self.subTest(directory=directory, gzip=gzip_available):
                 CTK.cfg['vserver!10!nick'] = 'default'
                 CTK.cfg['vserver!10!document_root'] = self.temp
                 settings = {'new_src_host': '127.0.0.1', 'new_src_port': '8080'}
@@ -522,8 +522,9 @@ class AdminTest(unittest.TestCase):
                     settings['new_host'] = 'alfresco.example'
                 data = {f'tmp!wizard!alfresco!{k}': v for k, v in settings.items()}
                 data['final'] = '1'
-                headers, body = self.request('/wizard/vserver/alfresco/apply',
-                                             urlencode(data).encode())
+                with patch.object(Cherokee.support, 'has_plugin', return_value=gzip_available):
+                    headers, body = self.request('/wizard/vserver/alfresco/apply',
+                                                 urlencode(data).encode())
                 self.assertEqual(headers['Status'], '200')
                 self.assertEqual(json.loads(body)['ret'], 'ok')
                 self.assertEqual(SavingChecks.check_config(), [])
@@ -534,6 +535,8 @@ class AdminTest(unittest.TestCase):
                 rule = f'vserver!{host}!rule!10'
                 self.assertEqual(CTK.cfg.get_val(rule + '!match'),
                                  'directory' if directory else 'default')
+                self.assertEqual(CTK.cfg.get_val(rule + '!encoder!gzip'),
+                                 '1' if gzip_available else None)
                 rewrite = rule + '!handler!in_rewrite_request!1!'
                 pattern = CTK.cfg.get_val(rewrite + 'regex')
                 template = CTK.cfg.get_val(rewrite + 'substring')
@@ -591,6 +594,35 @@ class AdminTest(unittest.TestCase):
         for encoder, fields in options.items():
             for name, value in fields.items():
                 self.assertEqual(CTK.cfg.get_val(f'{prefix}!{encoder}!{name}'), value)
+
+    def test_wizard_module_availability(self):
+        import Cherokee
+        import Wizard
+        # A static build has no plugin directory. Use the worker's built-in list.
+        with patch.object(Cherokee, 'CHEROKEE_PLUGINDIR', str(Path(self.temp) / 'missing')):
+            for enabled in (False, True):
+                modules = 'gzip deflate streaming' if enabled else 'file'
+                with self.subTest(enabled=enabled), patch.object(
+                        Cherokee.support, '_server_info', f' Built-in: {modules}\n'):
+                    CTK.cfg.load()
+                    CTK.cfg['vserver!10!nick'] = 'default'
+                    headers, page = self.request('/wizard/vserver/10/streaming')
+                    self.assertEqual(headers['Status'], '200')
+                    self.assertEqual(b'media streaming plug-in is not installed' in page, not enabled)
+                    headers, page = self.request('/wizard/vserver/10/flcache/2')
+                    self.assertEqual(headers['Status'], '200')
+                    self.assertEqual(b'value="encoded"' in page, enabled)
+                    form = urlencode({'tmp!wizard!flcache!policy': 'encoded',
+                                      'tmp!wizard!flcache!vsrv_num': '10',
+                                      'tmp!wizard!flcache!encoded_exts': 'css', 'final': '1'})
+                    _, body = self.request('/wizard/vserver/flcache/apply', form.encode())
+                    self.assertEqual(json.loads(body)['ret'], 'ok' if enabled else 'unsatisfactory')
+                    self.assertEqual(CTK.cfg.get_val('vserver!10!rule!10!encoder!gzip'),
+                                     'allow' if enabled else None)
+                    Wizard.AddUsualStaticFiles('vserver!10!rule!20')
+                    for encoder in ('gzip', 'deflate'):
+                        self.assertEqual(CTK.cfg.get_val(f'vserver!10!rule!20!encoder!{encoder}'),
+                                         '0' if enabled else None)
 
     def test_icons_wizard(self):
         dirs = ('/cherokee_icons', '/cherokee_themes')

@@ -71,7 +71,6 @@ CONFIG_VSERVER = SOURCE + """
 %(vsrv_pre)s!rule!10!expiration!time = 7d
 
 %(vsrv_pre)s!rule!1!match = default
-%(vsrv_pre)s!rule!1!encoder!gzip = 1
 %(vsrv_pre)s!rule!1!handler = scgi
 %(vsrv_pre)s!rule!1!handler!error_handler = 1
 %(vsrv_pre)s!rule!1!handler!check_file = 0
@@ -82,7 +81,6 @@ CONFIG_VSERVER = SOURCE + """
 CONFIG_DIR = SOURCE + """
 %(rule_pre)s!match = directory
 %(rule_pre)s!match!directory = %(webdir)s
-%(rule_pre)s!encoder!gzip = 1
 %(rule_pre)s!handler = scgi
 %(rule_pre)s!handler!error_handler = 1
 %(rule_pre)s!handler!check_file = 0
@@ -114,6 +112,7 @@ class Commit:
         # Add the new rules
         config = CONFIG_VSERVER %(locals())
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (f'{vsrv_pre}!rule!1', 'gzip', '1')
 
         # Usual Static Files
         Wizard.AddUsualStaticFiles (f"{vsrv_pre}!rule!500")
@@ -144,6 +143,7 @@ class Commit:
         # Add the new rules
         config = CONFIG_DIR %(locals())
         CTK.cfg.apply_chunk (config)
+        Wizard.SetEncoder (rule_pre, 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{vsrv_pre}!rule')

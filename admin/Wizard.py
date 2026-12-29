@@ -25,6 +25,7 @@
 import re
 import os
 import CTK
+import Cherokee
 import copy
 from CTK.i18n import _, N_
 
@@ -235,12 +236,18 @@ def CloneLogsCfg_Apply (key_tmp, vserver):
     CTK.cfg.clone (f'{logging_as}!error_writer', f'{vserver}!error_writer')
 
 
+def SetEncoder (rule_pre, encoder, value):
+    """Add wizard defaults only for encoders available to this worker."""
+    if Cherokee.support.has_plugin(encoder):
+        CTK.cfg[f'{rule_pre}!encoder!{encoder}'] = value
+
+
 def AddUsualStaticFiles (rule_pre, files = USUAL_STATIC_FILES):
     CTK.cfg[f'{rule_pre}!match']           = 'fullpath'
     CTK.cfg[f'{rule_pre}!handler']         = 'file'
     CTK.cfg[f'{rule_pre}!handler!iocache'] = '1'
-    CTK.cfg[f'{rule_pre}!encoder!gzip']    = '0'
-    CTK.cfg[f'{rule_pre}!encoder!deflate'] = '0'
+    SetEncoder (rule_pre, 'gzip', '0')
+    SetEncoder (rule_pre, 'deflate', '0')
     CTK.cfg[f'{rule_pre}!expiration']      = 'time'
     CTK.cfg[f'{rule_pre}!expiration!time'] = '1h'
 
