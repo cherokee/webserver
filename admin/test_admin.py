@@ -754,6 +754,23 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(cfg.get_val('vserver!1!nick'), 'café = 1')
         self.assertEqual(cfg.get_val('server!tls!groups'), 'X25519:P-256')
 
+    def test_unversioned_encoder_upgrade(self):
+        prefix = 'vserver!1!rule!10!encoder!'
+        settings = {'brotli': 'allow', 'brotli!quality': '6', 'zstd': 'forbid',
+                    'deflate': 'deny', 'gzip': '1'}
+        cfg = CTK.cfg
+        cfg['vserver!1!rule!10!match'] = 'default'
+        for key, value in settings.items():
+            cfg[prefix + key] = value
+        cfg['vserver!1!rule!20!encoder!gzip'] = '0'
+        self.assertTrue(config_version.config_version_update_cfg(cfg))
+        cfg.save()
+        cfg.load()
+        for key, value in (settings | {'gzip': 'allow'}).items():
+            self.assertEqual(cfg.get_val(prefix + key), value, key)
+        self.assertIsNone(cfg.get_val('vserver!1!rule!20!encoder!gzip'))
+        self.assertFalse(config_version.config_version_update_cfg(cfg))
+
     def test_upgrade_twice(self):
         cfg = CTK.cfg
         cfg.apply_chunk('config!version = 001000007\n'
