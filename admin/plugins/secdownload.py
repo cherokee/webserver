@@ -22,6 +22,8 @@
 # 02110-1301, USA.
 #
 
+import re
+
 import CTK
 import Handler
 import validations
@@ -30,8 +32,31 @@ from CTK.Plugin import instance_plugin
 URL_APPLY = '/plugin/secdownload/apply'
 HELPS     = [('modules_handlers_secdownload', N_("Hidden Download"))]
 
-NOTE_SECRET  = N_("Shared secret between the server and the script.")
-NOTE_TIMEOUT = N_("How long the download will last accessible - in seconds. Default: 60.")
+NOTE_SECRET          = N_("Shared secret between the server and the script that generates the URLs.")
+NOTE_SECRET_PREVIOUS = N_("Optional previous secret kept during rotation. Remove it once old URLs have expired.")
+NOTE_MAX_LIFETIME    = N_("Maximum number of seconds a signed URL may stay valid in the future. 0 disables the limit.")
+
+
+def JS_generate (input_id):
+    return ("(function(){"
+            "if(!window.crypto||!window.crypto.getRandomValues){return;}"
+            "var a=new Uint8Array(32);window.crypto.getRandomValues(a);"
+            "var s='';for(var i=0;i<a.length;i++){s+=('0'+a[i].toString(16)).slice(-2);}"
+            "var el=document.getElementById('%s');if(!el){return;}"
+            "$(el).val(s).trigger($.Event('keypress',{keyCode:13,which:13}));"
+            "})();" % input_id)
+
+
+def validate_max_lifetime (value):
+    try:
+        val = int(str(value))
+    except:
+        raise ValueError(_('Malformed number'))
+
+    if val < 0 or val > 2147483647:
+        raise ValueError(_('Value must be between 0 and 2147483647'))
+
+    return str(val)
 
 
 class Plugin_secdownload (Handler.PluginHandler):
@@ -39,9 +64,21 @@ class Plugin_secdownload (Handler.PluginHandler):
         Handler.PluginHandler.__init__ (self, key, **kwargs)
         Handler.PluginHandler.AddCommon (self)
 
+        secret_id = 'secdownload-secret-' + re.sub(r'[^A-Za-z0-9_-]', '-', key)
+        secret    = CTK.TextCfgPassword ('%s!secret'%(key), False, {'id': secret_id})
+        generate  = CTK.RawHTML ('<button type="button" class="button" onclick="%s">%s</button>'
+                                 %(JS_generate (secret_id), _('Generate')))
+        secret_box = CTK.Container()
+        secret_box += secret
+        secret_box += generate
+
         table = CTK.PropsTable()
-        table.Add (_('Secret'),  CTK.TextCfg('%s!secret'%(key), False), _(NOTE_SECRET))
-        table.Add (_('Timeout'), CTK.TextCfg('%s!timeout'%(key), True), _(NOTE_TIMEOUT))
+        table.Add (_('Secret'),          secret_box,
+                   _(NOTE_SECRET))
+        table.Add (_('Previous Secret'), CTK.TextCfgPassword('%s!secret_previous'%(key), True),
+                   _(NOTE_SECRET_PREVIOUS))
+        table.Add (_('Max Lifetime'),    CTK.TextCfg('%s!max_lifetime'%(key), True),
+                   _(NOTE_MAX_LIFETIME))
 
         submit = CTK.Submitter (URL_APPLY)
         submit += table
@@ -53,8 +90,9 @@ class Plugin_secdownload (Handler.PluginHandler):
         # File
         self += instance_plugin('file', key, show_document_root=False)
 
-        # Publish
-        VALS = [("%s!secret"%(key),  validations.is_not_empty),
-                ("%s!timeout"%(key), validations.is_number_gt_0)]
+        # Publish. An empty secret_previous post removes the optional key
+        # through CTK.Config.__setitem__, so it is not validated.
+        VALS = [("%s!secret"%(key),       validations.is_not_empty),
+                ("%s!max_lifetime"%(key), validate_max_lifetime)]
 
         CTK.publish ('^%s'%(URL_APPLY), CTK.cfg_apply_post, validation=VALS, method="POST")

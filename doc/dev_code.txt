@@ -134,6 +134,21 @@ desynchronized connection or escaped output.
   is emitted once and the next call continues with the parent-directory
   phase. Do not advance the phase on a render error.
 
+* **Hidden Downloads** (`handler_secdownload.c`): signed URLs use the
+  `secdownload=<expires>.<hex>` query token, HMAC-SHA512 over
+  `secdownload-v1\nGET\n<expires>\n<full path>`; HEAD shares the GET
+  signature, OPTIONS is answered without a token and other methods get 405.
+  The canonical path is the full URL path when a rule-level
+  `document_root` makes connection setup strip the matched
+  `web_directory` prefix from `conn->request`, prepend `conn->web_directory`
+  again. Missing/duplicate/malformed tokens are 404, MAC mismatches and
+  expiries beyond `max_lifetime` are 403, expired tokens are 410. Keep
+  `max_lifetime` parsing overflow-safe on 32-bit `unsigned long`; empty
+  secret checks are defensive because the config reader rejects empty
+  values. The legacy MD5 path-prefix format and `timeout` key are gone;
+  signed rules must set `flcache = forbid` because front-line cache lookup
+  runs before handlers.
+
 * **EVHost** (`gen_evhost.c`): `_render_document_root()` returns
   `ret_not_found` when `conn->host` is empty, before rendering
   host-based template tokens; the caller
