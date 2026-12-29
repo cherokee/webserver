@@ -8,7 +8,7 @@ Summary:        Flexible and fast web server
 License:        GPLv2
 URL:            https://github.com/cherokee/webserver
 Source0:        %{name}-%{version}.tar.gz
-BuildRequires:  gcc, make
+BuildRequires:  gcc, make, zlib-devel
 
 %description
 Cherokee is a very fast, flexible and easy to configure web server. It

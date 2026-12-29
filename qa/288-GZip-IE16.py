@@ -25,6 +25,9 @@ class Test (TestBase):
         self.expected_error    = 200
         self.expected_content  = MAGIC
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         d = self.Mkdir (www, WEB_DIR)
         self.WriteFile (d, "file.txt", 0o444, MAGIC)

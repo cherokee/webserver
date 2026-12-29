@@ -28,36 +28,39 @@
 #include "common-internal.h"
 
 #include "buffer.h"
+#include "bogotime.h"
 #include "handler.h"
 #include "handler_file.h"
 #include "plugin_loader.h"
-
-#ifdef USE_FFMPEG
-# include <libavformat/avformat.h>
-#endif
+#include "media.h"
 
 /* Data types
  */
 typedef struct {
 	cherokee_handler_props_t       base;
-	cherokee_boolean_t             auto_rate;
-	float                          auto_rate_factor;
-	cuint_t                        auto_rate_boost;
+	cherokee_boolean_t             rate;
+	double                         rate_factor;
+	double                         rate_boost;
+	cuint_t                        rate_cap;
 	cherokee_handler_file_props_t *props_file;
 } cherokee_handler_streaming_props_t;
 
 typedef struct {
 	cherokee_handler_t             handler;
 	cherokee_handler_file_t       *handler_file;
-	cherokee_buffer_t              local_file;
-#ifdef USE_FFMPEG
-	AVFormatContext               *avformat;
-#endif
-	cint_t                         auto_rate_bps;
-	off_t                          start;
-	cherokee_boolean_t             start_flv;
-	float                          start_time;
-	off_t                          boost_until;
+	cherokee_media_identity_t      media_identity;
+	cherokee_media_info_t          media_info;
+	cherokee_boolean_t             media_identity_valid;
+
+	/* Token bucket pacing state */
+	cherokee_boolean_t             shaping;
+	uint64_t                       tokens;
+	uint64_t                       capacity;
+	uint64_t                       bucket_max;
+	uint64_t                       pace_bps;      /* bytes per second */
+	cherokee_msec_t                last_refill_ms;
+	uint64_t                       wait_count;
+	cherokee_msec_t                wait_total_ms;
 } cherokee_handler_streaming_t;
 
 

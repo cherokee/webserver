@@ -123,7 +123,9 @@ SOURCE_TYPES = [
 
 ENCODERS = [
     ('gzip',     N_('GZip')),
-    ('deflate',  N_('Deflate'))
+    ('deflate',  N_('Deflate')),
+    ('brotli',   N_('Brotli')),
+    ('zstd',     N_('Zstandard'))
 ]
 
 THREAD_POLICY = [
@@ -258,6 +260,15 @@ CACHING_OPTIONS = [
     ('private',  N_('Private')),
     ('no-cache', N_('No Cache'))
 ]
+
+BROTLI_QUALITY_LEVELS = [('', N_('Default'))] + \
+                        [(str(n), str(n)) for n in range(0, 12)]
+
+BROTLI_LGWIN_LEVELS = [('', N_('Default'))] + \
+                      [(str(n), str(n)) for n in range(10, 25)]
+
+ZSTD_LEVELS = [('', N_('Default'))] + \
+              [(str(n), str(n)) for n in range(1, 23)]
 
 COMPRESSION_LEVELS = [
     ('',  N_('Default')),

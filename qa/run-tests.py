@@ -351,6 +351,11 @@ for obj in objs:
         # Running its own worker and contributing to the shared
         # configuration are mutually exclusive by contract.
         sys.exit("%s: a private-server test must not set conf" % obj.file)
+    if not obj.Precondition():
+        # A skipped test must not contribute rules that may reference
+        # modules disabled in this build (for example encoders when
+        # configured --without-zlib) or otherwise break the shared server.
+        continue
     mod_conf += obj.conf+"\n"
 
 # Write down the configuration file

@@ -1525,3 +1525,58 @@ e('SSL_SECURITY_LEVEL_UNSUPPORTED',
 e('SSL_DH_UNSUPPORTED',
   title = "Diffie-Hellman parameters are not supported by the TLS library in use",
   desc  = "This build links against a TLS library compiled without Diffie-Hellman support (OPENSSL_NO_DH). Remove server!tls!dh_param2048 and server!tls!dh_param4096 and explicit vserver!N!ssl_dh_length values, or rebuild with a TLS library that supports DH.")
+
+e('HANDLER_STREAMING_RATE',
+  title = "Invalid streaming 'rate' value '%s': expected a boolean (0 or 1)",
+  desc  = "The streaming handler 'rate' property enables or disables media-aware bandwidth pacing. Set it to 0 or 1.")
+
+e('HANDLER_STREAMING_RATE_FACTOR',
+  title = "Invalid streaming 'rate_factor' value '%s': expected a number between 1.0 and 10.0",
+  desc  = "The streaming handler 'rate_factor' property multiplies the media bitrate to compute the pacing rate. Values outside the range 1.0 to 10.0 abort configuration.")
+
+e('HANDLER_STREAMING_RATE_BOOST',
+  title = "Invalid streaming 'rate_boost' value '%s': expected a number between 0 and 600 seconds",
+  desc  = "The streaming handler 'rate_boost' property sets the initial burst, in seconds of media, before pacing starts. Values outside the range 0 to 600 abort configuration.")
+
+e('HANDLER_STREAMING_RATE_CAP',
+  title = "Invalid streaming 'rate_cap' value '%s': expected an integer between 0 and 2147483647 bits/s",
+  desc  = "The streaming handler 'rate_cap' property sets a hard per-connection bandwidth ceiling in bits per second, or 0 for no ceiling. Values outside the range 0 to 2147483647 abort configuration.")
+e('ENCODER_BAD_LEVEL',
+  title = "Invalid compression level '%s': expected an integer from 0 to 9",
+  desc  = "The compression_level setting of the gzip or deflate encoder must be an integer from 0 (no compression) to 9 (best compression). Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_HEADER',
+  title = "deflateSetHeader(): %s",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_QUALITY',
+  title = "Invalid Brotli quality '%s': expected an integer from 0 to 11",
+  desc  = "The quality setting of the brotli encoder must be an integer from 0 to 11. Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_BROTLI_LGWIN',
+  title = "Invalid Brotli lgwin '%s': expected an integer from 10 to 24",
+  desc  = "The lgwin setting of the brotli encoder must be an integer from 10 to 24. Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_BROTLI_INIT',
+  title = "Brotli encoder initialization failed",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_PARAM',
+  title = "Brotli encoder rejected a configuration parameter",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_BROTLI_ENCODE',
+  title = "Brotli compression failed",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_ZSTD_LEVEL',
+  title = "Invalid Zstandard level '%s'",
+  desc  = "The level setting of the zstd encoder must be an integer within the range accepted by the linked libzstd (ZSTD_minCLevel() to ZSTD_maxCLevel()). Invalid values are rejected when the configuration is loaded.")
+
+e('ENCODER_ZSTD_INIT',
+  title = "Zstandard encoder initialization failed",
+  desc  = SYSTEM_ISSUE)
+
+e('ENCODER_ZSTD_ENCODE',
+  title = "Zstandard compression failed: %s",
+  desc  = SYSTEM_ISSUE)

@@ -25,7 +25,7 @@ Key areas inside `cherokee/`:
 - **Handlers**: `handler_*.c` (`common`, `file`, `dirlist`, `cgi`, `fcgi`, `scgi`, `uwsgi`, `proxy`, `redir`, `admin`, `ssi`, `secdownload`, `streaming`, `empty_gif`, `render_rrd`, error handlers, etc.). Registered through plugin macros in `plugin.h` / `plugin_loader.c`; dynamic module dependencies are declared by `cherokee/*.deps` files (`common.deps` loads `file` and `dirlist` first).
 - **Routing and request validation**: `rule_*.c` (match conditions and priorities configured under `vserver!N!rule!M`), `vrule_*.c`, `validator_*.c` (htpasswd/htdigest/authlist/plain/LDAP/PAM/MySQL), `config_*.c` for the `!`-separated config tree.
 - **POST and body handling**: `post.c`/`post.h` (plain and chunked decoding, upload tracking/limits), `post_track.c`, `handler_post_report.c`. Chunked parsing lives in `process_chunk()`/`do_read_chunked()`; upload limits are configured by vserver `post_max_len`.
-- **Buffers and utilities**: `buffer.c`/`buffer.h` (central growable buffer used everywhere), `avl*.c`, `dwriter.c`, `template.c`, `url.c`, `regex.c` (bundled PCRE in `cherokee/pcre/`, zlib in `cherokee/zlib/`), `bogotime.c`, `iocache.c`, `flcache.c`, `shm.c`, `md5.c`/`sha1.c`/`sha512.c`, `cryptor*.c` (TLS via libssl).
+- **Buffers and utilities**: `buffer.c`/`buffer.h` (central growable buffer used everywhere), `avl*.c`, `dwriter.c`, `template.c`, `url.c`, `regex.c` (bundled PCRE in `cherokee/pcre/`), `bogotime.c`, `iocache.c`, `flcache.c`, `shm.c`, `md5.c`/`sha1.c`/`sha512.c`, `cryptor*.c` (TLS via libssl).
 - **Response processing and observability**: `encoder_*.c` (gzip/deflate/chunked encoding), `logger_*.c`, `connection_info.c`, `rrd_tools.c`, `trace.c`, `error_log.c`/`errors.py`.
 - **Plugins and build glue**: `module.c`, plugin registration via `plugin.h`, `plugin_loader.c`; `cget/` is a small config tool; `dbslayer/` is a separate optional component; `contrib/`, `doc/`, `packages/`, `po/`, `themes/`, `www/`, `icons/` and `qa/` complete the tree.
 
@@ -56,7 +56,7 @@ Key areas inside `cherokee/`:
 
 - The bench lives in `qa/`; `run-tests.py` and tests require Python 3.14+. `TestBase.reply` is raw `bytes`; requests, posts and expected strings are UTF-8 encoded at the wire boundary, while `file:` checks and binary tests use bytes directly. Fixture files are written in binary mode. Test files are named `NNN-Name.py`, subclass `TestBase`, and are registered in `qa/Makefile.am` under `EXTRA_DIST` (otherwise they are not packaged). `make test`/`test-ssl` invoke the runner with Python 3.
 - The bench calls `Prepare()` once per suite and may call `Clean()` after each iteration, skipping it in quiet mode. Keep external fixtures alive for the original test object’s lifetime (see test 193), including across threaded copies and repeats. Honor `self.keep_files` for `-c`.
-- **Critical config rule:** `qa/run-tests.py` concatenates the `CONF` blocks of every selected test into one server configuration sharing `vserver!1` and one document root. Every test must use globally unique:
+- **Critical config rule:** `qa/run-tests.py` concatenates the `CONF` blocks of selected tests whose `Precondition()` passes into one server configuration sharing `vserver!1` and one document root. Every test must use globally unique:
   - rule IDs — convention `${testnum}0` (e.g. test `316` → `vserver!1!rule!3160`), directory match paths and files (e.g. `/cgi-bin316`);
   - vserver IDs and Host nicknames when defining its own vserver (`vserver!318`, `318_test`);
   - prepared directory/file names under the shared `www` root.
@@ -65,11 +65,11 @@ Key areas inside `cherokee/`:
 - Hand-written worker configs (for example the `-t` test-mode check in `qa/346-TLS-Ticket-Key-Errors.py`) should set `server!themes_dir` in addition to `server!module_dir` and `server!module_deps`, as `LocalServer` and `run-tests.py` do; otherwise a clean build without `make install` fails to load the default theme.
 - `-T<NUM>` applies to the shared server and to private workers (`LocalServer` picks up `set_default_server_threads()`).  Use a small value under sanitizers: the default 360-thread worker can exceed ThreadSanitizer's lock-table limit or make CGI forks fail under AddressSanitizer.
 - Leak checking under AddressSanitizer/LSan is noisy with the system OpenSSL global init and CGI forks; use Valgrind memcheck for leak coverage and `ASAN_OPTIONS=detect_leaks=0` for the full sanitizer suites.
-- A test that needs a server-wide setting of its own starts a private worker (see `qa/tls_helpers.py::LocalServer`) and sets `self.private_server = True`; it must not also set `self.conf`, since everything in `CONF` is concatenated into the shared server. The runner skips the shared server when no selected test needs it. `LocalServer` handles port allocation, temp dirs, startup-failure capture, `wait_for()` polling, graceful stop and restart-on-same-port; `LocalSupervisor` runs the `cherokee` launcher and exposes `reload()` (SIGHUP to the supervisor) for graceful worker replacement tests. Prefer them over hand-rolled `subprocess` plumbing.
+- A test that needs a server-wide setting of its own starts a private worker (see `qa/tls_helpers.py::LocalServer`) and sets `self.private_server = True`; it must not also set `self.conf`, because the runner rejects configuration fragments from private tests even when skipped. The runner skips the shared server when no selected test needs it. `LocalServer` handles port allocation, temp dirs, startup-failure capture, `wait_for()` polling, graceful stop and restart-on-same-port; `LocalSupervisor` runs the `cherokee` launcher and exposes `reload()` (SIGHUP to the supervisor) for graceful worker replacement tests. Prefer them over hand-rolled `subprocess` plumbing.
 - `qa/http_backend.py` is the plaintext recording HTTP back end used by `qa/357-Proxy-Chunked.py`; `qa/tls_backend.py` is its TLS counterpart. Both are listed in `qa/Makefile.am` `EXTRA_DIST`, along with the other test helper modules.
 - For manual checks, install into a temporary prefix and run a minimal config; use `server!module_dir` and `server!module_deps` points matching that install. For protocol tests, check boundary values, over-limit/cumulative sizes, split reads, truncated bodies/EOF, and worker liveness with a follow-up request. Raw-socket tests should use `TestBase.OpenSocket()` and guard SSL with `Precondition()` when half-close/EOF semantics are plain-socket specific. Some failure modes are bitness-specific (32-bit pointer/size wraparound); a 64-bit build alone does not prove them — validate arithmetic or use a 32-bit environment. Tests that send malformed protocol framing, inspect origin-side headers or rely on an origin-only parser set `proxy_suitable = False` so the QA proxy (`-P`) cannot mask the origin's behaviour; ordinary request tests can stay proxy-suitable.
 - Server wrappers live in `qa/wrappers.py`.  The runner's `-v` option installs a Valgrind wrapper that applies to the shared server and to `LocalServer`/`LocalSupervisor` private workers; `/tmp`-style wrapper logs are per PID, parsed at shutdown, and errors raise `WrapperError` (the temporary directory is retained for inspection).  Valgrind must receive the real binary: `resolve_program()` resolves libtool shell wrappers to `.libs/<program>` and supplies the matching `LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH`; do not wrap the shell wrapper itself.  `LocalSupervisor` creates a private wrapper shim so the launcher still finds its worker while only the worker is instrumented.  Tests that assert wall-clock timing set `wrapper_sensitive = True` and are reported as `Skipped (wrapper)` when a wrapper is active.  Valgrind runs with `--child-silent-after-fork=yes`; without it, CGI forks leave header-only child logs with no `ERROR SUMMARY` and the parser cannot tell them apart from a truncated log.
-- `qa/tools/stability.py` is an opt-in stability tool separate from the numbered tests (do not place tools beside `NNN-*.py`).  It uses the QA helpers, supports scenarios `http`, `chunked`, `tls`, `failures`, `reload`, `proxy`, `scgi`, and samples `/proc` resource growth after warm-up on Linux.  On OpenSSL builds with the `openssl` CLI available `make stress` builds the SSL fixtures and runs all scenarios; without OpenSSL (or without the CLI) it selects the non-TLS scenarios and `test-ssl` reports a clear skip.  `make check`/`test-tools` run the short tool self-tests `qa/tools/test_stability.py` and `qa/tools/test_build.py` (interpreter selection, configure option, beta version, static-module selection and public-header checks); tool self-tests live under `qa/tools/`, not in the numbered functional bench.  Keep `doc/dev_qa.txt`, `qa/Makefile.am` `EXTRA_DIST`, and this note in sync when changing the tools.
+- `qa/tools/stability.py` is an opt-in stability tool separate from the numbered tests (do not place tools beside `NNN-*.py`).  It uses the QA helpers, supports scenarios `http`, `chunked`, `tls`, `failures`, `reload`, `proxy`, `scgi`, and samples `/proc` resource growth after warm-up on Linux.  On OpenSSL builds with the `openssl` CLI available `make stress` builds the SSL fixtures and runs all scenarios; without OpenSSL (or without the CLI) it selects the non-TLS scenarios and `test-ssl` reports a clear skip.  `make check`/`test-tools` run the tool self-tests in `qa/tools/test_stability.py`, `qa/tools/test_runner.py` and `qa/tools/test_build.py` (interpreter selection, configure options, Admin installation and translations, library detection, beta version, static modules and public headers); tool self-tests live under `qa/tools/`, not in the numbered functional bench.  Keep `doc/dev_qa.txt`, `qa/Makefile.am` `EXTRA_DIST`, and this note in sync when changing the tools.
 - `po/Makefile.am` visits `po/admin` only with `NLS_ENABLED`. With gettext installed, verify `make distcheck DISTCHECK_CONFIGURE_FLAGS=--enable-nls` against the read-only distribution tree. Build the selected `CATALOGS` from the shipped `.po` files in the build directory. The old `stamp-po` dependency regenerated the template, rewrote translations and broke out-of-tree builds. Only `make update-po` should refresh translation sources.
 
 ## Runtime architecture and invariants
@@ -98,8 +98,63 @@ Key areas inside `cherokee/`:
 - TLS certificate and key lifecycle (`cryptor_libssl.c`: `_vserver_new()`). Server contexts install `no_passphrase_cb()` immediately: OpenSSL must never prompt on a terminal. An encrypted `ssl_certificate_key_file` needs `vserver!N!ssl_certificate_key_password_file`, a single-line regular file with no group/other bits (rejected, not warned; opened `O_NONBLOCK` then `fstat`, bounded, no NUL, optional trailing CRLF). The passphrase is read before chroot/setuid into a stack buffer, exposed through `key_password_cb()` only during `SSL_CTX_use_PrivateKey_file()`, then the callback resets to `no_passphrase_cb()` and the buffer is cleansed; never store or log it. A failing encrypted key with no password file logs `SSL_KEY_PASSWORD_NEEDED`; wrong passwords log the generic key error. There is deliberately no environment or inline password source. `warn_key_file_permissions()` warns (does not fail) for group/world readable server and client key files; `log_vserver_certificate_warnings()` logs expired, not-yet-valid, expiring-soon (30 days), missing-intermediate and invalid-intermediate warnings after the key loads, all non-fatal. All of this is backend-local: config parsing stays in `virtual_server.c` (data only), no OpenSSL types leak out of the plugin.
 - TLS certificate reload is worker replacement, not an in-place `SSL_CTX` swap: SIGHUP to the `cherokee` launcher starts a new worker that re-reads config, certificates, keys, CA lists and ticket keys (including the password file) before chroot/setuid while the old worker drains in-flight connections on its old contexts. A standalone `cherokee-worker` exits on SIGHUP and relies on its supervisor to restart it. Do not add ad hoc context swapping or signal handling inside the libssl plugin; a graceful restart test needs `LocalSupervisor`.
 - OCSP stapling (`ocsp.c`) runs from the server main loop tick, never from a thread or an fdpoll: nonblocking fetch, `cherokee_server_fdwatch_msecs()` caps the loop sleep while a fetch is in flight, and the TLS status callback only copies the cached DER under a `CHEROKEE_MUTEX` into an `OPENSSL_malloc` buffer (the `SSL` object takes ownership). No I/O or DNS in the callback; no valid staple means `SSL_TLSEXT_ERR_NOACK`. DNS resolves at startup and is re-resolved at most every 300 s after a failed fetch. The same code path must work with and without pthreads.
-- Front-line cache lookup (`avl_flcache.c`) is a single locked AVL walk: `cmp_encoding(..., skip_identity=true)` rejects unencoded nodes while searching for an encoded variant that matches `Accept-Encoding`, and `cherokee_avl_flcache_get()` remembers the first matching identity node as a fallback.  Do not restore the old immediate match for an unencoded node, which could serve the uncompressed cached entry while a compressed variant exists.  The node-to-node encoding ordering used by tree insertion stays unchanged.
 - The kqueue fd-poll backend caches readiness in `fdevents[]`. `_watch()` must discard the previous watch's event bits even when `kevent()` returns 0 (timeout); otherwise polling connections are reactivated on stale readiness and their timeouts are continuously refreshed. `event_fds` tracks the last watch's fds so this clear is O(events), not a full `system_nfiles` memset.
+
+## Streaming handler
+
+- `cherokee/handler_streaming.c` is a media-aware wrapper over the
+  `file` handler; `cherokee/media.c` owns probing, the probe cache and
+  keyframe seek mapping. The design reference is `doc/dev_streaming.txt`.
+- Probe and seek use a custom `pread()` AVIO over the handler's open
+  `fd` with a private position; the probe AVIO must never `lseek()` or
+  `dup()` the serving fd (the handler does `lseek()` once when starting a
+  `?t=` or nonzero Range response). Demuxers are restricted to
+  `mov,matroska,ogg,mp3,flac,wav,aac`, nested protocols are denied,
+  `enable_drefs=0`, and probesize, analyzeduration and stream count are
+  capped. No path string goes to FFmpeg.
+- Streaming sets `fhdl->bypass_iocache`, and the file handler then opens
+  the fd and derives `fhdl->info` from `fstat()` on it before ETag,
+  conditional, Range and header decisions. That keeps the headers,
+  `range_end` and media identity from the same open file description; do
+  not reintroduce a path `stat()`/open mismatch.
+- The probe cache is a mutex-protected LRU of value copies (512 entries,
+  4 MiB) keyed by `(dev, ino, size, mtime seconds)`. Positive and
+  negative results share the cache; `cherokee_media_probe()` returns
+  `ret_ok` with `probed == false` for a cached negative result. FFmpeg
+  calls never run under the cache lock; concurrent cold misses may
+  duplicate one bounded probe.
+- HTTP rules: a valid `Range` header wins over `?t=`; `?t=` uses a
+  strict decimal seconds parser (malformed is 400, past duration or
+  unmappable is 416), `OPTIONS`/304/plain `HEAD` never probe, and
+  `HEAD ?t=` computes headers from the probe without a body. Media
+  responses set `hsupport_no_encoding` and stay identity. Streaming
+  always sets `fhdl->bypass_iocache` and sets `disable_sendfile` when
+  `rate` or `?t=` is active; `rate = 0` without `?t=` keeps the normal
+  file/sendfile path.
+- Range parsing follows RFC 9110 and common server behaviour: the
+  `bytes=` unit match is case-insensitive; an unsupported unit, a
+  malformed specifier, or a multi-range header is ignored (200 full
+  body); empty list elements (e.g. a trailing comma) are ignored so a
+  single remaining range still answers 206; suffix length 0 is a valid
+  but unsatisfiable specifier (416 `Content-Range: bytes */size`); a
+  suffix longer than the file selects the whole representation (206).
+  A 416 is only raised by the handler after the file size is known, so
+  its `Content-Range` complete length is always the representation size;
+  `cherokee_connection_parse_range()` never sets 416 itself.
+- Shaping config: `rate` (boolean), `rate_factor` (1.0-10.0, default
+  1.1), `rate_boost` (0-600 seconds of media, default 5, 0 means no
+  burst), `rate_cap` (0..INT_MAX bits/s, default 0). Invalid values use
+  the appended `CHEROKEE_ERROR_HANDLER_STREAMING_*` IDs and abort
+  configuration. Pacing is a `uint64_t` token bucket with overflow-safe
+  split multiply/divide; when tokens are insufficient the handler sets
+  `conn->limit_blocked_until` and returns `ret_eagain` without sleeping a
+  worker thread, letting the thread limiter retire and re-inject it.
+  `cherokee_thread_inject_active_connection()` and the retirement path
+  refresh the connection timeout so waiting is not treated as idle.
+- The streaming QA suite is tests 360-364 plus `qa/media_helpers.py`.
+  Fixtures need the `ffmpeg`/`ffprobe` CLI and skip cleanly when it or the
+  streaming plugin is missing. Pacing tests use a one-thread private
+  worker, set `wrapper_sensitive = True` and `proxy_suitable = False`.
 
 ## C style and buffer rules
 
@@ -143,3 +198,95 @@ A complete commit message is a hard requirement for every commit, including smal
   identifiers or trigger details in repository history before
   publication is allowed. Add reporter or coordinator credit trailers
   only after the owner approves them.
+
+## Response compression
+
+- Encoder plugins live in `encoder_*.c` and implement `encode()`,
+  optional `sync_flush()` and `flush()` on `cherokee_encoder_t`.
+  `encode()` processes input with no flush and may legitimately emit
+  zero bytes; `sync_flush()` flushes pending compressed data without
+  ending the stream; `flush()` finishes the stream and is called once.
+  `cherokee_encoder_t` now carries `sync_flush` and `sync_pending`
+  (appended in 1.4.0; the soname was bumped, external encoder plugins
+  must be rebuilt).
+- `connection.c:cherokee_connection_step()` sets `sync_pending` when
+  non-empty input is consumed and clears it only after a successful
+  `sync_flush()` or `flush()`.  On handler `ret_eagain` it calls
+  `sync_flush()` once with empty input, sends any bytes through the
+  normal chunked path, and then stops calling it until more input is
+  consumed.  Zero-output encode results are handled by a bounded handler
+  loop; never return `ret_ok` with an empty non-final buffer or build a
+  zero-size chunk frame.  `thread.c` also ignores empty non-final
+  buffers.
+- Codec framing: gzip uses zlib's gzip wrapper (`windowBits = 15 + 16`)
+  with a persistent zero-initialized `gz_header` and `deflateSetHeader()`;
+  deflate deliberately stays raw DEFLATE (`-15`) for wire
+  compatibility.  Encoder cleanup calls `deflateEnd()` exactly once
+  (`initialized`/`ended` flags), including early connection close and
+  init failure.
+- `handler.h` has `hsupport_no_encoding` for handlers that always emit
+  identity (streaming sets it); `create_encoder()` checks it before
+  negotiation.  Range requests (`Range: bytes=`) set
+  `conn_op_cant_encoder` and bypass encoding so `handler_file` keeps
+  `Content-Range`/`Content-Length`.
+- `compression_level` accepts integers 0..9 or an empty/absent value for
+  the encoder's internal default; it is validated in the encoder
+  `_configure()` functions and invalid values fail configuration load.
+  The bundled zlib 1.1.3 copy is gone; gzip/deflate link the system zlib
+  >= 1.2.12 and are omitted with `--without-zlib`.
+- See `doc/dev_compression.txt` for the full pipeline description,
+  `qa/tools/compress_bench.py` for benchmarks and `doc/dev_qa.txt` for
+  the QA preconditions/configuration rules.
+- Accept-Encoding negotiation lives in `accept_encoding.c`: allocation-free,
+  bounded parsing over all `Accept-Encoding` header lines (header.c keeps
+  earlier occurrences in `extras` and exposes `cherokee_header_known_count`/
+  `get_known_at`).  Last explicit duplicate wins, `*` applies only without an
+  explicit entry, only `x-gzip` is an alias, malformed q/tokens fall back to
+  identity.  `get_encoding()` in `connection.c` walks all rule encoders,
+  skips forbid/unset, chooses highest q then `props->priority`
+  (`br > zstd > gzip > deflate`), and otherwise leaves identity: it never
+  returns 406 for an acceptable-encoding failure, matching nginx, Apache
+  and Caddy.  Multiple `Accept-Encoding` field lines are combined for the
+  negotiator, CGI `HTTP_ACCEPT_ENCODING` and header-rule matching via
+  `cherokee_header_copy_known_all()`.
+- `Vary: Accept-Encoding` is centralised in
+  `connection_add_vary_accept_encoding()` (called after handler headers are
+  collected in `connection_build_header()`, before flcache header copy);
+  encoder plugins only emit `Content-Encoding`.  Eligibility: rule has an
+  allowed encoder and response is body 2xx (200-207 except 204/205) or 304;
+  skip 1xx/204/205/3xx/4xx/5xx, `hsupport_no_encoding`,
+  `conn_op_cant_encoder`, Range/206 and no-encoder rules.  Merge existing
+  Vary without duplicates (keep one Accept-Encoding token) and leave
+  `Vary: *` untouched.  HEAD responses carry the same negotiated
+  `Content-Encoding` as GET (no body is sent); 304 responses carry `Vary`
+  but no `Content-Encoding` (RFC 9110 says not to generate extra
+  representation metadata on 304).  205 Reset Content has no body, so it
+  is excluded from encoding and chunked framing.
+- Front-line cache lookup (`avl_flcache.c`) keeps tree ordering
+  `(request, query_string, content_encoding)` and prunes an in-order
+  traversal to the exact `(request, query_string)` group under one read
+  lock, releasing it before I/O; each variant is scored with
+  `cherokee_accept_encoding_quality()` plus coding priority, with the
+  cached identity variant as fallback when no encoded variant is
+  acceptable.  `Vary` is stored in the cached header for both identity
+  and encoded variants.  The cache is volatile (per-worker memory +
+  PID-scoped temp files removed at shutdown), so no format migration is
+  needed; document that assumption if persistence is ever added.
+- Optional encoder plugins: `encoder_brotli.c` (`libbrotlienc` >= 1.0.9,
+  quality 0..11 default 5, lgwin 10..24 default 22, generic mode only,
+  priority 100) and `encoder_zstd.c` (`libzstd` >= 1.4.0, level default
+  3 validated with `ZSTD_minCLevel()`/`ZSTD_maxCLevel()`, priority 90).
+  Configure options are `--with-brotli`/`--with-zstd` auto/yes/no/DIR;
+  auto missing warns and disables, explicit failure errors.  Brotli has
+  no compile-time version macro, so configure requires pkg-config
+  metadata (`libbrotlienc.pc` >= 1.0.9, including under a DIR prefix) to
+  enforce the floor; zlib/zstd use their header version macros.  Both
+  use the encode/sync_flush/flush state machine and destroy their codec
+  context on free/init failure.  Their QA tests gate on
+  `HAVE_BROTLI`/`HAVE_ZSTD` plus decoder availability.
+- `qa/tools/compress_bench.py` measures static HTTP/1.0, HTTP/1.1
+  keep-alive follow-up, chunked CGI keep-alive, identity and concurrent
+  cases with decoded body bytes, wire body bytes, CPU/wall/RSS and
+  first-body latency; it detects dynamic and static encoder modules.
+  `qa/tools/test_runner.py` checks that skipped tests do not contribute
+  their `CONF` to the shared server.

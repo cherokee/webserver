@@ -66,8 +66,8 @@ AC_SUBST(PACKAGE_MICRO_VERSION)
 
 dnl Define library soname
 CHEROKEE_AGE=0
-CHEROKEE_CURRENT=0
-CHEROKEE_REVISION=1
+CHEROKEE_CURRENT=1
+CHEROKEE_REVISION=0
 AC_SUBST(CHEROKEE_AGE)
 AC_SUBST(CHEROKEE_CURRENT)
 AC_SUBST(CHEROKEE_REVISION)
@@ -308,7 +308,7 @@ AC_CHECK_SIZEOF(off_t)
 AC_CHECK_SIZEOF(size_t)
 AC_CHECK_SIZEOF(time_t)
 
-AC_CHECK_FUNCS(dup2 fork ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize malloc memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pstat_getdynamic realloc realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
+AC_CHECK_FUNCS(dup2 fork ftruncate getcwd gettimeofday inet_ntoa gmtime gmtime_r localtime localtime_r getrlimit getdtablesize malloc memset mkdir readdir readdir_r flockfile funlockfile backtrace munmap pathconf pread pstat_getdynamic realloc realpath rmdir strchr strcspn strdup strncasecmp strpbrk strrchr strspn strnstr strstr strtol strtoul random srandom srandomdev)
 
 FW_CHECK_PWD
 FW_CHECK_GRP
@@ -1454,16 +1454,19 @@ AM_CONDITIONAL(HAVE_GEOIP, test "x$have_geoip" = "xyes")
 
 
 dnl
-dnl FFMpeg library
+dnl FFMpeg library (streaming handler needs FFmpeg 5.1 or newer:
+dnl libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)
 dnl
 FFMPEG_CFLAGS=""
 FFMPEG_LIBS=""
+FFMPEG_VERSION=""
 have_ffmpeg="no"
 ffmpeg_explicit="no"
 ffmpeg_path=""
 ffmpeg_pkgs="no"
+ffmpeg_too_old="no"
 AC_ARG_WITH([ffmpeg],
-        AS_HELP_STRING([--with-ffmpeg@<:@=ARG@:>@],[use the FFMpeg library @<:@default=auto@:>@, optionally specify path to dev libs]),
+        AS_HELP_STRING([--with-ffmpeg@<:@=ARG@:>@],[use FFmpeg 5.1 or newer for the streaming handler @<:@default=auto@:>@, optionally specify path to dev libs]),
         [
         ffmpeg_explicit="yes"
         if test "$withval" = "no"; then
@@ -1485,51 +1488,452 @@ if test "x$want_ffmpeg" != "xno"; then
     fi
     FFMPEG_CFLAGS="-I$ffmpeg_path/include"
     FFMPEG_LIBS="-L$ffmpeg_path/lib"
-  elif test "x$want_ffmpeg" = "xauto" && test -n "$PKG_CONFIG" && \
+  elif test -n "$PKG_CONFIG" && \
        $PKG_CONFIG --exists libavformat libavcodec libavutil 2>/dev/null; then
-    FFMPEG_CFLAGS=`$PKG_CONFIG --cflags libavformat libavcodec libavutil 2>/dev/null`
-    FFMPEG_LIBS=`$PKG_CONFIG --libs libavformat libavcodec libavutil 2>/dev/null`
-    ffmpeg_pkgs="yes"
+    if $PKG_CONFIG --exists 'libavformat >= 59.27' 'libavcodec >= 59.37' 'libavutil >= 57.28' 2>/dev/null; then
+      FFMPEG_CFLAGS=`$PKG_CONFIG --cflags libavformat libavcodec libavutil 2>/dev/null`
+      FFMPEG_LIBS=`$PKG_CONFIG --libs libavformat libavcodec libavutil 2>/dev/null`
+      FFMPEG_VERSION=`$PKG_CONFIG --modversion libavformat libavcodec libavutil 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'`
+      ffmpeg_pkgs="yes"
+    else
+      ffmpeg_too_old="yes"
+    fi
   fi
-  if test "x$ffmpeg_pkgs" != "xyes"; then
+  if test "x$ffmpeg_too_old" != "xyes" && test "x$ffmpeg_pkgs" != "xyes"; then
     FFMPEG_LIBS="$FFMPEG_LIBS -lavformat -lavcodec -lavutil"
   fi
 
-  saved_CPPFLAGS="$CPPFLAGS"
-  saved_LIBS="$LIBS"
-  CPPFLAGS="$CPPFLAGS $FFMPEG_CFLAGS"
-  LIBS="$LIBS $FFMPEG_LIBS"
-  AC_MSG_CHECKING([for FFmpeg library with the handler streaming API])
-  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <libavformat/avformat.h>]], [[
-      AVFormatContext *ctx = NULL;
-      AVPacket pkt;
-      av_register_all();
-      av_lockmgr_register(NULL);
-      avformat_open_input(&ctx, NULL, NULL, NULL);
-      avformat_find_stream_info(ctx, NULL);
-      av_read_frame(ctx, &pkt);
-      av_init_packet(&pkt);
-      av_free_packet(&pkt);
-      av_seek_frame(ctx, 0, 0, 0);
-      avformat_close_input(&ctx);
-  ]])], [have_ffmpeg="yes"], [have_ffmpeg="no"])
-  AC_MSG_RESULT([$have_ffmpeg])
-  CPPFLAGS="$saved_CPPFLAGS"
-  LIBS="$saved_LIBS"
+  if test "x$ffmpeg_too_old" != "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $FFMPEG_CFLAGS"
+    LIBS="$LIBS $FFMPEG_LIBS"
+    AC_MSG_CHECKING([for FFmpeg 5.1 API (libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)])
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+        #include <libavformat/avformat.h>
+        #include <libavcodec/avcodec.h>
+        #include <libavutil/avutil.h>
+        #if LIBAVFORMAT_VERSION_MAJOR < 59 || (LIBAVFORMAT_VERSION_MAJOR == 59 && LIBAVFORMAT_VERSION_MINOR < 27)
+        #error libavformat is older than 59.27
+        #endif
+        #if LIBAVCODEC_VERSION_MAJOR < 59 || (LIBAVCODEC_VERSION_MAJOR == 59 && LIBAVCODEC_VERSION_MINOR < 37)
+        #error libavcodec is older than 59.37
+        #endif
+        #if LIBAVUTIL_VERSION_MAJOR < 57 || (LIBAVUTIL_VERSION_MAJOR == 57 && LIBAVUTIL_VERSION_MINOR < 28)
+        #error libavutil is older than 57.28
+        #endif
+    ]], [[
+        AVFormatContext *ctx = NULL;
+        AVPacket *pkt = av_packet_alloc();
+        avformat_open_input(&ctx, "", NULL, NULL);
+        avformat_find_stream_info(ctx, NULL);
+        avformat_seek_file(ctx, -1, INT64_MIN, 0, 0, AVSEEK_FLAG_BACKWARD);
+        av_seek_frame(ctx, -1, 0, AVSEEK_FLAG_BACKWARD);
+        avformat_flush(ctx);
+        if (pkt) av_packet_unref(pkt);
+        av_packet_free(&pkt);
+        avformat_close_input(&ctx);
+    ]])], [have_ffmpeg="yes"], [have_ffmpeg="no"])
+    AC_MSG_RESULT([$have_ffmpeg])
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+  fi
   if test "x$have_ffmpeg" = "xyes"; then
-    AC_DEFINE([USE_FFMPEG], 1, [Whether to use FFMpeg])
+    :
   else
+    FFMPEG_CFLAGS=""
+    FFMPEG_LIBS=""
+    FFMPEG_VERSION=""
     if test "x$ffmpeg_explicit" = "xyes"; then
-      AC_MSG_ERROR([FFmpeg was requested but its headers or libraries do not provide the API required by handler_streaming.c])
+      AC_MSG_ERROR([FFmpeg 5.1 or newer was requested but the required libraries were not found or are too old (need libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28)])
     else
-      AC_MSG_WARN([FFmpeg library or API not found; disabling streaming handler])
+      AC_MSG_WARN([FFmpeg 5.1 or newer (libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28) not found; disabling streaming handler])
     fi
   fi
+fi
+
+if test "x$have_ffmpeg" = "xyes"; then
+  if test -n "$FFMPEG_VERSION"; then
+    ffmpeg_summary="yes ($FFMPEG_VERSION)"
+  else
+    ffmpeg_summary="yes"
+  fi
+else
+  ffmpeg_summary="no"
 fi
 
 AC_SUBST(FFMPEG_CFLAGS)
 AC_SUBST(FFMPEG_LIBS)
 AM_CONDITIONAL(HAVE_FFMPEG, test "x$have_ffmpeg" = "xyes")
+
+
+dnl
+dnl zlib compression
+dnl
+ZLIB_CFLAGS=""
+ZLIB_LIBS=""
+have_zlib="no"
+zlib_explicit="no"
+zlib_path=""
+AC_ARG_WITH([zlib],
+        AS_HELP_STRING([--with-zlib@<:@=auto|yes|no|DIR@:>@],[use system zlib 1.2.12 or newer @<:@default=auto@:>@]),
+        [
+        zlib_explicit="yes"
+        if test "$withval" = "no"; then
+            want_zlib="no"
+        elif test "$withval" = "yes" || test "$withval" = "auto"; then
+            want_zlib="$withval"
+        else
+            want_zlib="yes"
+            zlib_path="$withval"
+        fi
+        ],
+        [want_zlib="auto"]
+)
+
+if test "x$want_zlib" != "xno"; then
+  if test -n "$zlib_path"; then
+    if test ! -d "$zlib_path"; then
+      AC_MSG_ERROR([--with-zlib: '$zlib_path' is not a directory])
+    fi
+    zlib_dir_lib="no"
+    for zlib_candidate in "$zlib_path"/lib/libz.*; do
+      if test -e "$zlib_candidate"; then
+        zlib_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$zlib_path/include/zlib.h" || test "x$zlib_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([zlib 1.2.12 or newer was requested but its headers or library were not found])
+    fi
+    ZLIB_CFLAGS="-I$zlib_path/include"
+    ZLIB_LIBS="-L$zlib_path/lib"
+  fi
+  zlib_pkgs="no"
+  if test -z "$zlib_path" && test -n "$PKG_CONFIG" && \
+     $PKG_CONFIG --exists zlib 2>/dev/null && \
+     $PKG_CONFIG --atleast-version=1.2.12 zlib 2>/dev/null; then
+    ZLIB_CFLAGS=`$PKG_CONFIG --cflags zlib 2>/dev/null`
+    ZLIB_LIBS=`$PKG_CONFIG --libs zlib 2>/dev/null`
+    zlib_pkgs="yes"
+  fi
+  if test "x$zlib_pkgs" != "xyes"; then
+    ZLIB_LIBS="$ZLIB_LIBS -lz"
+  fi
+
+  saved_CPPFLAGS="$CPPFLAGS"
+  saved_LIBS="$LIBS"
+  CPPFLAGS="$CPPFLAGS $ZLIB_CFLAGS"
+  LIBS="$LIBS $ZLIB_LIBS"
+
+  zlib_header="no"
+  zlib_version_ok="no"
+  zlib_libs_ok="no"
+  AC_CHECK_HEADER([zlib.h], [zlib_header="yes"], [zlib_header="no"])
+  if test "x$zlib_header" = "xyes"; then
+    AC_MSG_CHECKING([whether zlib is 1.2.12 or newer])
+    AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <zlib.h>]], [[
+#if !defined(ZLIB_VERNUM) || ZLIB_VERNUM < 0x12c0
+#error zlib 1.2.12 or newer is required
+#endif
+    ]])], [zlib_version_ok="yes"], [zlib_version_ok="no"])
+    AC_MSG_RESULT([$zlib_version_ok])
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <zlib.h>]], [[
+        void *volatile p1 = (void *) &deflateInit2_;
+        void *volatile p2 = (void *) &deflate;
+        void *volatile p3 = (void *) &deflateEnd;
+        void *volatile p4 = (void *) &zlibVersion;
+        (void) p1; (void) p2; (void) p3; (void) p4;
+    ]])], [zlib_libs_ok="yes"], [zlib_libs_ok="no"])
+  fi
+
+  CPPFLAGS="$saved_CPPFLAGS"
+  LIBS="$saved_LIBS"
+
+  if test "x$zlib_header" = "xyes" && \
+     test "x$zlib_version_ok" = "xyes" && \
+     test "x$zlib_libs_ok" = "xyes"; then
+    have_zlib="yes"
+    AC_DEFINE(HAVE_ZLIB, 1, [Have zlib compression library])
+  else
+    ZLIB_CFLAGS=""
+    ZLIB_LIBS=""
+    if test "x$zlib_explicit" = "xyes"; then
+      AC_MSG_ERROR([zlib 1.2.12 or newer was requested but its headers or library were not found])
+    else
+      AC_MSG_ERROR([zlib 1.2.12 or newer is required for the gzip and deflate encoders; install zlib or configure with --without-zlib])
+    fi
+  fi
+else
+  AC_MSG_WARN([zlib support disabled; the gzip and deflate encoders will not be built])
+fi
+
+if test "x$have_zlib" = "xyes"; then
+  ZLIB_ENCODER_SAMPLE_RULE="vserver!1!rule!5!encoder!gzip = 1"
+else
+  ZLIB_ENCODER_SAMPLE_RULE="# zlib support disabled in this build: gzip encoder rule omitted"
+fi
+
+if test "x$have_zlib" = "xyes"; then
+  HAVE_ZLIB="True"
+else
+  HAVE_ZLIB="False"
+fi
+AC_MSG_CHECKING(for zlib)
+AC_MSG_RESULT([$have_zlib])
+AC_SUBST(ZLIB_CFLAGS)
+AC_SUBST(ZLIB_LIBS)
+AC_SUBST([ZLIB_ENCODER_SAMPLE_RULE])
+AC_SUBST([HAVE_ZLIB])
+AM_CONDITIONAL(HAVE_ZLIB, test "x$have_zlib" = "xyes")
+
+dnl
+dnl Brotli encoder library
+dnl
+BROTLI_CFLAGS=""
+BROTLI_LIBS=""
+have_brotli="no"
+brotli_explicit="no"
+brotli_path=""
+AC_ARG_WITH([brotli],
+        AS_HELP_STRING([--with-brotli@<:@=auto|yes|no|DIR@:>@],[use the Brotli encoder library 1.0.9 or newer @<:@default=auto@:>@]),
+        [
+        if test "$withval" = "no"; then
+            want_brotli="no"
+        elif test "$withval" = "yes"; then
+            want_brotli="yes"
+            brotli_explicit="yes"
+        elif test "$withval" = "auto"; then
+            want_brotli="auto"
+        else
+            want_brotli="yes"
+            brotli_explicit="yes"
+            brotli_path="$withval"
+        fi
+        ],
+        [want_brotli="auto"]
+)
+
+if test "x$want_brotli" != "xno"; then
+  if test -n "$brotli_path"; then
+    if test ! -d "$brotli_path"; then
+      AC_MSG_ERROR([--with-brotli: '$brotli_path' is not a directory])
+    fi
+    brotli_dir_lib="no"
+    for brotli_candidate in "$brotli_path"/lib/libbrotli*; do
+      if test -e "$brotli_candidate"; then
+        brotli_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$brotli_path/include/brotli/encode.h" || test "x$brotli_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers or library were not found])
+    fi
+    BROTLI_CFLAGS="-I$brotli_path/include"
+    BROTLI_LIBS="-L$brotli_path/lib"
+  fi
+
+  brotli_pkgs="no"
+  brotli_version_ok="no"
+  if test -n "$PKG_CONFIG"; then
+    if test -n "$brotli_path"; then
+      brotli_pc_path="$brotli_path/lib/pkgconfig:$brotli_path/lib64/pkgconfig:$brotli_path/share/pkgconfig"
+      if PKG_CONFIG_PATH="$brotli_pc_path${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+         $PKG_CONFIG --exists libbrotlienc 2>/dev/null && \
+         PKG_CONFIG_PATH="$brotli_pc_path${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+         $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
+        brotli_version_ok="yes"
+      fi
+    elif $PKG_CONFIG --exists libbrotlienc 2>/dev/null; then
+      if $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
+        BROTLI_CFLAGS=`$PKG_CONFIG --cflags libbrotlienc libbrotlicommon 2>/dev/null`
+        BROTLI_LIBS=`$PKG_CONFIG --libs libbrotlienc libbrotlicommon 2>/dev/null`
+        brotli_pkgs="yes"
+        brotli_version_ok="yes"
+      fi
+    fi
+  fi
+  if test "x$brotli_pkgs" != "xyes" && test "x$brotli_version_ok" = "xyes"; then
+    BROTLI_LIBS="$BROTLI_LIBS -lbrotlienc -lbrotlicommon"
+  fi
+
+  if test "x$brotli_version_ok" = "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $BROTLI_CFLAGS"
+    LIBS="$LIBS $BROTLI_LIBS"
+
+    brotli_header="no"
+    brotli_libs="no"
+    AC_CHECK_HEADER([brotli/encode.h], [brotli_header="yes"], [brotli_header="no"])
+    if test "x$brotli_header" = "xyes"; then
+      AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <brotli/encode.h>]], [[
+          void *volatile p1 = (void *) &BrotliEncoderCreateInstance;
+          void *volatile p2 = (void *) &BrotliEncoderDestroyInstance;
+          void *volatile p3 = (void *) &BrotliEncoderSetParameter;
+          void *volatile p4 = (void *) &BrotliEncoderCompressStream;
+          void *volatile p5 = (void *) &BrotliEncoderIsFinished;
+          void *volatile p6 = (void *) &BrotliEncoderHasMoreOutput;
+          void *volatile p7 = (void *) &BrotliEncoderVersion;
+          (void) p1; (void) p2; (void) p3; (void) p4;
+          (void) p5; (void) p6; (void) p7;
+      ]])], [brotli_libs="yes"], [brotli_libs="no"])
+    fi
+
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+
+    if test "x$brotli_header" = "xyes" && test "x$brotli_libs" = "xyes"; then
+      have_brotli="yes"
+      AC_DEFINE(HAVE_BROTLI, 1, [Have Brotli encoder library])
+    fi
+  fi
+
+  if test "x$have_brotli" != "xyes"; then
+    BROTLI_CFLAGS=""
+    BROTLI_LIBS=""
+    if test "x$brotli_explicit" = "xyes"; then
+      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers, library or pkg-config metadata were not found])
+    else
+      AC_MSG_WARN([Brotli library or pkg-config metadata not found; disabling brotli encoder])
+    fi
+  fi
+fi
+
+if test "x$have_brotli" = "xyes"; then
+  HAVE_BROTLI="True"
+else
+  HAVE_BROTLI="False"
+fi
+AC_MSG_CHECKING(for brotli)
+AC_MSG_RESULT([$have_brotli])
+AC_SUBST(BROTLI_CFLAGS)
+AC_SUBST(BROTLI_LIBS)
+AC_SUBST([HAVE_BROTLI])
+AM_CONDITIONAL(HAVE_BROTLI, test "x$have_brotli" = "xyes")
+
+dnl
+dnl Zstandard encoder library
+dnl
+ZSTD_CFLAGS=""
+ZSTD_LIBS=""
+have_zstd="no"
+zstd_explicit="no"
+zstd_path=""
+AC_ARG_WITH([zstd],
+        AS_HELP_STRING([--with-zstd@<:@=auto|yes|no|DIR@:>@],[use the Zstandard library 1.4.0 or newer @<:@default=auto@:>@]),
+        [
+        if test "$withval" = "no"; then
+            want_zstd="no"
+        elif test "$withval" = "yes"; then
+            want_zstd="yes"
+            zstd_explicit="yes"
+        elif test "$withval" = "auto"; then
+            want_zstd="auto"
+        else
+            want_zstd="yes"
+            zstd_explicit="yes"
+            zstd_path="$withval"
+        fi
+        ],
+        [want_zstd="auto"]
+)
+
+if test "x$want_zstd" != "xno"; then
+  if test -n "$zstd_path"; then
+    if test ! -d "$zstd_path"; then
+      AC_MSG_ERROR([--with-zstd: '$zstd_path' is not a directory])
+    fi
+    zstd_dir_lib="no"
+    for zstd_candidate in "$zstd_path"/lib/libzstd.*; do
+      if test -e "$zstd_candidate"; then
+        zstd_dir_lib="yes"
+      fi
+    done
+    if test ! -f "$zstd_path/include/zstd.h" || test "x$zstd_dir_lib" != "xyes"; then
+      AC_MSG_ERROR([Zstandard 1.4.0 or newer was requested but its headers or library were not found])
+    fi
+    ZSTD_CFLAGS="-I$zstd_path/include"
+    ZSTD_LIBS="-L$zstd_path/lib"
+  fi
+
+  zstd_pkgs="no"
+  zstd_version_ok="yes"
+  if test -z "$zstd_path" && test -n "$PKG_CONFIG" && \
+     $PKG_CONFIG --exists libzstd 2>/dev/null; then
+    if $PKG_CONFIG --atleast-version=1.4.0 libzstd 2>/dev/null; then
+      ZSTD_CFLAGS=`$PKG_CONFIG --cflags libzstd 2>/dev/null`
+      ZSTD_LIBS=`$PKG_CONFIG --libs libzstd 2>/dev/null`
+      zstd_pkgs="yes"
+    else
+      zstd_version_ok="no"
+    fi
+  fi
+  if test "x$zstd_pkgs" != "xyes" && test "x$zstd_version_ok" = "xyes"; then
+    ZSTD_LIBS="$ZSTD_LIBS -lzstd"
+  fi
+
+  if test "x$zstd_version_ok" = "xyes"; then
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $ZSTD_CFLAGS"
+    LIBS="$LIBS $ZSTD_LIBS"
+
+    zstd_header="no"
+    zstd_version="no"
+    zstd_libs="no"
+    AC_CHECK_HEADER([zstd.h], [zstd_header="yes"], [zstd_header="no"])
+    if test "x$zstd_header" = "xyes"; then
+      AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <zstd.h>]], [[
+#if !defined(ZSTD_VERSION_NUMBER) || ZSTD_VERSION_NUMBER < 10400
+#error zstd 1.4.0 or newer is required
+#endif
+      ]])], [zstd_version="yes"], [zstd_version="no"])
+      if test "x$zstd_version" = "xyes"; then
+        AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <zstd.h>]], [[
+            void *volatile p1 = (void *) &ZSTD_createCCtx;
+            void *volatile p2 = (void *) &ZSTD_freeCCtx;
+            void *volatile p3 = (void *) &ZSTD_compressStream2;
+            void *volatile p4 = (void *) &ZSTD_CCtx_setParameter;
+            void *volatile p5 = (void *) &ZSTD_minCLevel;
+            void *volatile p6 = (void *) &ZSTD_maxCLevel;
+            void *volatile p7 = (void *) &ZSTD_isError;
+            void *volatile p8 = (void *) &ZSTD_getErrorName;
+            (void) p1; (void) p2; (void) p3; (void) p4;
+            (void) p5; (void) p6; (void) p7; (void) p8;
+        ]])], [zstd_libs="yes"], [zstd_libs="no"])
+      fi
+    fi
+
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+
+    if test "x$zstd_header" = "xyes" && test "x$zstd_version" = "xyes" && test "x$zstd_libs" = "xyes"; then
+      have_zstd="yes"
+      AC_DEFINE(HAVE_ZSTD, 1, [Have Zstandard library])
+    fi
+  fi
+
+  if test "x$have_zstd" != "xyes"; then
+    ZSTD_CFLAGS=""
+    ZSTD_LIBS=""
+    if test "x$zstd_explicit" = "xyes"; then
+      AC_MSG_ERROR([Zstandard 1.4.0 or newer was requested but its headers or library were not found])
+    else
+      AC_MSG_WARN([Zstandard library or API not found; disabling zstd encoder])
+    fi
+  fi
+fi
+
+if test "x$have_zstd" = "xyes"; then
+  HAVE_ZSTD="True"
+else
+  HAVE_ZSTD="False"
+fi
+AC_MSG_CHECKING(for zstd)
+AC_MSG_RESULT([$have_zstd])
+AC_SUBST(ZSTD_CFLAGS)
+AC_SUBST(ZSTD_LIBS)
+AC_SUBST([HAVE_ZSTD])
+AM_CONDITIONAL(HAVE_ZSTD, test "x$have_zstd" = "xyes")
 
 
 dnl
@@ -1683,7 +2087,7 @@ AM_CONDITIONAL(NLS_ENABLED, test "x$USE_NLS" = "xyes")
 dnl
 dnl Static and dynamic modules
 dnl
-all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
+all_modules="error_redir error_nn server_info file dirlist cgi fcgi scgi uwsgi proxy redir common ssi secdownload empty_gif drop admin custom_error dbslayer streaming gzip deflate brotli zstd ncsa combined custom pam ldap mysql htpasswd plain htdigest authlist round_robin ip_hash failover directory extensions request header exists fullpath method from bind tls geoip url_arg v_or wildcard rehost target_ip evhost post_track post_report libssl render_rrd rrd not and or"
 
 available_modules=""
 for mod in $all_modules; do
@@ -1696,6 +2100,9 @@ for mod in $all_modules; do
     htpasswd) test "x$use_crypt" = "xyes" || mod_available="no" ;;
     libssl) test "x$have_openssl" = "xyes" || mod_available="no" ;;
     streaming) test "x$have_ffmpeg" = "xyes" || mod_available="no" ;;
+    gzip|deflate) test "x$have_zlib" = "xyes" || mod_available="no" ;;
+    brotli) test "x$have_brotli" = "xyes" || mod_available="no" ;;
+    zstd) test "x$have_zstd" = "xyes" || mod_available="no" ;;
   esac
   if test "x$mod_available" = "xyes"; then
     available_modules="$available_modules $mod"
@@ -1797,6 +2204,8 @@ AM_CONDITIONAL(STATIC_HANDLER_STREAMING,      is_static_selected streaming)
 AM_CONDITIONAL(STATIC_HANDLER_RENDER_RRD,     is_static_selected render_rrd)
 AM_CONDITIONAL(STATIC_ENCODER_GZIP,           is_static_selected gzip)
 AM_CONDITIONAL(STATIC_ENCODER_DEFLATE,        is_static_selected deflate)
+AM_CONDITIONAL(STATIC_ENCODER_BROTLI,         is_static_selected brotli)
+AM_CONDITIONAL(STATIC_ENCODER_ZSTD,           is_static_selected zstd)
 AM_CONDITIONAL(STATIC_LOGGER_NCSA,            is_static_selected ncsa)
 AM_CONDITIONAL(STATIC_LOGGER_COMBINED,        is_static_selected combined)
 AM_CONDITIONAL(STATIC_LOGGER_CUSTOM,          is_static_selected custom)
@@ -2040,7 +2449,10 @@ printf 'Python                yes (%s)\n' "$PYTHON"
 printf 'LDAP                  %s\n' "$have_ldap"
 printf 'MySQL                 %s\n' "$have_mysql"
 printf 'GeoIP                 %s\n' "$have_geoip"
-printf 'FFMpeg                %s\n' "$have_ffmpeg"
+printf 'FFMpeg                %s\n' "$ffmpeg_summary"
+printf 'zlib compression      %s\n' "$have_zlib"
+printf 'Brotli compression    %s\n' "$have_brotli"
+printf 'Zstandard compression %s\n' "$have_zstd"
 printf 'NLS support           %s\n' "$USE_NLS"
 printf 'Admin support         %s\n' "$wants_admin"
 printf 'Static modules        %s\n' "$static_summary"

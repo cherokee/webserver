@@ -23,6 +23,11 @@ LOGGER_TYPE       = "combined"
 LOGGER_ACCESS     = "access.log"
 LOGGER_ERROR      = "error.log"
 
+# Optional compression encoders available in this build
+HAVE_ZLIB = @HAVE_ZLIB@
+HAVE_BROTLI = @HAVE_BROTLI@
+HAVE_ZSTD = @HAVE_ZSTD@
+
 # TLS/SSL
 # TLS library family detected by configure, for capability-aware tests.
 TLS_LIBRESSL               = @TLS_LIBRESSL@

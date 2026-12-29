@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-import os, sys, time, random, fcntl, socket, math
+import os, sys, time, random, fcntl, socket, math, shutil, subprocess
 import functools
 
 from conf import *
@@ -297,3 +297,46 @@ def chunk_encode (txt, size=None, pieces=None):
 
     out += '0\r\n'
     return out
+
+
+def brotli_decoder_available ():
+    try:
+        import brotli
+        return True
+    except ImportError:
+        return shutil.which ("brotli") is not None
+
+
+def brotli_decompress (data):
+    try:
+        import brotli
+        return brotli.decompress (data)
+    except ImportError:
+        proc = subprocess.run (["brotli", "-d", "-c"], input = data,
+                               stdout = subprocess.PIPE,
+                               stderr = subprocess.PIPE)
+        if proc.returncode != 0:
+            raise ValueError ("brotli decoder failed")
+        return proc.stdout
+
+
+def zstd_decoder_available ():
+    try:
+        import zstandard
+        return True
+    except ImportError:
+        return shutil.which ("zstd") is not None
+
+
+def zstd_decompress (data):
+    try:
+        import zstandard
+        dctx = zstandard.ZstdDecompressor ()
+        return dctx.decompress (data, max_output_size = 64 * 1024 * 1024)
+    except ImportError:
+        proc = subprocess.run (["zstd", "-d", "-c"], input = data,
+                               stdout = subprocess.PIPE,
+                               stderr = subprocess.PIPE)
+        if proc.returncode != 0:
+            raise ValueError ("zstd decoder failed")
+        return proc.stdout

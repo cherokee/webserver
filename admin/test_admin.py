@@ -541,6 +541,57 @@ class AdminTest(unittest.TestCase):
                     match = re.fullmatch(pattern, path)
                     self.assertEqual(template.replace('$1', match[1]), '/share' + path)
 
+    def test_streaming_settings(self):
+        CTK.cfg['vserver!10!nick'] = 'default'
+        form = urlencode({'tmp!wizard!streaming!vsrv_num': '10', 'final': '1'})
+        _, body = self.request('/wizard/vserver/streaming/apply', form.encode())
+        self.assertEqual(json.loads(body)['ret'], 'ok')
+        key = 'vserver!10!rule!10!handler'
+        self.assertEqual(CTK.cfg.get_val(key), 'streaming')
+        html = CTK.instance_plugin('streaming', key).Render().html
+        for field, default in [('rate_factor', '1.1'), ('rate_boost', '5'), ('rate_cap', '0')]:
+            self.assertIn(f'name="{key}!{field}"', html)
+            self.assertEqual(CTK.cfg.get_val(f'{key}!{field}'), default)
+
+        for field, value in [('rate_factor', '1e0'), ('rate_boost', '601'),
+                             ('rate_cap', '2147483648')]:
+            with self.subTest(field=field):
+                name = f'{key}!{field}'
+                _, body = self.request('/plugin/streaming/apply', urlencode({name: value}).encode())
+                reply = json.loads(body)
+                self.assertEqual(reply['ret'], 'unsatisfactory')
+                self.assertIn(name, reply['errors'])
+
+        settings = {f'{key}!rate_factor': '1.5', f'{key}!rate_boost': '0',
+                    f'{key}!rate_cap': '128000'}
+        _, body = self.request('/plugin/streaming/apply', urlencode(settings).encode())
+        self.assertEqual(json.loads(body)['ret'], 'ok')
+        CTK.cfg.save()
+        CTK.cfg.load()
+        for name, value in settings.items():
+            self.assertEqual(CTK.cfg.get_val(name), value)
+
+    def test_optional_encoder_settings(self):
+        import Cherokee
+        import PageEntry
+        prefix = 'vserver!10!rule!20!encoder'
+        options = {'brotli': {'quality': '6', 'lgwin': '20'}, 'zstd': {'level': '4'}}
+        for encoder in options:
+            CTK.cfg[f'{prefix}!{encoder}'] = 'allow'
+        with patch.object(Cherokee.support, 'has_plugin', side_effect=options.__contains__):
+            html = PageEntry.TransformsWidget('10', '20', '/apply').Render().html
+        for encoder, fields in options.items():
+            settings = {f'{prefix}!{encoder}!{k}': v for k, v in fields.items()}
+            for name in settings:
+                self.assertIn(f'name="{name}"', html)
+            _, body = self.request(f'/plugin/{encoder}/apply', urlencode(settings).encode())
+            self.assertEqual(json.loads(body)['ret'], 'ok')
+        CTK.cfg.save()
+        CTK.cfg.load()
+        for encoder, fields in options.items():
+            for name, value in fields.items():
+                self.assertEqual(CTK.cfg.get_val(f'{prefix}!{encoder}!{name}'), value)
+
     def test_icons_wizard(self):
         dirs = ('/cherokee_icons', '/cherokee_themes')
         form = urlencode({'tmp!wizard!icons!vsrv_num': '7', 'final': '1'}).encode()

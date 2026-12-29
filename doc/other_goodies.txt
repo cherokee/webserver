@@ -79,10 +79,11 @@ modules.
 [[streaming]]
 == Audio and video streaming
 The link:modules_handlers_streaming.html[streaming handler] uses FFmpeg
-to inspect media files and serves both audio and video. With automatic
-traffic shaping enabled, it limits the transfer to the bitrate of the
-file, so bandwidth is not wasted when a client stops watching. Seeking
-is supported for FLV files through the `start` parameter.
+to inspect media files and serves modern containers with HTTP byte
+ranges, time seek through the `?t=` extension and optional token-bucket
+bandwidth shaping over the media timeline. Responses are always
+identity encoded, and probe results are cached by file identity.
+FFmpeg 5.1 or newer is required at build time.
 
 [[secure_downloads]]
 == Secure downloads

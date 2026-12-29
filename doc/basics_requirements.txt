@@ -16,15 +16,19 @@ smaller, but we haven't really had the chance to try it out.
 
 [[sw]]
 == Software
-Cherokee has no dependencies besides a standard libc. Everything else
-is optional. Obviously anything beyond serving mere static content
-must be available for Cherokee to correctly execute the task. This
+Cherokee needs a standard libc and, for the default build, the system
+zlib 1.2.12 or newer for the gzip and deflate encoders. Building with
+`--without-zlib` disables those encoders and needs no compression
+library. Everything else is optional. Obviously anything beyond
+serving mere static content must be available for Cherokee to
+correctly execute the task. This
 means you will need PHP if you want Cherokee to serve PHP dynamic
 content, the rrdtool package if you intend to collect statistics to
 render usage graphs, MySQL or LDAP development libraries if you want
 built-in support for these as authentication mechanisms for protected
-content, ffmpeg development libraries to build the streaming module,
-and so on.
+content, FFmpeg 5.1 or newer development libraries (libavformat >=
+59.27, libavcodec >= 59.37, libavutil >= 57.28) to build the streaming
+module, and so on.
 
 If you intend to build Cherokee from source however, you will need
 several tools and libraries.
@@ -64,7 +68,22 @@ several tools and libraries.
   Tools that drive the server over TLS (the QA suite, for instance)
   also need an `openssl` binary on the PATH.
 
-* Optional dependencies such as `gettext` (`msgfmt`), PAM, LDAP, MySQL,
+* zlib 1.2.12 or newer is required by default for the `gzip` and
+  `deflate` encoders. Configure detects it with pkg-config or a link
+  probe, accepts `--with-zlib=DIR` for a non-standard prefix and
+  rejects missing or older versions; `--with-zlib=no` (or
+  `--without-zlib`) builds without those encoders.
+
+* Optional dependencies such as Brotli (`libbrotlienc` 1.0.9+ with its
+  pkg-config metadata `libbrotlienc.pc` to verify the version floor),
+  Zstandard (`libzstd` 1.4.0+), `gettext` (`msgfmt`), PAM, LDAP, MySQL,
   GeoIP and FFmpeg are detected automatically; a missing auto-detected
   dependency disables its feature with a warning, while an explicit
-  `--with-...` request that cannot be built fails configure.
+  `--with-...` request that cannot be built fails configure. The
+  streaming handler requires FFmpeg 5.1 or newer; without it the
+  streaming plugin is omitted and the rest of the server is still
+  built. `--with-ffmpeg=DIR` points configure at a non-standard
+  include/library prefix and fails if the libraries are missing or
+  older than the required versions. The streaming QA fixtures also
+  need the `ffmpeg` and `ffprobe` command line tools with the encoders
+  listed by `qa/media_helpers.py`; tests skip cleanly when absent.

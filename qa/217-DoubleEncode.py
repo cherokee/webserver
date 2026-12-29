@@ -40,6 +40,9 @@ class Test (TestBase):
             return -1
         return 0
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)
 

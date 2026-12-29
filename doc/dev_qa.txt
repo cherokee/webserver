@@ -139,6 +139,13 @@ The methods a test can override:
 * `Precondition()`: return False to skip the test. Use it when a
   feature is not built in, or when the test only makes sense on a plain
   socket (half-close and EOF checks do not work the same way under TLS).
+  The build-dependent optional encoders are exposed as `HAVE_ZLIB`,
+  `HAVE_BROTLI` and `HAVE_ZSTD` in `qa/conf.py`.  A test whose
+  `Precondition()` is false does not contribute its `CONF` block to the
+  shared server, so can keep an otherwise module-specific fragment in
+  `conf`.  Keep `Precondition()` deterministic and free of side effects:
+  the runner evaluates it in the Prepare loop, once before generating
+  the configuration and again while iterating over tests.
 * `CustomTest()`: extra checks after the standard ones; return 0 when
   it passes and -1 on failure.
 * `Run(host, port)`: replace the whole request and verification cycle
@@ -159,8 +166,9 @@ keeps running the rest of the suite under instrumentation.
 [[shared_conf]]
 == Rules for the shared configuration
 
-All selected tests contribute their `CONF` block to one server
-configuration, so every identifier must be globally unique:
+All selected tests whose `Precondition()` is true contribute their
+`CONF` block to one server configuration, so every identifier must be
+globally unique:
 
 * rule IDs follow the convention `${testnum}0`: test 316 uses
   `vserver!1!rule!3160`;
@@ -463,6 +471,18 @@ Some behaviour depends on the build. A 64-bit build cannot show a
 exercise TLS. Where a test depends on such a condition, say so in its
 description or check the arithmetic in a 32-bit build separately.
 
+The streaming handler tests (`360` to `364`) generate media fixtures
+with the local `ffmpeg` and `ffprobe` CLI through `qa/media_helpers.py`
+and skip cleanly when the CLI, an encoder or the streaming plugin is
+missing. They set `proxy_suitable = False`; the pacing test also sets
+`wrapper_sensitive = True` and runs a one-thread `LocalServer` so it
+can measure burst and sustained rates without wall-clock noise from
+other tests. Under `-s`, the shared-server tests use the runner TLS
+listener and the private-server tests start `LocalServer` with
+`tls=self.is_ssl`, so the suite exercises TLS without a proxy. See
+link:dev_streaming.html[Streaming handler internals] for the probe,
+cache and pacing invariants being exercised.
+
 [[proxy]]
 == Running the bench through a proxy
 
@@ -545,14 +565,42 @@ thresholds; elsewhere it reports resource metrics as unavailable.
 Scenarios that use TLS need the QA SSL fixtures.  When OpenSSL is
 built and its CLI is available, `make stress` generates the fixtures
 and runs all scenarios; otherwise it selects the non-TLS scenarios.
-`make test` does not run the long stability scenarios; it runs the
-short tool self-tests `qa/tools/test_stability.py` and
-`qa/tools/test_build.py` through `make test-tools` (and `make check`
-runs them too). Tool self-tests belong under `qa/tools/` rather than in
-the numbered functional bench. The build-system self-test runs
+`make test` and `make check` run `qa/tools/test_stability.py`,
+`qa/tools/test_runner.py` and `qa/tools/test_build.py` through
+`make test-tools`. Run the long stability scenarios separately with
+`make stress`. Keep tool self-tests under `qa/tools/`.
+The build-system self-test runs
 out-of-tree configure probes in temporary directories and checks option
 handling, Python interpreter selection, Admin script installation,
 compilation of a selected translation when `msgfmt` is available,
-beta version generation,
-static-module selection and compilation of the public headers. It copies
-an in-tree configured source to a temporary source tree when needed.
+beta version generation, optional library detection, static-module
+selection and compilation of the public headers. It copies an in-tree
+configured source to a temporary source tree when needed.
+
+[[compress_bench]]
+== Compression benchmark
+
+`qa/tools/compress_bench.py` is an opt-in benchmark tool for response
+compression, separate from the numbered tests and from `make check`.  It
+generates a deterministic corpus (tiny and typical HTML, 1 MiB text,
+incompressible binary and JPEG data, and a 10 MiB file), starts private
+workers with one encoder level at a time, and measures static HTTP/1.0
+(close), static HTTP/1.1 keep-alive follow-up, HTTP/1.1 chunked CGI over
+a keep-alive connection, identity responses and concurrent requests.
+The JSON report records decoded body bytes, wire body bytes (including
+chunk framing), ratio, wall time, worker CPU time, peak RSS, throughput
+and first-body latency as medians over repeats:
+
+----
+cd qa
+./tools/compress_bench.py --label system-zlib --report bench.json
+./tools/compress_bench.py --codecs gzip --levels 1,6,9
+----
+
+Run it outside Valgrind and sanitizers; the worker is started without
+the QA wrapper.  `--skip-large` drops the 10 MiB fixture for quick
+checks.  `qa/tools/test_runner.py` is a self-test for the QA runner's
+skipped-test `CONF` omission and is run by `make test-tools` and
+`make check`.  Use the same tool and machine to compare codec versions,
+levels, zlib-ng compatibility builds in a temporary prefix, and the
+flush policy changes recorded in `doc/dev_compression.txt`.

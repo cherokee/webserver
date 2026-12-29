@@ -65,6 +65,9 @@ used parameters are these:
 |`--with-php=PATH`       |Path to php-fpm or php-cgi
 |`--with-python=PATH`    |Python 3.14 or newer for the build, documentation, QA, cherokee-admin and CTK
 |`--with-libssl[=DIR]`   |Build with OpenSSL support (default yes; `no` disables it)
+|`--with-zlib[=auto\|yes\|no\|DIR]` |Build gzip/deflate encoders with system zlib 1.2.12+ (default auto, `no` disables them)
+|`--with-brotli[=auto\|yes\|no\|DIR]` |Brotli encoder support (default auto, `no` disables it)
+|`--with-zstd[=auto\|yes\|no\|DIR]` |Zstandard encoder support (default auto, `no` disables it)
 |`--disable-admin`       |Omit cherokee-admin, CTK and their launchers (installed by default)
 |`--enable-internal-pcre`|Use the bundled PCRE instead of the system library
 |`--with-tmpdir=DIR`     |Default temporary directory

@@ -183,8 +183,10 @@ cherokee_flcache_req_get_cached (cherokee_flcache_t    *flcache,
 	ret_t                        ret;
 	cherokee_avl_flcache_node_t *entry = NULL;
 
-	/* Prefer a matching encoded variant and fall back to an identity
-	 * entry in the same tree traversal when no encoded match exists.
+	/* The AVL lookup enumerates the exact (request, query_string) group
+	 * under one read lock and scores variants with the shared
+	 * Accept-Encoding negotiator, falling back to a cached identity
+	 * entry when no encoded variant is acceptable.
 	 */
 	ret = cherokee_avl_flcache_get (&flcache->request_map, conn, &entry);
 	if ((ret != ret_ok) || (entry == NULL)) {

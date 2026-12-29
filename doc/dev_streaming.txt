@@ -1,0 +1,270 @@
+= Development: Streaming handler internals
+
+[role="breadcrumb"]
+link:index.html[Index] -> link:dev.html[Development info]
+
+This page covers the implementation of the streaming handler and its
+media probe module. The user-facing behaviour is documented in
+link:modules_handlers_streaming.html[the streaming handler reference].
+
+[[layout]]
+== Layout and layering
+
+The streaming handler is split in two plugin-local pieces:
+
+* `cherokee/handler_streaming.c` and `handler_streaming.h` implement the
+  HTTP semantics: rule configuration, `?t=` parsing, `Range`
+  precedence, response state and pacing.
+* `cherokee/media.c` and `media.h` implement FFmpeg probing, the
+  in-memory probe cache, negative caching and keyframe seek mapping.
+
+Both files belong to the `handler_streaming` source variable in
+`cherokee/Makefile.am`, so dynamic and static `streaming` builds use the
+same code. `streaming` depends on the `file` plugin: the streaming
+handler creates a `file` sub-handler and delegates stat, MIME, ETag,
+conditionals and header rendering to it. Its `PLUGIN_INIT_NAME(streaming)`
+loads `file` and calls `cherokee_media_cache_init()`.
+
+[[probe]]
+== Probing and hardening
+
+`cherokee_media_probe()` and `cherokee_media_seek()` open the handler's
+already opened file descriptor with a custom `AVIOContext`:
+
+* reads use `pread()` with a private 64-bit position stored in the AVIO
+  opaque; the serving path's file offset is never touched (a `dup()`
+  would share the open file description offset and corrupt the
+  sequential reads);
+* the seek callback only updates that private position and implements
+  `AVSEEK_SIZE`; out-of-range offsets are bounded to `INT64_MAX`;
+* platforms without `pread()` open `/proc/self/fd/N` or `/dev/fd/N` and
+  accept the second fd only after `fstat()` matches device, inode, size
+  and mtime;
+* no path string is ever handed to FFmpeg.
+
+`avformat_open_input()` receives an option dictionary with
+`format_whitelist=mov,matroska,ogg,mp3,flac,wav,aac`,
+`protocol_whitelist=__cherokee_no_protocol__` (an unmatched placeholder
+that denies nested opens), `enable_drefs=0`, `probesize=2097152`,
+`analyzeduration=2000000` and `max_streams=32`. FFmpeg logging is set to
+quiet in `cherokee_media_cache_init()`; failure details go to TRACE
+only.
+
+The identity key is `(dev, ino, size, mtime)` from `fstat()` on the
+open fd, where `mtime` is the `time_t` seconds value. `media_verify_fd()`
+re-checks the regular-file mode and identity before probing or seeking.
+`avformat_find_stream_info()` must be called before seeking; raw AAC
+ADTS seeking fails without it. Packet positions from `av_read_frame()`
+are used for seek offsets and must satisfy `0 <= offset < size`;
+`avio_tell()` is only a fallback.
+
+[[cache]]
+== Probe cache
+
+The cache is process-lifetime and mutex-protected with
+`CHEROKEE_MUTEX_*`, so `--disable-pthread` compiles to no-ops. It stores
+value copies in a 512-entry / 4 MiB LRU list. Positive and negative
+results share the same identity key and limits. The mutex is never held
+across FFmpeg calls: lookups copy under the lock, probes run outside
+it, and results are inserted under the lock. Concurrent misses for the
+same identity may duplicate one bounded probe, which is accepted.
+
+Each cache entry also carries a bounded ring of 64 seek
+`(time_us, byte_offset)` pairs. Seek cache entries are FIFO rather than
+LRU. There is no persistence and no explicit cleanup hook because the
+plugin loader has no finalize callback. `cherokee_media_probe()`
+returns `ret_ok` with `out->probed == false` for cached negative
+results; `ret_error` is reserved for invalid arguments or fd identity
+failures. A changed identity naturally misses the cache and leaves the
+old entry to LRU eviction.
+
+Probing runs synchronously on the worker thread during handler init.
+It is bounded by the options above and the caps, so a normal local
+probe completes in milliseconds and is cached. A slow filesystem can
+hold one worker for up to the probe caps; a bounded probe worker pool is
+a v2 item, not part of v1. Do not move probing to the main loop.
+
+[[seek]]
+== Time seek
+
+`?t=seconds` is parsed with a strict locale-independent parser (digits
+and one optional dot; no sign, exponent, comma, NaN or infinity).
+Malformed values answer 400; `t * 1000000` must fit `int64_t` and a
+value past the known duration answers 416. A valid `Range` header wins
+and `?t=` is ignored. `OPTIONS` and matching conditional validators are
+resolved before probing, so a 304 never probes.
+
+The seek opens the demuxer on the same fd via the pread AVIO, calls
+`avformat_seek_file(..., AVSEEK_FLAG_BACKWARD)` with an `av_seek_frame`
+fallback, flushes and scans at most 32 packets for a non-negative
+`pkt.pos` inside the file. The result is cached and returned as a byte
+offset; the handler sets `range_start` to the offset, `range_end` to
+`size - 1`, `error_code` to `http_partial_content`, updates
+`fhdl->offset` and `lseek()`s the fd. The seek lands on the keyframe at
+or before the requested time. An unmappable seek returns 416; never send
+a proportional estimate.
+
+[[ranges]]
+== HTTP Range handling
+
+`cherokee_connection_parse_range()` parses a single `Range` specifier
+and never raises a response itself. The `bytes=` unit is matched
+case-insensitively and leading/trailing optional whitespace is trimmed.
+An unsupported unit, an invalid specifier (including `last-pos` below
+`first-pos` or non-numeric tokens), or a header with more than one
+non-empty range spec is ignored by leaving both range fields at `-1`,
+so the full representation is served with 200. Empty list elements
+(trailing or repeated commas) are ignored; a single remaining spec is
+still honoured.
+
+Range-to-file instants (suffix ranges, bounds clamping and the 416
+decision) live in `cherokee_handler_file_custom_init()`, after the file
+size is known. A zero suffix length is valid syntax but never
+satisfiable and answers 416; a suffix longer than the file selects the
+whole representation and answers 206. Every 416 path sets
+`conn->range_end` to the representation size before returning, because
+`handler_error_add_headers()` renders `Content-Range: bytes */` from
+`conn->range_end`; parsing cannot know the size and must not raise 416.
+
+For handlers that set `fhdl->bypass_iocache` (the streaming handler
+always does), `cherokee_handler_file_custom_init()` opens the file and
+fills `fhdl->info` from `fstat()` on that fd before conditionals, Range
+checks and header rendering. ETag, `Content-Length`, `range_end` and
+the media identity therefore come from one open file description; a
+path `stat()` must not be mixed with the fd used for probing.
+
+[[shaping]]
+== Shaping algorithm and limiter integration
+
+Rule properties (`handler_streaming_configure`):
+
+[cols="20%,14%,66%",options="header"]
+|====================================================================
+|Key          |Default |Validation and meaning
+|`rate`       |true    |`cherokee_atob`; enables pacing
+|`rate_factor`|1.1     |decimal 1.0 to 10.0; multiplier over the media bitrate
+|`rate_boost` |5       |decimal 0 to 600 seconds of media; initial burst, 0 means no burst
+|`rate_cap`   |0       |integer 0 to `INT_MAX` bits/s; 0 unlimited, converted to bytes/s
+|====================================================================
+
+Invalid values log the matching appended error ID
+(`HANDLER_STREAMING_RATE`, `..._RATE_FACTOR`, `..._RATE_BOOST`,
+`..._RATE_CAP`) and abort configuration, including `-t`.
+
+The average bit rate is `max(bit_rate, size * 8 / duration)` in bits/s,
+using whichever values the probe provides; without usable metadata
+shaping is disabled and a TRACE note is emitted. Pacing is:
+
+----
+pace (bytes/s) = clamp(avg_bps / 8.0 * rate_factor, 1, 1 GiB/s)
+if rate_cap > 0: pace = min(pace, max(1, rate_cap / 8))
+capacity (bytes) = clamp(rate_boost * pace, 0, 2 GiB)
+----
+
+All arithmetic uses `uint64_t` with split multiply/divide and
+saturation. The per-response state in `handler_streaming_t` holds
+`tokens`, `capacity`, `bucket_max`, `pace_bps`, `last_refill_ms`,
+`wait_count` and `wait_total_ms`. Initial tokens equal `capacity`.
+Refill on each step is `tokens = min(bucket_max, tokens + elapsed_ms *
+pace / 1000)`. With `rate_boost = 0` the bucket would otherwise be
+unable to accumulate anything, so `bucket_max` falls back to about 50 ms
+of bandwidth (clamped to 1 byte and 16 MiB); initial tokens remain zero.
+
+`handler_streaming_step()` uses its own read path only while shaping is
+active. It refills, computes `want = min(remaining, DEFAULT_READ_SIZE)`
+and `target = min(want, bucket_max)`. If `tokens < target` it computes
+`wait_ms = ceil((target - tokens) * 1000 / pace)`, clamped to 1..5000
+ms, sets `conn->limit_blocked_until` to `max(existing, now + wait_ms)`
+and returns `ret_eagain` with no data. The thread loop retires
+connections with `limit_blocked_until > 0` to the per-thread limiter
+and re-injects them when due; no worker thread sleeps and
+`conn->limit_rate`/`tx_add` are not used for streaming pacing. The
+limiter retirement path and `cherokee_thread_inject_active_connection()`
+refresh the connection timeout so a wait through the limiter is not
+counted as idle time. When tokens suffice the handler reads at most
+`min(tokens, want)` bytes from the fd, updates `fhdl->offset` and the
+buffer and decrements tokens; the last chunk returns
+`ret_eof_have_data`.
+
+Request-scoped file flags (`handler_file.c`): streaming always sets
+`bypass_iocache` (no mmap and no shared iocache inode) and sets
+`disable_sendfile` when a probe is needed (`rate` enabled or `?t=`
+present). With `rate = 0` and no `?t=`, sendfile remains available and
+the file handler path produces the same bytes as a static file. Neither
+flag mutates shared handler properties.
+
+TRACE records probe duration and format metadata, the computed
+bitrate/pace/cap/burst once per response, the first token wait and a
+shaping summary at free; per-chunk waiting is not logged.
+
+[[encoding]]
+== Content encoding
+
+`handler_streaming_new()` sets `hsupport_no_encoding` after inheriting
+the file handler support flags, and `add_headers()` preserves it when
+re-syncing. `cherokee_connection_create_encoder()` checks the flag
+before consulting `Accept-Encoding`, so streaming responses are always
+identity encoded regardless of gzip/deflate rule configuration.
+
+[[lifecycle]]
+== Handler lifecycle
+
+`handler_streaming_init()` parses query arguments, gives a valid
+`Range` priority over `?t=`, sets the file flags and calls
+`cherokee_handler_file_init()`. `OPTIONS`, `not_modified` and
+`fd < 0` return without probing. `?t=` on `HEAD` probes and computes
+headers without reading a body; plain `HEAD` without `?t=` does not
+probe. A failed probe with `?t=` returns 416 with `Content-Range: bytes
+*/size`; without `?t=` the file is served unshaped. A successful seek
+updates the range, error code, offset and fd position. Shaping starts
+last, after the range is final. `new()` frees the partial handler and
+returns the real error when the file sub-handler cannot be created.
+
+[[tests]]
+== QA bench notes
+
+Tests 360-364 cover the streaming handler. `qa/media_helpers.py`
+generates media fixtures with the local `ffmpeg` CLI and skips cleanly
+when the CLI, required encoders or the streaming plugin are missing.
+`360-Streaming-Range.py` covers HTTP Range and conditional responses,
+including invalid/unsupported/multi-range fallback, empty list
+elements, case-insensitive units, zero-length and oversized suffixes on
+both the streaming and file handlers; `361-Streaming-Seek.py` covers
+`?t=` across all supported containers; `362-Streaming-Shaping.py`
+measures burst, sustained pacing, `rate_cap`, `rate_boost = 0`, rate
+parity and limiter recovery with a one-thread private worker;
+`363-Streaming-Probe.py` checks positive and negative cache
+invalidation, concurrent requests, LRU eviction and the HEAD/304
+no-probe rules using an identity-preserving negative-cache oracle (no
+internal stats API needed); `364-Streaming-Config.py` checks `-t`
+validation, the admin wizard template, identity encoding and `?start=`
+removal.
+
+Streaming tests set `proxy_suitable = False`; pacing tests also set
+`wrapper_sensitive = True` because they assert wall-clock bounds. Media
+fixtures and generated copies belong under each test's own unique
+directory, and every test uses globally unique rule IDs. Proxy mode
+skips these tests by design (`proxy_suitable = False`), because the QA
+proxy runs its own Range/encoding parser and would distort pacing and
+hide origin behaviour. Under `-s`, tests 360/361/363 use the runner's
+TLS listener and 362/364 start their private `LocalServer` with
+`tls=self.is_ssl`, so all five run over TLS as well. Cross-version
+FFmpeg differences mean tests assert rate bounds and keyframe ordering,
+not exact durations or byte offsets.
+
+[[v2]]
+== v2 backlog
+
+* External `ffmpeg` subprocess runner with job queue, concurrency cap,
+  `RLIMIT_CPU`, timeout, memory caps, temp dir under a configured cache
+  root and process-group kill on shutdown.
+* On-demand HLS/fMP4 packaging with segmented cache keyed by identity
+  and profile, bounded disk eviction, manifest generation, MIME and CORS
+  headers.
+* Audio-only extraction with the same cache and quota model.
+* Static HLS/DASH serving polish (`.m3u8`, `.mpd`, `.m4s`, `.ts`) and
+  byte ranges on segments.
+* Time seek on transcode outputs and progress/error reporting.
+* Probe worker pool or async probe offload if probe metrics show
+  worker starvation on slow filesystems, plus a persistent probe cache.
+* AVI support only if a concrete use case appears.

@@ -78,6 +78,8 @@ modules_balancers_round_robin.html \
 modules_encoders.html \
 modules_encoders_gzip.html \
 modules_encoders_deflate.html \
+modules_encoders_brotli.html \
+modules_encoders_zstd.html \
 modules_handlers.html \
 modules_handlers_file.html \
 modules_handlers_dbslayer.html \
@@ -131,7 +133,9 @@ dev.html \
 dev_debug.html \
 dev_cherokee.conf.html \
 dev_qa.html \
+dev_compression.html \
 dev_code.html \
+dev_streaming.html \
 dev_quickstart.html \
 dev_ctk.html
 

@@ -1,0 +1,45 @@
+= Encoder: Brotli
+
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
+
+Brotli is a general-purpose lossless compression algorithm exposed as
+the `brotli` encoder module.  It sends `Content-Encoding: br` and uses the
+streaming encoder API from `libbrotlienc` with the same flush policy as
+the gzip and deflate encoders.
+
+The module is optional.  Configure requires pkg-config metadata for
+`libbrotlienc` 1.0.9 or newer (Brotli has no compile-time version
+macro, so the version floor is checked from `libbrotlienc.pc`, also
+under a `DIR` prefix) and then verifies the streaming API with a
+header/link probe; `--with-brotli[=auto|yes|no|DIR]` selects or refuses
+it.  A missing auto-detected library or metadata disables the module
+with a warning, while an explicit request that cannot be satisfied
+fails configure.  The `--without-brotli` build omits the module.
+
+For example:
+
+----
+$ wget -q -O - --header="Accept-Encoding: br" \
+  http://localhost/example.html | brotli -dc -
+----
+
+[[parameters]]
+== Parameters
+
+[cols="26%,14%,60%",options="header"]
+|====================================================================
+|Parameter                 |Type   |Description
+|`encoder!quality`         |Number |Brotli quality from 0 (fastest) to 11 (best), default 5; invalid values fail configuration load
+|`encoder!lgwin`           |Number |Brotli window size from 10 to 24, default 22; invalid values fail configuration load
+|====================================================================
+
+Brotli runs in generic mode in this version; there is no text-mode
+configuration key.
+
+`Vary: Accept-Encoding` is added by the server for eligible negotiable
+responses (including identity responses and HEAD), and HEAD responses
+carry the same negotiated `Content-Encoding: br` as GET; 304 responses
+carry `Vary` without `Content-Encoding`.  The module only emits
+`Content-Encoding: br`.  Range/206 responses are served identity and do
+not advertise encoding negotiation.

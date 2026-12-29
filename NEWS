@@ -15,6 +15,69 @@ Build and packaging
   scripts. Use --disable-admin to omit the web interface, CTK and
   their launchers. The server's admin handler remains available.
 
+Compression
+-----------
+
+- The bundled 1998 zlib 1.1.3 copy was removed. The `gzip` and `deflate`
+  encoders now link the system zlib 1.2.12 or newer, detected by
+  `--with-zlib[=auto|yes|no|DIR]` (default `auto`, which requires zlib).
+  `--without-zlib` builds without those encoders; the sample
+  configuration omits its gzip rule and static gzip/deflate modules are
+  rejected.
+- Encoder `compression_level` values are validated at configuration
+  load: integers 0 to 9 and an empty/absent value (default) are
+  accepted, and invalid values fail startup instead of every request.
+- The shared library version-info was bumped for encoder ABI changes;
+  external encoder plugins built against 1.3.0 must be rebuilt.
+- Streaming response compression no longer flushes a deflate block on
+  every handler read: encoders process input with `Z_NO_FLUSH`, a
+  pending-input state triggers `Z_SYNC_FLUSH` only when a handler would
+  block, and `Z_FINISH` closes the stream at EOF.  Zero-output encode
+  steps never emit an empty chunk or spin, and gzip now uses zlib's
+  gzip wrapper (header, CRC32 and trailer) instead of the manual
+  header/footer loop.  Raw DEFLATE is unchanged for wire compatibility.
+- Range/206 responses and handlers that always produce identity output
+  (media streaming) bypass response encoding.
+- Accept-Encoding negotiation now honours q-values, wildcards, aliases
+  (`x-gzip` only), duplicate tokens (last explicit entry wins), multiple
+  Accept-Encoding header lines, case and whitespace, and continues past
+  forbidden encoders.  Equal q-values use the server preference
+  `br > zstd > gzip > deflate`.  When no allowed encoder is acceptable
+  the server serves identity (even if `identity;q=0` or `*;q=0`); it
+  does not return 406 for Accept-Encoding.  Multiple Accept-Encoding
+  field lines are combined for negotiation, CGI and header rules.
+- Front-line cache lookups now enumerate the exact (request,
+  query_string) variant group and select among cached encodings with the
+  shared Accept-Encoding negotiator (q-values, wildcards, x-gzip only,
+  no prefix matches), keeping an identity fallback; the cache remains
+  volatile and is removed at worker shutdown.
+- Added the optional Brotli encoder module (`Content-Encoding: br`)
+  using libbrotlienc 1.0.9+, with quality (default 5) and lgwin
+  (default 22) settings validated at configuration load.  Configure via
+  `--with-brotli[=auto|yes|no|DIR]` and requires pkg-config metadata to
+  verify the 1.0.9 version floor; it is disabled with a warning when
+  auto-detected and missing, and participates in negotiation at priority
+  above gzip.
+- Added the optional Zstandard encoder module (`Content-Encoding: zstd`)
+  using libzstd 1.4.0+, with `encoder!zstd!level` (default 3) validated
+  against ZSTD_minCLevel()/ZSTD_maxCLevel() at configuration load and
+  streaming loops draining all input/output for continue, flush and end.
+  Configure via `--with-zstd[=auto|yes|no|DIR]`; equal-q negotiation
+  prefers Brotli, then Zstandard, then gzip, then deflate.
+- Compression benchmarks and the tuning decision are recorded in
+  doc/dev_compression.txt: the flush-policy change improves ratio and
+  CPU time, system zlib remains the default, and zlib-ng compatibility
+  builds are evaluated through --with-zlib=DIR without adding a second
+  default dependency.
+- `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
+  responses (including identity and HEAD), merged with existing Vary
+  values, left untouched for `Vary: *` and upstream Content-Encoding, and
+  omitted for error, 204/205, no-encoder, no-encoding-handler and
+  Range/206 responses.  HEAD responses carry the same negotiated
+  `Content-Encoding` as GET (with no body); 304 responses carry `Vary`
+  without `Content-Encoding`, and 205 Reset Content is never encoded or
+  chunked.
+
 TLS
 ---
 
@@ -41,6 +104,33 @@ TLS
   loading as well.
 - The installed `cherokee/cryptor.h` layout is unchanged: the new
   server-wide TLS policy state is private to the libssl plugin.
+
+Streaming handler
+-----------------
+
+- Rewrote the streaming handler around HTTP byte ranges, time seek and
+  media-aware pacing. It serves the MOV/MP4 family (including
+  fragmented MP4), Matroska/WebM, Ogg, MP3, FLAC, WAV and AAC ADTS with
+  correct 206/416 `Content-Range` responses, `If-Range` and conditional
+  handling, and always emits identity encoding. Invalid, unsupported or
+  multi-range `Range` headers are ignored (200 full response); empty
+  list elements are ignored, zero-length suffixes answer 416, and a
+  suffix longer than the file answers 206 for the whole representation.
+- Added the `?t=seconds` time seek extension, mapped to a keyframe-aligned
+  byte offset. The legacy FLV `?start=` parameter and FLV support were
+  removed.
+- Added `rate_cap` (per-connection ceiling in bits/s), changed
+  `rate_boost` to an initial burst in seconds of media (0 for none),
+  set the `rate_factor` default to 1.1 and validated `rate_factor`
+  1.0-10.0, `rate_boost` 0-600 and `rate_cap` 0-2147483647. Invalid
+  values abort configuration. Pacing uses the connection limiter and
+  does not sleep worker threads.
+- The streaming handler now requires FFmpeg 5.1 or newer
+  (libavformat >= 59.27, libavcodec >= 59.37, libavutil >= 57.28), and
+  probes through a private pread AVIO with a bounded, thread-safe
+  positive/negative cache and strict demuxer/protocol restrictions.
+- Updated the admin streaming plugin and wizard for the new options,
+  defaults and supported extensions.
 
 Cherokee 1.3.0
 ==============

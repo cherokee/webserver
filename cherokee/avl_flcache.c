@@ -29,6 +29,7 @@
 #include "list.h"
 #include "util.h"
 #include "bogotime.h"
+#include "accept_encoding.h"
 
 #define ENTRIES "avl,flcache"
 
@@ -114,35 +115,6 @@ static int
 cmp_request (cherokee_avl_flcache_node_t *A,
              cherokee_avl_flcache_node_t *B)
 {
-	int                          re;
-	cherokee_connection_t       *conn;
-	cherokee_avl_flcache_node_t *node;
-	cherokee_boolean_t           invert;
-
-	/* Comparing against a cherokee_connection_t
-	 */
-	if (A->conn_ref || B->conn_ref) {
-		if (A->conn_ref) {
-			conn   = A->conn_ref;
-			node   = B;
-			invert = false;
-		} else {
-			conn = B->conn_ref;
-			node = A;
-			invert = true;
-		}
-
-		if (conn->request_original.len > 0) {
-			re = cherokee_buffer_case_cmp_buf (&conn->request_original, &node->request);
-		} else {
-			re = cherokee_buffer_case_cmp_buf (&conn->request, &node->request);
-		}
-
-		return (invert) ? -re : re;
-	}
-
-	/* Comparing two nodes
-	 */
 	return cherokee_buffer_case_cmp_buf (&A->request, &B->request);
 }
 
@@ -150,133 +122,13 @@ static int
 cmp_query_string (cherokee_avl_flcache_node_t *A,
                   cherokee_avl_flcache_node_t *B)
 {
-	int                          re;
-	cherokee_connection_t       *conn;
-	cherokee_avl_flcache_node_t *node;
-	cherokee_boolean_t           invert;
-
-	/* Comparing against a cherokee_connection_t
-	 */
-	if (A->conn_ref || B->conn_ref) {
-		if (A->conn_ref) {
-			conn   = A->conn_ref;
-			node   = B;
-			invert = false;
-		} else {
-			conn = B->conn_ref;
-			node = A;
-			invert = true;
-		}
-
-		if (conn->query_string_original.len > 0) {
-			re = cherokee_buffer_case_cmp_buf (&conn->query_string_original, &node->query_string);
-		} else {
-			re = cherokee_buffer_case_cmp_buf (&conn->query_string, &node->query_string);
-		}
-
-		return (invert) ? -re : re;
-	}
-
-	/* Comparing two nodes
-	 */
 	return cherokee_buffer_case_cmp_buf (&A->query_string, &B->query_string);
 }
 
 static int
 cmp_encoding (cherokee_avl_flcache_node_t *A,
-              cherokee_avl_flcache_node_t *B,
-              cherokee_boolean_t           skip_identity)
+              cherokee_avl_flcache_node_t *B)
 {
-	ret_t                        ret;
-	int                          re;
-	char                        *p;
-	cherokee_connection_t       *conn;
-	cherokee_avl_flcache_node_t *node;
-	cherokee_boolean_t           invert;
-	char                        *header      = NULL;
-	cuint_t                      header_len;
-
-	/* Comparing against a cherokee_connection_t
-	 */
-	if (A->conn_ref || B->conn_ref) {
-		if (A->conn_ref) {
-			conn   = A->conn_ref;
-			node   = B;
-			invert = false;
-		} else {
-			conn   = B->conn_ref;
-			node   = A;
-			invert = true;
-		}
-
-		/* No "Content-encoding:"
-		 */
-		ret = cherokee_header_get_known (&conn->header, header_accept_encoding, &header, &header_len);
-		if (ret != ret_ok) {
-			/* Node not encoded */
-			if (cherokee_buffer_is_empty (&node->content_encoding)) {
-				return 0;
-			}
-
-			/* Node encoded */
-			return (invert) ? 1 : -1;
-		}
-
-		/* For each entry of "Content-encoding:", Encoded node
-		 */
-		if (! cherokee_buffer_is_empty (&node->content_encoding)) {
-			while ((p = (char *) strsep (&header, ",")) != NULL) {
-				cuint_t len, total_len;
-
-				if (*p == '\0') {
-					*p = ',';
-					continue;
-				}
-
-				total_len = strlen(p);
-
-				/* Skip training CR, LF chars */
-				len = total_len;
-				while ((len > 1) && ((p[len -1] == '\r')||
-				                     (p[len -1] == '\n')))
-					len--;
-
-				/* Compare */
-				if (len <= 0) {
-					re = -1;
-				} else {
-					re = strncasecmp (p, node->content_encoding.buf,
-					                  MIN(len, node->content_encoding.len));
-				}
-
-				/* Restore original string */
-				p[total_len] = ',';
-
-				if (re == 0) {
-					/* Matched */
-					return 0;
-				}
-			}
-		}
-
-		/* Node isn't encoded.  Reject it during the preference pass
-		 * so an encoded variant is tried first; the lookup records it
-		 * as the identity fallback if no encoded variant matches.
-		 */
-		if (cherokee_buffer_is_empty (&node->content_encoding)) {
-			if (skip_identity) {
-				return (invert) ? -1 : 1;
-			}
-			return 0;
-		}
-
-		/* Not supported
-		 */
-		return (invert) ? 1 : -1;
-	}
-
-	/* Comparing two nodes
-	 */
 	return cherokee_buffer_case_cmp_buf (&A->content_encoding, &B->content_encoding);
 }
 
@@ -317,13 +169,14 @@ node_cmp (cherokee_avl_flcache_node_t *A,
 
 	/* 2.- Encoding
 	 */
-	re = cmp_encoding (A, B, false);
+	re = cmp_encoding (A, B);
 	if (re != 0) {
 		return re;
 	}
 
 	return 0;
 }
+
 
 static int
 node_is_empty (cherokee_avl_flcache_node_t *key)
@@ -393,70 +246,169 @@ cherokee_avl_flcache_add (cherokee_avl_flcache_t       *avl,
 }
 
 
+typedef struct {
+	cherokee_header_t           *header;
+	cherokee_avl_flcache_node_t *best_encoded;
+	cherokee_avl_flcache_node_t *identity;
+	int                          best_quality;
+	int                          best_priority;
+} flcache_lookup_t;
+
+
+static int
+node_compare_key (cherokee_avl_flcache_node_t *node,
+                  cherokee_buffer_t           *request,
+                  cherokee_buffer_t           *query_string)
+{
+	int re;
+
+	re = cherokee_buffer_case_cmp_buf (&node->request, request);
+	if (re != 0) {
+		return re;
+	}
+
+	return cherokee_buffer_case_cmp_buf (&node->query_string, query_string);
+}
+
+
+static void
+evaluate_cached_node (cherokee_avl_flcache_node_t *node,
+                      flcache_lookup_t            *ctx)
+{
+	const char *coding;
+	cuint_t     coding_len;
+	int         quality;
+	int         priority;
+
+	if (cherokee_buffer_is_empty (&node->content_encoding)) {
+		ctx->identity = node;
+		return;
+	}
+
+	coding     = node->content_encoding.buf;
+	coding_len = node->content_encoding.len;
+
+	/* Ignore optional surrounding whitespace on stored names. */
+	while ((coding_len > 0) && ((*coding == ' ') || (*coding == '\t'))) {
+		coding++;
+		coding_len--;
+	}
+	while ((coding_len > 0) &&
+	       ((coding[coding_len - 1] == ' ') || (coding[coding_len - 1] == '\t')))
+	{
+		coding_len--;
+	}
+
+	if (coding_len == 0) {
+		ctx->identity = node;
+		return;
+	}
+
+	quality = cherokee_accept_encoding_quality (ctx->header, coding, coding_len);
+	if (quality <= 0) {
+		return;
+	}
+
+	priority = cherokee_accept_encoding_coding_priority (coding, coding_len);
+
+	if ((ctx->best_encoded == NULL) ||
+	    (quality > ctx->best_quality) ||
+	    ((quality == ctx->best_quality) && (priority > ctx->best_priority)))
+	{
+		ctx->best_encoded  = node;
+		ctx->best_quality  = quality;
+		ctx->best_priority = priority;
+	}
+}
+
+
+/* Visit only the contiguous (request, query_string) group in tree
+ * order.  Subtrees outside the key are pruned, so the cost is
+ * O(log n + k) where k is the number of cached encodings for the URL
+ * (bounded by the configured encoder set).
+ */
+static void
+collect_request_group (cherokee_avl_generic_node_t *generic,
+                       cherokee_buffer_t           *request,
+                       cherokee_buffer_t           *query_string,
+                       flcache_lookup_t            *ctx)
+{
+	cherokee_avl_flcache_node_t *node;
+	int                          re;
+
+	if (generic == NULL) {
+		return;
+	}
+
+	node = AVL_FLCACHE_NODE(generic);
+	re   = node_compare_key (node, request, query_string);
+
+	if (re < 0) {
+		if (generic->right_child) {
+			collect_request_group (generic->right, request, query_string, ctx);
+		}
+		return;
+	}
+	if (re > 0) {
+		if (generic->left_child) {
+			collect_request_group (generic->left, request, query_string, ctx);
+		}
+		return;
+	}
+
+	if (generic->left_child) {
+		collect_request_group (generic->left, request, query_string, ctx);
+	}
+	evaluate_cached_node (node, ctx);
+	if (generic->right_child) {
+		collect_request_group (generic->right, request, query_string, ctx);
+	}
+}
+
+
 ret_t
 cherokee_avl_flcache_get (cherokee_avl_flcache_t       *avl,
                           cherokee_connection_t        *conn,
                           cherokee_avl_flcache_node_t **node)
 {
 	ret_t                        ret;
-	cherokee_avl_flcache_node_t  tmp;
-	cherokee_avl_flcache_node_t *fallback = NULL;
-	cherokee_avl_generic_node_t *cur;
+	flcache_lookup_t             ctx;
+	cherokee_buffer_t           *request;
+	cherokee_buffer_t           *query_string;
+	cherokee_avl_flcache_node_t *chosen = NULL;
 
-	tmp.conn_ref = conn;
-	ret = ret_not_found;
+	request = (conn->request_original.len > 0) ?
+	          &conn->request_original : &conn->request;
+	query_string = (conn->query_string_original.len > 0) ?
+	               &conn->query_string_original : &conn->query_string;
+
+	memset (&ctx, 0, sizeof (ctx));
+	ctx.header        = &conn->header;
+	ctx.best_priority = -1;
 
 	CHEROKEE_RWLOCK_READER (&avl->base_rwlock);
 
-	/* Walk the tree once.  A strict encoding comparison rejects
-	 * unencoded nodes while searching for an encoded variant, but
-	 * remembers the first matching identity node as a fallback.
-	 */
-	cur = AVL_GENERIC(avl)->root;
-	while (cur != NULL) {
-		cherokee_avl_flcache_node_t *cand = AVL_FLCACHE_NODE(cur);
-		int                          re;
+	collect_request_group (AVL_GENERIC(avl)->root,
+	                       request, query_string, &ctx);
 
-		re = cmp_request_query (&tmp, cand);
-		if (re == 0) {
-			re = cmp_encoding (&tmp, cand, true);
-			if (re == 0) {
-				if (node != NULL) {
-					*node = cand;
-				}
-				ret = ret_ok;
-				break;
-			}
-			if ((fallback == NULL) &&
-			    cherokee_buffer_is_empty (&cand->content_encoding)) {
-				fallback = cand;
-			}
-		}
-
-		if (re < 0) {
-			if (! cur->left_child) {
-				break;
-			}
-			cur = cur->left;
-		} else {
-			if (! cur->right_child) {
-				break;
-			}
-			cur = cur->right;
-		}
+	if (ctx.best_encoded != NULL) {
+		chosen = ctx.best_encoded;
+	} else {
+		chosen = ctx.identity;
 	}
 
-	if ((ret != ret_ok) && (fallback != NULL)) {
+	if (chosen != NULL) {
 		if (node != NULL) {
-			*node = fallback;
+			*node = chosen;
 		}
 		ret = ret_ok;
+	} else {
+		ret = ret_not_found;
 	}
 
 	CHEROKEE_RWLOCK_UNLOCK (&avl->base_rwlock);
 	return ret;
 }
-
 
 static ret_t
 del_list_of_entries (cherokee_avl_flcache_t *avl,

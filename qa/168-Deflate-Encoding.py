@@ -36,6 +36,9 @@ class Test (TestBase):
             return -1
         return 0
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         self.Mkdir (www, "deflate1")
         self.WriteFile (www, "deflate1/file.txt", 0o444, MAGIC)

@@ -58,6 +58,8 @@ typedef struct {
 
 	cherokee_boolean_t     using_sendfile;
 	cherokee_boolean_t     not_modified;
+	cherokee_boolean_t     bypass_iocache;
+	cherokee_boolean_t     disable_sendfile;
 } cherokee_handler_file_t;
 
 

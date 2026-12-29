@@ -24,7 +24,6 @@
 
 #include "common-internal.h"
 
-#include "crc32.h"
 #include "encoder_gzip.h"
 #include "plugin_loader.h"
 #include "connection-protected.h"
@@ -38,41 +37,11 @@
  */
 PLUGIN_INFO_ENCODER_EASIEST_INIT (gzip);
 
-/* Specs:
- * GZIP file format specification version 4.3:
- * RFC-1952: http://www.ietf.org/rfc/rfc1952.txt
- */
-
-/* Links:
- * http://leknor.com/code/php/class.gzip_encode.php.txt
- */
-/* Some operating systems
- */
+/* Some operating systems for the gzip header */
 enum {
-	OS_FAT       =   0,
-	OS_UNIX      =   3,
-	OS_OS2       =   6,
-	OS_MACINTOSH =   7,
-	OS_NTFS      =  11,
-	OS_UNKNOWN   = 255
+	OS_UNIX = 3
 };
 
-
-#define gzip_header_len 10
-static unsigned char gzip_header[gzip_header_len] = {
-	0x1F, 0x8B,   /* 16 bits: IDentification     */
-	Z_DEFLATED,   /*  b bits: Compression Method */
-	0,            /*  8 bits: FLags              */
-	0, 0, 0, 0,   /* 32 bits: Modification TIME  */
-	0,            /*  8 bits: Extra Flags        */
-	OS_UNIX       /*  8 bits: Operating System   */
-};
-
-/* GZIP
- * ====
- * gzip_header (10 bytes) + [gzip_encoder_content] + crc32 (4 bytes) + length (4 bytes)
- *
- */
 
 static ret_t
 props_free (cherokee_encoder_gzip_t *props)
@@ -104,13 +73,22 @@ cherokee_encoder_gzip_configure (cherokee_config_node_t   *config,
 	}
 
 	props = PROP_GZIP(*_props);
+	props->base.priority = CHEROKEE_ENCODER_PRIORITY_GZIP;
 
 	cherokee_config_node_foreach (i, config) {
 		cherokee_config_node_t *subconf = CONFIG_NODE(i);
 
 		if (equal_buf_str (&subconf->key, "compression_level")) {
+			if (subconf->val.len == 0) {
+				continue;
+			}
 			ret = cherokee_atoi (subconf->val.buf, &props->compression_level);
-			if (unlikely (ret != ret_ok)) {
+			if (unlikely ((ret != ret_ok) ||
+			              (props->compression_level < 0) ||
+			              (props->compression_level > 9)))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_ENCODER_BAD_LEVEL,
+				           subconf->val.buf ? subconf->val.buf : "");
 				return ret_error;
 			}
 
@@ -130,7 +108,6 @@ ret_t
 cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
                            cherokee_encoder_props_t  *props)
 {
-	cuint_t workspacesize;
 	CHEROKEE_NEW_STRUCT (n, encoder_gzip);
 
 	/* Init
@@ -141,24 +118,18 @@ cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
 	MODULE(n)->free         = (module_func_free_t) cherokee_encoder_gzip_free;
 	ENCODER(n)->add_headers = (encoder_func_add_headers_t) cherokee_encoder_gzip_add_headers;
 	ENCODER(n)->encode      = (encoder_func_encode_t) cherokee_encoder_gzip_encode;
+	ENCODER(n)->sync_flush  = (encoder_func_sync_flush_t) cherokee_encoder_gzip_sync_flush;
 	ENCODER(n)->flush       = (encoder_func_flush_t) cherokee_encoder_gzip_flush;
 
 	/* More stuff
 	 */
-	n->size       = 0;
-	n->crc32      = 0;
-	n->add_header = true;
-
-	workspacesize = zlib_deflate_workspacesize();
-
-	n->workspace = malloc (workspacesize);
-	if (unlikely (n->workspace == NULL)) {
-		free (n);
-		return ret_nomem;
-	}
-
-	memset (n->workspace, 0, workspacesize);
 	memset (&n->stream, 0, sizeof(z_stream));
+	memset (&n->gzheader, 0, sizeof(gz_header));
+	n->gzheader.os  = OS_UNIX;
+	n->gzheader.time = 0;
+	n->gzheader.done = 0;
+	n->initialized  = false;
+	n->ended        = false;
 
 	/* Return the object
 	 */
@@ -170,8 +141,9 @@ cherokee_encoder_gzip_new (cherokee_encoder_gzip_t  **encoder,
 ret_t
 cherokee_encoder_gzip_free (cherokee_encoder_gzip_t *encoder)
 {
-	if (encoder->workspace != NULL) {
-		free (encoder->workspace);
+	if (encoder->initialized && (! encoder->ended)) {
+		deflateEnd (&encoder->stream);
+		encoder->ended = true;
 	}
 
 	free (encoder);
@@ -183,13 +155,15 @@ ret_t
 cherokee_encoder_gzip_add_headers (cherokee_encoder_gzip_t *encoder,
                                    cherokee_buffer_t       *buf)
 {
+	ret_t ret;
+
 	UNUSED(encoder);
 
-	cherokee_buffer_ensure_addlen (buf, 50);
-	cherokee_buffer_add_str (buf, "Content-Encoding: gzip"CRLF);
-	cherokee_buffer_add_str (buf, "Vary: Accept-Encoding"CRLF);
+	ret = cherokee_buffer_ensure_addlen (buf, 50);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
-	return ret_ok;
+	return cherokee_buffer_add_str (buf, "Content-Encoding: gzip"CRLF);
 }
 
 
@@ -245,7 +219,7 @@ cherokee_encoder_gzip_init (cherokee_encoder_gzip_t *encoder,
                             cherokee_connection_t   *conn)
 {
 	int       err;
-	z_stream *z    = &encoder->stream;
+	z_stream *z = &encoder->stream;
 
 	/* Disable GZip for IE 1-6 clients
 	 */
@@ -256,48 +230,39 @@ cherokee_encoder_gzip_init (cherokee_encoder_gzip_t *encoder,
 		}
 	}
 
-	/* Set the workspace
+	/* Use zlib's gzip wrapper.  The persistent gz_header must stay
+	 * alive until deflateEnd() is called.
 	 */
-	z->workspace = encoder->workspace;
-
-	/* Comment from the PHP source code:
-	 * windowBits is passed < 0 to suppress zlib header & trailer
-	 */
-	err = zlib_deflateInit2 (z,
-	                         ENC_GZIP_PROP(encoder)->compression_level,
-	                         Z_DEFLATED,
-	                         -MAX_WBITS,
-	                         MAX_MEM_LEVEL,
-	                         Z_DEFAULT_STRATEGY);
-
+	err = deflateInit2 (z,
+	                    ENC_GZIP_PROP(encoder)->compression_level,
+	                    Z_DEFLATED,
+	                    15 + 16,
+	                    MAX_MEM_LEVEL,
+	                    Z_DEFAULT_STRATEGY);
 	if (err != Z_OK) {
 		LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEINIT2,
 		           get_gzip_error_string(err));
 
+		deflateEnd (z);
+		encoder->ended = true;
 		return ret_error;
 	}
 
+	err = deflateSetHeader (z, &encoder->gzheader);
+	if (err != Z_OK) {
+		LOG_ERROR (CHEROKEE_ERROR_ENCODER_HEADER,
+		           get_gzip_error_string(err));
+
+		deflateEnd (z);
+		encoder->ended = true;
+		return ret_error;
+	}
+
+	encoder->initialized = true;
 	return ret_ok;
 }
 
 
-
-/* "A gzip file consists of a series of "members" (compressed data
- *  sets).  The format of each member is specified in the following
- *  section.  The members simply appear one after another in the file,
- *  with no additional information before, between, or after them."
- *
- * The step() method build a "member":
- */
-
-/* From OpenSSH:
- * Compresses the contents of input_buffer into output_buffer.  All packets
- * compressed using this function will form a single compressed data stream;
- * however, data will be flushed at the end of every call so that each
- * output_buffer can be decompressed independently (but in the appropriate
- * order since they together form a single compression stream) by the
- * receiver.  This appends the compressed data to the output buffer.
- */
 static ret_t
 do_encode (cherokee_encoder_gzip_t *encoder,
            cherokee_buffer_t       *in,
@@ -305,73 +270,80 @@ do_encode (cherokee_encoder_gzip_t *encoder,
            int                      flush)
 {
 	int       err;
-	cchar_t   buf[DEFAULT_READ_SIZE];
-	z_stream *z = &encoder->stream;
+	uInt      produced;
+	ret_t     ret;
+	z_stream *z    = &encoder->stream;
 
-	/* Update crc32 and size if needed
-	 */
-	if (in->len <= 0) {
-		if (flush != Z_FINISH)
-			return ret_ok;
-
-		z->avail_in = 0;
-		z->next_in  = NULL;
-	} else {
-		z->avail_in = in->len;
-		z->next_in  = (void *)in->buf;
-
-		encoder->size += in->len;
-		encoder->crc32 = crc32_partial_sz (encoder->crc32, in->buf, in->len);
+	if (encoder->ended) {
+		return (in->len > 0) ? ret_error : ret_ok;
 	}
 
-	/* Add the GZip header:
-	 * +---+---+---+---+---+---+---+---+---+---+
-	 * |ID1|ID2|CM |FLG|     MTIME     |XFL|OS |
-	 * +---+---+---+---+---+---+---+---+---+---+
-	 */
-	if (encoder->add_header) {
-		cherokee_buffer_add (out, (const char *)gzip_header, gzip_header_len);
-		encoder->add_header = false;
+	if ((size_t)in->len > (size_t)UINT_MAX) {
+		return ret_error;
 	}
 
-	/* Compress it
-	 */
-	do {
-		/* Set up fixed-size output buffer.
-		 */
+	z->next_in  = (Byte *)in->buf;
+	z->avail_in = (uInt)in->len;
+
+	for (;;) {
+		cchar_t buf[DEFAULT_READ_SIZE];
+
 		z->next_out  = (Byte *)buf;
 		z->avail_out = sizeof(buf);
 
-		err = zlib_deflate (z, flush);
+		err = deflate (z, flush);
+		produced = sizeof(buf) - z->avail_out;
 
-		switch (err) {
-		case Z_OK:
-			cherokee_buffer_add (out, buf, sizeof(buf) - z->avail_out);
-			break;
-		case Z_STREAM_END:
-			err = zlib_deflateEnd (z);
+		if (produced > 0) {
+			ret = cherokee_buffer_add (out, buf, produced);
+			if (unlikely (ret != ret_ok)) {
+				deflateEnd (z);
+				encoder->ended = true;
+				return ret;
+			}
+		}
+
+		if (err == Z_STREAM_END) {
+			err = deflateEnd (z);
+			encoder->ended = true;
 			if (err != Z_OK) {
 				LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEEND,
 				           get_gzip_error_string(err));
-
 				return ret_error;
 			}
+			return ret_ok;
+		}
 
-			cherokee_buffer_add (out, buf, sizeof(buf) - z->avail_out);
-			break;
-		default:
+		if (unlikely ((err != Z_OK) && (err != Z_BUF_ERROR))) {
 			LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATE,
 			           get_gzip_error_string(err), z->avail_in);
 
-			zlib_deflateEnd (z);
+			deflateEnd (z);
+			encoder->ended = true;
 			return ret_error;
 		}
 
-	} while (z->avail_out == 0);
+		if (flush == Z_FINISH) {
+			if ((err == Z_BUF_ERROR) && (produced == 0)) {
+				LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATE,
+				           get_gzip_error_string(err), z->avail_in);
 
-	return ret_ok;
+				deflateEnd (z);
+				encoder->ended = true;
+				return ret_error;
+			}
+			continue;
+		}
+
+		if ((err == Z_BUF_ERROR) && (produced == 0)) {
+			return ret_ok;
+		}
+
+		if ((z->avail_out != 0) && (z->avail_in == 0)) {
+			return ret_ok;
+		}
+	}
 }
-
 
 
 ret_t
@@ -379,41 +351,21 @@ cherokee_encoder_gzip_encode (cherokee_encoder_gzip_t *encoder,
                               cherokee_buffer_t       *in,
                               cherokee_buffer_t       *out)
 {
-	return do_encode (encoder, in, out, Z_PARTIAL_FLUSH);
+	return do_encode (encoder, in, out, Z_NO_FLUSH);
 }
 
 ret_t
-cherokee_encoder_gzip_flush (cherokee_encoder_gzip_t *encoder, cherokee_buffer_t *in, cherokee_buffer_t *out)
+cherokee_encoder_gzip_sync_flush (cherokee_encoder_gzip_t *encoder,
+                                  cherokee_buffer_t       *in,
+                                  cherokee_buffer_t       *out)
 {
-	ret_t ret;
-	char  footer[8];
-
-	ret = do_encode (encoder, in, out, Z_FINISH);
-	if (unlikely (ret != ret_ok)) {
-		return ret;
-	}
-
-	/* Add the ending:
-	 * +---+---+---+---+---+---+---+---+
-	 * |     CRC32     |     ISIZE     |
-	 * +---+---+---+---+---+---+---+---+
-	 */
-	footer[0] = (char)  encoder->crc32        & 0xFF;
-	footer[1] = (char) (encoder->crc32 >> 8)  & 0xFF;
-	footer[2] = (char) (encoder->crc32 >> 16) & 0xFF;
-	footer[3] = (char) (encoder->crc32 >> 24) & 0xFF;
-
-	footer[4] = (char)  encoder->size         & 0xFF;
-	footer[5] = (char) (encoder->size >> 8)   & 0xFF;
-	footer[6] = (char) (encoder->size >> 16)  & 0xFF;
-	footer[7] = (char) (encoder->size >> 24)  & 0xFF;
-
-	cherokee_buffer_add (out, footer, 8);
-
-#if 0
-	cherokee_buffer_print_debug (out, -1);
-#endif
-
-	return ret_ok;
+	return do_encode (encoder, in, out, Z_SYNC_FLUSH);
 }
 
+ret_t
+cherokee_encoder_gzip_flush (cherokee_encoder_gzip_t *encoder,
+                             cherokee_buffer_t       *in,
+                             cherokee_buffer_t       *out)
+{
+	return do_encode (encoder, in, out, Z_FINISH);
+}

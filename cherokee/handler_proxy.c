@@ -1557,7 +1557,10 @@ parse_server_header (cherokee_handler_proxy_t *hdl,
 	if (conn->encoder_new_func) {
 		ret = cherokee_connection_instance_encoder (conn);
 		if (ret == ret_ok) {
-			cherokee_encoder_add_headers (conn->encoder, buf_out);
+			ret = cherokee_encoder_add_headers (conn->encoder, buf_out);
+			if (unlikely (ret != ret_ok)) {
+				return ret;
+			}
 		}
 	}
 

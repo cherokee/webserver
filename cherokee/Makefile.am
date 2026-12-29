@@ -40,14 +40,6 @@ post_report.deps
 #
 # External sources
 #
-zlib_src =     \
-zlib/deflate.c \
-zlib/deftree.c \
-zlib/defutil.h \
-zlib/zconf.h   \
-zlib/zlib.h    \
-zlib/zutil.h
-
 pcre_src = \
 pcre/ucp.h \
 pcre/pcre.h \
@@ -840,7 +832,9 @@ endif
 #
 handler_streaming = \
 handler_streaming.c \
-handler_streaming.h
+handler_streaming.h \
+media.c \
+media.h
 
 libplugin_streaming_la_LDFLAGS = $(module_ldflags)
 libplugin_streaming_la_SOURCES = $(handler_streaming)
@@ -922,34 +916,92 @@ endif
 #
 # Encoder GZip
 #
+if HAVE_ZLIB
 encoder_gzip = \
 encoder_gzip.h \
 encoder_gzip.c
 
 libplugin_gzip_la_LDFLAGS = $(module_ldflags)
 libplugin_gzip_la_SOURCES = $(encoder_gzip)
+libplugin_gzip_la_CFLAGS  = $(ZLIB_CFLAGS)
+libplugin_gzip_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_GZIP
-static_encoder_gzip_src = $(encoder_gzip)
+static_encoder_gzip_src   = $(encoder_gzip)
+static_encoder_gzip_lib   = $(ZLIB_LIBS)
+static_encoder_gzip_flags = $(ZLIB_CFLAGS)
 else
 dynamic_encoder_gzip_lib = libplugin_gzip.la
+endif
 endif
 
 
 #
 # Encoder Deflate
 #
+if HAVE_ZLIB
 encoder_deflate = \
 encoder_deflate.h \
 encoder_deflate.c
 
 libplugin_deflate_la_LDFLAGS = $(module_ldflags)
 libplugin_deflate_la_SOURCES = $(encoder_deflate)
+libplugin_deflate_la_CFLAGS  = $(ZLIB_CFLAGS)
+libplugin_deflate_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_DEFLATE
-static_encoder_deflate_src = $(encoder_deflate)
+static_encoder_deflate_src   = $(encoder_deflate)
+static_encoder_deflate_lib   = $(ZLIB_LIBS)
+static_encoder_deflate_flags = $(ZLIB_CFLAGS)
 else
 dynamic_encoder_deflate_lib = libplugin_deflate.la
+endif
+endif
+
+
+#
+# Encoder Brotli
+#
+if HAVE_BROTLI
+encoder_brotli = \
+encoder_brotli.h \
+encoder_brotli.c
+
+libplugin_brotli_la_LDFLAGS = $(module_ldflags)
+libplugin_brotli_la_SOURCES = $(encoder_brotli)
+libplugin_brotli_la_CFLAGS  = $(BROTLI_CFLAGS)
+libplugin_brotli_la_LIBADD  = $(BROTLI_LIBS)
+
+if STATIC_ENCODER_BROTLI
+static_encoder_brotli_src   = $(encoder_brotli)
+static_encoder_brotli_lib   = $(BROTLI_LIBS)
+static_encoder_brotli_flags = $(BROTLI_CFLAGS)
+else
+dynamic_encoder_brotli_lib = libplugin_brotli.la
+endif
+endif
+
+
+#
+# Encoder Zstandard
+#
+if HAVE_ZSTD
+encoder_zstd = \
+encoder_zstd.h \
+encoder_zstd.c
+
+libplugin_zstd_la_LDFLAGS = $(module_ldflags)
+libplugin_zstd_la_SOURCES = $(encoder_zstd)
+libplugin_zstd_la_CFLAGS  = $(ZSTD_CFLAGS)
+libplugin_zstd_la_LIBADD  = $(ZSTD_LIBS)
+
+if STATIC_ENCODER_ZSTD
+static_encoder_zstd_src   = $(encoder_zstd)
+static_encoder_zstd_lib   = $(ZSTD_LIBS)
+static_encoder_zstd_flags = $(ZSTD_CFLAGS)
+else
+dynamic_encoder_zstd_lib = libplugin_zstd.la
+endif
 endif
 
 
@@ -1263,7 +1315,11 @@ $(static_rule_geoip_flags) \
 $(static_cryptor_libssl_flags) \
 $(LIBSSL_CFLAGS) \
 $(static_handler_dbslayer_flags) \
-$(static_handler_streaming_flags)
+$(static_handler_streaming_flags) \
+$(static_encoder_gzip_flags) \
+$(static_encoder_deflate_flags) \
+$(static_encoder_brotli_flags) \
+$(static_encoder_zstd_flags)
 
 libcherokee_server_la_LIBADD = \
 $(PTHREAD_LIBS) \
@@ -1276,6 +1332,10 @@ $(static_validator_mysql_lib) \
 $(static_client_lib) \
 $(static_handler_dbslayer_lib) \
 $(static_handler_streaming_lib) \
+$(static_encoder_gzip_lib) \
+$(static_encoder_deflate_lib) \
+$(static_encoder_brotli_lib) \
+$(static_encoder_zstd_lib) \
 $(static_cryptor_libssl_lib) \
 $(LIBSSL_LIBS) \
 libcherokee-base.la
@@ -1303,7 +1363,6 @@ endif
 
 
 libcherokee_base_la_SOURCES = \
-$(zlib_src) \
 $(internal_pcre_src) \
 $(internal_getopt_src) \
 $(poll_poll_src) \
@@ -1381,6 +1440,8 @@ dtm.c \
 header.h \
 header-protected.h \
 header.c \
+accept_encoding.h \
+accept_encoding.c \
 access.h \
 access.c \
 regex.h \
@@ -1573,6 +1634,8 @@ $(static_logger_combined_src) \
 \
 $(static_encoder_gzip_src) \
 $(static_encoder_deflate_src) \
+$(static_encoder_brotli_src) \
+$(static_encoder_zstd_src) \
 \
 $(static_validator_pam_src) \
 $(static_validator_ldap_src) \
@@ -1785,6 +1848,8 @@ $(dynamic_handler_dbslayer_lib) \
 $(dynamic_handler_admin_lib) \
 $(dynamic_encoder_gzip_lib) \
 $(dynamic_encoder_deflate_lib) \
+$(dynamic_encoder_brotli_lib) \
+$(dynamic_encoder_zstd_lib) \
 $(dynamic_logger_ncsa_lib) \
 $(dynamic_logger_custom_lib) \
 $(dynamic_logger_combined_lib) \

@@ -1,0 +1,42 @@
+= Encoder: Zstandard
+
+[role="breadcrumb"]
+link:index.html[Index] -> link:modules.html[Modules] -> link:modules_encoders.html[Encoders]
+
+Zstandard is a fast general-purpose lossless compression algorithm
+exposed as the `zstd` encoder module.  It sends `Content-Encoding: zstd`
+and uses the streaming API from `libzstd` (`ZSTD_compressStream2`) with
+the same flush policy as the other encoders.
+
+The module is optional.  Configure detects `libzstd` 1.4.0 or newer
+through pkg-config or a header/link probe;
+`--with-zstd[=auto|yes|no|DIR]` selects or refuses it.  A missing
+auto-detected library disables the module with a warning, while an
+explicit request that cannot be satisfied fails configure.  The
+`--without-zstd` build omits the module.
+
+For example:
+
+----
+$ wget -q -O - --header="Accept-Encoding: zstd" \
+  http://localhost/example.html | zstd -dc -
+----
+
+[[parameters]]
+== Parameters
+
+[cols="26%,14%,60%",options="header"]
+|====================================================================
+|Parameter                 |Type   |Description
+|`encoder!level`           |Number |Zstandard compression level, default 3; validated at configuration load against ZSTD_minCLevel() and ZSTD_maxCLevel()
+|====================================================================
+
+The encoder does not enable frame checksums and does not pledge a source
+size, so unknown-length streaming responses are valid frames.
+
+`Vary: Accept-Encoding` is added by the server for eligible negotiable
+responses (including identity responses and HEAD), and HEAD responses
+carry the same negotiated `Content-Encoding: zstd` as GET; 304 responses
+carry `Vary` without `Content-Encoding`.  The module only emits
+`Content-Encoding: zstd`.  Range/206 responses are served identity and do
+not advertise encoding negotiation.

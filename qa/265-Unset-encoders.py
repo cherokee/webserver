@@ -22,5 +22,8 @@ class Test (TestBase):
         self.conf              = CONF
         self.expected_error    = 200
 
+    def Precondition (self):
+        return HAVE_ZLIB
+
     def Prepare (self, www):
         self.Mkdir (www, DIR)

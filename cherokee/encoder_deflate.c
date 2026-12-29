@@ -61,13 +61,22 @@ cherokee_encoder_deflate_configure (cherokee_config_node_t   *config,
 	}
 
 	props = PROP_DEFLATE(*_props);
+	props->base.priority = CHEROKEE_ENCODER_PRIORITY_DEFLATE;
 
 	cherokee_config_node_foreach (i, config) {
 		cherokee_config_node_t *subconf = CONFIG_NODE(i);
 
 		if (equal_buf_str (&subconf->key, "compression_level")) {
+			if (subconf->val.len == 0) {
+				continue;
+			}
 			ret = cherokee_atoi (subconf->val.buf, &props->compression_level);
-			if (unlikely (ret != ret_ok)) {
+			if (unlikely ((ret != ret_ok) ||
+			              (props->compression_level < 0) ||
+			              (props->compression_level > 9)))
+			{
+				LOG_ERROR (CHEROKEE_ERROR_ENCODER_BAD_LEVEL,
+				           subconf->val.buf ? subconf->val.buf : "");
 				return ret_error;
 			}
 		}
@@ -81,7 +90,6 @@ ret_t
 cherokee_encoder_deflate_new (cherokee_encoder_deflate_t **encoder,
                               cherokee_encoder_props_t    *props)
 {
-	cuint_t workspacesize;
 	CHEROKEE_NEW_STRUCT (n, encoder_deflate);
 
 	/* Init
@@ -92,20 +100,14 @@ cherokee_encoder_deflate_new (cherokee_encoder_deflate_t **encoder,
 	MODULE(n)->free         = (module_func_free_t) cherokee_encoder_deflate_free;
 	ENCODER(n)->add_headers = (encoder_func_add_headers_t) cherokee_encoder_deflate_add_headers;
 	ENCODER(n)->encode      = (encoder_func_encode_t) cherokee_encoder_deflate_encode;
+	ENCODER(n)->sync_flush  = (encoder_func_sync_flush_t) cherokee_encoder_deflate_sync_flush;
 	ENCODER(n)->flush       = (encoder_func_flush_t) cherokee_encoder_deflate_flush;
 
 	/* More stuff
 	 */
-	workspacesize = zlib_deflate_workspacesize();
-
-	n->workspace = malloc (workspacesize);
-	if (unlikely (n->workspace == NULL)) {
-		free (n);
-		return ret_nomem;
-	}
-
-	memset (n->workspace, 0, workspacesize);
 	memset (&n->stream, 0, sizeof(z_stream));
+	n->initialized = false;
+	n->ended       = false;
 
 	/* Return the object
 	 */
@@ -117,8 +119,9 @@ cherokee_encoder_deflate_new (cherokee_encoder_deflate_t **encoder,
 ret_t
 cherokee_encoder_deflate_free (cherokee_encoder_deflate_t *encoder)
 {
-	if (encoder->workspace != NULL) {
-		free (encoder->workspace);
+	if (encoder->initialized && (! encoder->ended)) {
+		deflateEnd (&encoder->stream);
+		encoder->ended = true;
 	}
 
 	free (encoder);
@@ -128,15 +131,17 @@ cherokee_encoder_deflate_free (cherokee_encoder_deflate_t *encoder)
 
 ret_t
 cherokee_encoder_deflate_add_headers (cherokee_encoder_deflate_t *encoder,
-                                   cherokee_buffer_t       *buf)
+                                      cherokee_buffer_t          *buf)
 {
+	ret_t ret;
+
 	UNUSED(encoder);
 
-	cherokee_buffer_ensure_addlen (buf, 50);
-	cherokee_buffer_add_str (buf, "Content-Encoding: deflate"CRLF);
-	cherokee_buffer_add_str (buf, "Vary: Accept-Encoding"CRLF);
+	ret = cherokee_buffer_ensure_addlen (buf, 50);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
-	return ret_ok;
+	return cherokee_buffer_add_str (buf, "Content-Encoding: deflate"CRLF);
 }
 
 
@@ -168,26 +173,26 @@ cherokee_encoder_deflate_init (cherokee_encoder_deflate_t *encoder,
 
 	UNUSED (conn);
 
-	/* Set the workspace
+	/* Raw DEFLATE (-MAX_WBITS) keeps existing Content-Encoding:
+	 * deflate wire compatibility; switching to the zlib wrapper is a
+	 * separate compatibility decision.
 	 */
-	z->workspace = encoder->workspace;
-
-	/* -MAX_WBITS: suppresses zlib header & trailer
-	 */
-	err = zlib_deflateInit2 (z,
-	                         ENC_DEFLATE_PROP(encoder)->compression_level,
-	                         Z_DEFLATED,
-	                         -MAX_WBITS,
-	                         MAX_MEM_LEVEL,
-	                         Z_DEFAULT_STRATEGY);
-
+	err = deflateInit2 (z,
+	                    ENC_DEFLATE_PROP(encoder)->compression_level,
+	                    Z_DEFLATED,
+	                    -MAX_WBITS,
+	                    MAX_MEM_LEVEL,
+	                    Z_DEFAULT_STRATEGY);
 	if (err != Z_OK) {
 		LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEINIT2,
 		           get_deflate_error_string(err));
 
+		deflateEnd (z);
+		encoder->ended = true;
 		return ret_error;
 	}
 
+	encoder->initialized = true;
 	return ret_ok;
 }
 
@@ -199,56 +204,79 @@ do_encode (cherokee_encoder_deflate_t *encoder,
            int                         flush)
 {
 	int       err;
-	cchar_t   buf[DEFAULT_READ_SIZE];
-	z_stream *z = &encoder->stream;
+	uInt      produced;
+	ret_t     ret;
+	z_stream *z    = &encoder->stream;
 
-	/* Check size
-	 */
-	if (in->len <= 0) {
-		if (flush != Z_FINISH)
-			return ret_ok;
-
-		z->avail_in = 0;
-		z->next_in  = NULL;
-	} else {
-		z->avail_in = in->len;
-		z->next_in  = (void *)in->buf;
+	if (encoder->ended) {
+		return (in->len > 0) ? ret_error : ret_ok;
 	}
 
-	/* Compress it
-	 */
-	do {
-		/* Set up fixed-size output buffer.
-		 */
+	if ((size_t)in->len > (size_t)UINT_MAX) {
+		return ret_error;
+	}
+
+	z->next_in  = (Byte *)in->buf;
+	z->avail_in = (uInt)in->len;
+
+	for (;;) {
+		cchar_t buf[DEFAULT_READ_SIZE];
+
 		z->next_out  = (Byte *)buf;
 		z->avail_out = sizeof(buf);
 
-		err = zlib_deflate (z, flush);
+		err = deflate (z, flush);
+		produced = sizeof(buf) - z->avail_out;
 
-		switch (err) {
-		case Z_OK:
-			cherokee_buffer_add (out, buf, sizeof(buf) - z->avail_out);
-			break;
-		case Z_STREAM_END:
-			err = zlib_deflateEnd (z);
+		if (produced > 0) {
+			ret = cherokee_buffer_add (out, buf, produced);
+			if (unlikely (ret != ret_ok)) {
+				deflateEnd (z);
+				encoder->ended = true;
+				return ret;
+			}
+		}
+
+		if (err == Z_STREAM_END) {
+			err = deflateEnd (z);
+			encoder->ended = true;
 			if (err != Z_OK) {
 				LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATEEND,
 				           get_deflate_error_string(err));
 				return ret_error;
 			}
-			cherokee_buffer_add (out, buf, sizeof(buf) - z->avail_out);
-			break;
-		default:
+			return ret_ok;
+		}
+
+		if (unlikely ((err != Z_OK) && (err != Z_BUF_ERROR))) {
 			LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATE,
 			           get_deflate_error_string(err), z->avail_in);
 
-			zlib_deflateEnd (z);
+			deflateEnd (z);
+			encoder->ended = true;
 			return ret_error;
 		}
 
-	} while (z->avail_out == 0);
+		if (flush == Z_FINISH) {
+			if ((err == Z_BUF_ERROR) && (produced == 0)) {
+				LOG_ERROR (CHEROKEE_ERROR_ENCODER_DEFLATE,
+				           get_deflate_error_string(err), z->avail_in);
 
-	return ret_ok;
+				deflateEnd (z);
+				encoder->ended = true;
+				return ret_error;
+			}
+			continue;
+		}
+
+		if ((err == Z_BUF_ERROR) && (produced == 0)) {
+			return ret_ok;
+		}
+
+		if ((z->avail_out != 0) && (z->avail_in == 0)) {
+			return ret_ok;
+		}
+	}
 }
 
 
@@ -257,7 +285,16 @@ cherokee_encoder_deflate_encode (cherokee_encoder_deflate_t *encoder,
                                  cherokee_buffer_t          *in,
                                  cherokee_buffer_t          *out)
 {
-	return do_encode (encoder, in, out, Z_PARTIAL_FLUSH);
+	return do_encode (encoder, in, out, Z_NO_FLUSH);
+}
+
+
+ret_t
+cherokee_encoder_deflate_sync_flush (cherokee_encoder_deflate_t *encoder,
+                                     cherokee_buffer_t          *in,
+                                     cherokee_buffer_t          *out)
+{
+	return do_encode (encoder, in, out, Z_SYNC_FLUSH);
 }
 
 

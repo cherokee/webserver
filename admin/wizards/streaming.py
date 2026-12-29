@@ -43,15 +43,16 @@ NOTE_WELCOME_P1 = N_("This Wizard Adds a rule to stream media files.")
 PREFIX    = 'tmp!wizard!streaming'
 APPLY     = r'/wizard/vserver/streaming/apply'
 
-EXTENSIONS = 'mp3,ogv,flv,mov,ogg,mp4,webm'
+EXTENSIONS = 'mp4,m4v,m4a,webm,mkv,ogg,ogv,oga,opus,flac,wav,aac,mp3'
 
 CONFIG = """
 %(rule_pre)s!match = extensions
 %(rule_pre)s!match!extensions = %(extensions)s
 %(rule_pre)s!handler = streaming
 %(rule_pre)s!handler!rate = 1
-%(rule_pre)s!handler!rate_factor = 0.5
+%(rule_pre)s!handler!rate_factor = 1.1
 %(rule_pre)s!handler!rate_boost = 5
+%(rule_pre)s!handler!rate_cap = 0
 """
 
 class Commit:

@@ -80,10 +80,21 @@ clean_unknown_headers (cherokee_header_t *hdr)
 }
 
 static void
+clean_extra_headers (cherokee_header_t *hdr)
+{
+	if (hdr->extras != NULL) {
+		free (hdr->extras);
+		hdr->extras     = NULL;
+		hdr->extras_len = 0;
+	}
+}
+
+static void
 clean_headers (cherokee_header_t *hdr)
 {
 	clean_known_headers (hdr);
 	clean_unknown_headers (hdr);
+	clean_extra_headers (hdr);
 }
 
 
@@ -99,6 +110,11 @@ cherokee_header_init (cherokee_header_t *hdr, cherokee_header_type_t type)
 	 */
 	hdr->unknowns     = NULL;
 	hdr->unknowns_len = 0;
+
+	/* Duplicate known header occurrences
+	 */
+	hdr->extras     = NULL;
+	hdr->extras_len = 0;
 
 	/* Properties
 	 */
@@ -130,6 +146,7 @@ ret_t
 cherokee_header_mrproper (cherokee_header_t *hdr)
 {
 	clean_unknown_headers (hdr);
+	clean_extra_headers (hdr);
 	return ret_ok;
 }
 
@@ -174,6 +191,22 @@ static ret_t
 add_known_header (cherokee_header_t *hdr, cherokee_common_header_t header, off_t info_off, int info_len)
 {
 	HEADER_INTERNAL_CHECK(hdr);
+
+	if (hdr->header[header].info_off != 0) {
+		cherokee_header_extra_entry_t *extra;
+
+		extra = realloc (hdr->extras,
+		                  sizeof(cherokee_header_extra_entry_t) * (hdr->extras_len + 1));
+		if (unlikely (extra == NULL)) {
+			return ret_nomem;
+		}
+
+		hdr->extras = extra;
+		extra = &hdr->extras[hdr->extras_len++];
+		extra->header   = header;
+		extra->info_off = hdr->header[header].info_off;
+		extra->info_len = hdr->header[header].info_len;
+	}
 
 	hdr->header[header].info_off = info_off;
 	hdr->header[header].info_len = info_len;
@@ -648,6 +681,49 @@ cherokee_header_get_known (cherokee_header_t *hdr, cherokee_common_header_t head
 	return ret_ok;
 }
 
+cint_t
+cherokee_header_known_count (cherokee_header_t *hdr, cherokee_common_header_t header)
+{
+	cint_t count = (hdr->header[header].info_off != 0) ? 1 : 0;
+	cint_t i;
+
+	for (i = 0; i < hdr->extras_len; i++) {
+		if (hdr->extras[i].header == header) {
+			count++;
+		}
+	}
+
+	return count;
+}
+
+ret_t
+cherokee_header_get_known_at (cherokee_header_t *hdr, cherokee_common_header_t header, cuint_t index, char **info, cuint_t *info_len)
+{
+	cint_t i;
+
+	HEADER_INTERNAL_CHECK(hdr);
+
+	for (i = 0; i < hdr->extras_len; i++) {
+		if (hdr->extras[i].header != header) {
+			continue;
+		}
+		if (index == 0) {
+			*info     = hdr->extras[i].info_off + hdr->input_buffer->buf;
+			*info_len = hdr->extras[i].info_len;
+			return ret_ok;
+		}
+		index--;
+	}
+
+	if ((index == 0) && (hdr->header[header].info_off != 0)) {
+		*info     = hdr->header[header].info_off + hdr->input_buffer->buf;
+		*info_len = hdr->header[header].info_len;
+		return ret_ok;
+	}
+
+	return ret_not_found;
+}
+
 
 ret_t
 cherokee_header_copy_known (cherokee_header_t *hdr, cherokee_common_header_t header, cherokee_buffer_t *buf)
@@ -661,6 +737,41 @@ cherokee_header_copy_known (cherokee_header_t *hdr, cherokee_common_header_t hea
 		return ret;
 
 	return cherokee_buffer_add (buf, info, info_len);
+}
+
+ret_t
+cherokee_header_copy_known_all (cherokee_header_t *hdr, cherokee_common_header_t header, cherokee_buffer_t *buf)
+{
+	cint_t   count;
+	cint_t   i;
+	ret_t    ret;
+	char    *info;
+	cuint_t  info_len;
+
+	HEADER_INTERNAL_CHECK(hdr);
+
+	count = cherokee_header_known_count (hdr, header);
+	if (count == 0)
+		return ret_not_found;
+
+	for (i = 0; i < count; i++) {
+		if (i > 0) {
+			ret = cherokee_buffer_add_str (buf, ", ");
+			if (unlikely (ret != ret_ok))
+				return ret;
+		}
+
+		ret = cherokee_header_get_known_at (hdr, header, (cuint_t)i,
+		                                    &info, &info_len);
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		ret = cherokee_buffer_add (buf, info, info_len);
+		if (unlikely (ret != ret_ok))
+			return ret;
+	}
+
+	return ret_ok;
 }
 
 
@@ -1056,7 +1167,11 @@ cherokee_header_parse (cherokee_header_t *hdr, cherokee_buffer_t *buffer, cherok
 
 		switch (first_char) {
 		case 'A':
-			if (header_equals ("Accept-Encoding", header_accept_encoding, begin, header_len)) {
+			if ((header_len == (sizeof("Accept-Encoding") - 1)) &&
+			    (strncasecmp (begin, "Accept-Encoding", sizeof("Accept-Encoding") - 1) == 0)) {
+				/* Accept-Encoding may appear on several header lines;
+				 * keep every occurrence so negotiation sees them all.
+				 */
 				ret = add_known_header (hdr, header_accept_encoding, val_offs, val_len);
 			} else if (header_equals ("Accept-Charset", header_accept_charset, begin, header_len)) {
 				ret = add_known_header (hdr, header_accept_charset, val_offs, val_len);

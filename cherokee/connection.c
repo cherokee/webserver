@@ -77,6 +77,7 @@
 #include "header.h"
 #include "header_op.h"
 #include "header-protected.h"
+#include "accept_encoding.h"
 #include "iocache.h"
 #include "dtm.h"
 #include "flcache.h"
@@ -866,10 +867,11 @@ build_response_header_location (cherokee_connection_t *conn,
 }
 
 
-static void
+static ret_t
 build_response_header (cherokee_connection_t *conn,
                        cherokee_buffer_t     *buffer)
 {
+	ret_t              ret;
 	cherokee_buffer_t *tmp1 = THREAD_TMP_BUF1(CONN_THREAD(conn));
 
 	/* Build the response header.
@@ -925,7 +927,7 @@ build_response_header (cherokee_connection_t *conn,
 	 */
 	if ((conn->handler != NULL) &&
 	    (HANDLER_SUPPORTS (conn->handler, hsupport_full_headers)))
-		return;
+		return ret_ok;
 
 	/* Date
 	 */
@@ -961,13 +963,17 @@ build_response_header (cherokee_connection_t *conn,
 		/* Front-line Cache (in) */
 		if (conn->flcache.mode == flcache_mode_in) {
 			cherokee_buffer_clean (tmp1);
-			cherokee_encoder_add_headers (conn->encoder, tmp1);
+			ret = cherokee_encoder_add_headers (conn->encoder, tmp1);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			cherokee_buffer_add_buffer (buffer, tmp1);
 			cherokee_buffer_add_buffer (&conn->flcache.header, tmp1);
 		}
 		/* Straight */
 		else {
-			cherokee_encoder_add_headers (conn->encoder, buffer);
+			ret = cherokee_encoder_add_headers (conn->encoder, buffer);
+			if (unlikely (ret != ret_ok))
+				return ret;
 		}
 	}
 
@@ -990,6 +996,8 @@ build_response_header (cherokee_connection_t *conn,
 
 		cherokee_buffer_add_str (buffer, CRLF);
 	}
+
+	return ret_ok;
 }
 
 
@@ -1018,6 +1026,170 @@ build_response_header_final (cherokee_connection_t *conn,
 	if (conn->config_entry.header_ops) {
 		cherokee_header_op_render (conn->config_entry.header_ops, &conn->buffer);
 	}
+}
+
+
+static ret_t
+vary_allowed_while (cherokee_buffer_t *key, void *value, void *param)
+{
+	cherokee_encoder_props_t *props   = (cherokee_encoder_props_t *)value;
+	cherokee_boolean_t       *allowed = (cherokee_boolean_t *)param;
+
+	UNUSED (key);
+
+	if ((props != NULL) && (props->perms == cherokee_encoder_allow)) {
+		*allowed = true;
+	}
+
+	return ret_ok;
+}
+
+static cherokee_boolean_t
+connection_has_allowed_encoder (cherokee_connection_t *conn)
+{
+	cherokee_boolean_t allowed = false;
+
+	if (conn->config_entry.encoders == NULL) {
+		return false;
+	}
+	if (cherokee_avl_is_empty (AVL_GENERIC(conn->config_entry.encoders))) {
+		return false;
+	}
+
+	cherokee_avl_while (AVL_GENERIC(conn->config_entry.encoders),
+	                    vary_allowed_while, &allowed, NULL, NULL);
+	return allowed;
+}
+
+static cherokee_http_t
+connection_response_code (cherokee_connection_t *conn)
+{
+	if (conn->error_internal_code != http_unset) {
+		return conn->error_internal_code;
+	}
+	return conn->error_code;
+}
+
+static cherokee_boolean_t
+connection_vary_eligible (cherokee_connection_t *conn)
+{
+	cherokee_http_t code = connection_response_code (conn);
+
+	if (conn->options & conn_op_cant_encoder) {
+		return false;
+	}
+	if ((conn->handler != NULL) &&
+	    HANDLER_SUPPORTS (conn->handler, hsupport_no_encoding))
+	{
+		return false;
+	}
+
+	if (code == http_partial_content) {
+		return false;
+	}
+	if (code != http_not_modified) {
+		if (! http_type_200 (code)) {
+			return false;
+		}
+		if (! http_code_with_body (code)) {
+			return false;
+		}
+		if (code == http_reset_content) {
+			return false;
+		}
+	}
+
+	return connection_has_allowed_encoder (conn);
+}
+
+static void
+scan_vary_headers (cherokee_buffer_t *buf,
+                   cherokee_boolean_t *has_star,
+                   cherokee_boolean_t *has_accept_encoding)
+{
+	const char *p;
+	const char *end;
+
+	*has_star            = false;
+	*has_accept_encoding = false;
+
+	if (cherokee_buffer_is_empty (buf)) {
+		return;
+	}
+
+	p   = buf->buf;
+	end = p + buf->len;
+
+	while (p < end) {
+		const char *line_end    = memchr (p, '\n', end - p);
+		const char *line_stop   = (line_end != NULL) ? line_end : end;
+		const char *content_end = line_stop;
+
+		if ((content_end > p) && (content_end[-1] == '\r')) {
+			content_end--;
+		}
+
+		if (((content_end - p) >= 5) &&
+		    (strncasecmp (p, "Vary:", 5) == 0))
+		{
+			const char *q = p + 5;
+
+			while (q < content_end) {
+				const char *tok_start;
+				const char *tok_end;
+
+				while ((q < content_end) && ((*q == ' ') || (*q == '\t'))) {
+					q++;
+				}
+				tok_start = q;
+				while ((q < content_end) && (*q != ',')) {
+					q++;
+				}
+				tok_end = q;
+				while ((tok_end > tok_start) &&
+				       ((tok_end[-1] == ' ') || (tok_end[-1] == '\t')))
+				{
+					tok_end--;
+				}
+
+				if (((tok_end - tok_start) == 1) && (*tok_start == '*')) {
+					*has_star = true;
+				} else if (((tok_end - tok_start) == 15) &&
+				           (strncasecmp (tok_start, "Accept-Encoding", 15) == 0))
+				{
+					*has_accept_encoding = true;
+				}
+
+				if ((q < content_end) && (*q == ',')) {
+					q++;
+				}
+			}
+		}
+
+		if (line_end == NULL) {
+			break;
+		}
+		p = line_end + 1;
+	}
+}
+
+static ret_t
+connection_add_vary_accept_encoding (cherokee_connection_t *conn,
+                                     cherokee_buffer_t     *buf)
+{
+	cherokee_boolean_t has_star;
+	cherokee_boolean_t has_accept_encoding;
+
+	if (! connection_vary_eligible (conn)) {
+		return ret_ok;
+	}
+
+	scan_vary_headers (buf, &has_star, &has_accept_encoding);
+	if (has_star || has_accept_encoding) {
+		return ret_ok;
+	}
+
+	return cherokee_buffer_add_str (buf, "Vary: Accept-Encoding"CRLF);
 }
 
 
@@ -1051,6 +1223,14 @@ cherokee_connection_build_header (cherokee_connection_t *conn)
 			return ret_error;
 		}
 	}
+
+	/* Vary: Accept-Encoding for negotiable 2xx/304 responses, emitted
+	 * once for normal and full-header (proxy) responses and stored in
+	 * the front-line cache header as well.
+	 */
+	ret = connection_add_vary_accept_encoding (conn, &conn->header_buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Front-line Cache (in): Handler headers
 	 */
@@ -1108,7 +1288,9 @@ cherokee_connection_build_header (cherokee_connection_t *conn)
 out:
 	/* Add the server headers (phase 1)
 	 */
-	build_response_header (conn, &conn->buffer);
+	ret = build_response_header (conn, &conn->buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Add handler headers
 	 */
@@ -1530,8 +1712,7 @@ cherokee_connection_instance_encoder (cherokee_connection_t *conn)
 	if (conn->options & conn_op_cant_encoder)
 		return ret_deny;
 
-	if ((! http_code_with_body (conn->error_code)) ||
-	    (! http_method_with_body (conn->header.method)))
+	if (! http_code_with_body (conn->error_code))
 		return ret_deny;
 
 	if (! http_type_200 (conn->error_code))
@@ -1655,6 +1836,7 @@ cherokee_connection_step (cherokee_connection_t *conn)
 {
 	ret_t ret;
 	ret_t step_ret = ret_ok;
+	int   iterations;
 
 	/* Need to 'read' from handler ?
 	 */
@@ -1693,56 +1875,115 @@ cherokee_connection_step (cherokee_connection_t *conn)
 	 */
 	return_if_fail (conn->handler != NULL, ret_error);
 
-	step_ret = cherokee_handler_step (conn->handler, &conn->buffer);
-	switch (step_ret) {
-	case ret_ok:
-		break;
+	for (iterations = 0; ; iterations++) {
+		cherokee_boolean_t had_input;
+		cherokee_boolean_t flushed   = false;
 
-	case ret_eof:
-	case ret_eof_have_data:
-		BIT_SET (conn->options, conn_op_got_eof);
-		break;
-
-	case ret_error:
-	case ret_eagain:
-	case ret_ok_and_sent:
-		return step_ret;
-
-	default:
-		RET_UNKNOWN(step_ret);
-		return step_ret;
-	}
-
-	/* Return now if no encoding is needed.
-	 */
-	if (conn->encoder != NULL) {
-		/* Encode handler output.
-		 */
+		step_ret = cherokee_handler_step (conn->handler, &conn->buffer);
+		had_input = (conn->buffer.len > 0);
 		switch (step_ret) {
+		case ret_ok:
+			break;
+
 		case ret_eof:
 		case ret_eof_have_data:
-			ret = cherokee_encoder_flush (conn->encoder, &conn->buffer, &conn->encoder_buffer);
-			step_ret = (conn->encoder_buffer.len == 0) ? ret_eof : ret_eof_have_data;
-
-			TRACE (ENTRIES",encoder", "Flush: in=(len %d, size %d) >> out=(len %d, size %d)\n",
-			       conn->buffer.len, conn->buffer.size,
-			       conn->encoder_buffer.len, conn->encoder_buffer.size);
+			BIT_SET (conn->options, conn_op_got_eof);
 			break;
+
+		case ret_eagain:
+			/* If compressed input was consumed since the last
+			 * sync/finish, push the pending block out before
+			 * waiting for more handler data.
+			 */
+			if ((conn->encoder != NULL) &&
+			    (conn->encoder->sync_flush != NULL) &&
+			    (conn->encoder->sync_pending))
+			{
+				cherokee_buffer_t empty = CHEROKEE_BUF_INIT;
+
+				ret = cherokee_encoder_sync_flush (conn->encoder, &empty, &conn->encoder_buffer);
+				if (unlikely (ret < ret_ok))
+					return ret;
+
+				conn->encoder->sync_pending = false;
+
+				TRACE (ENTRIES",encoder", "Sync flush: out=(len %d, size %d)\n",
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+
+				if (conn->encoder_buffer.len > 0) {
+					cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
+					cherokee_buffer_clean (&conn->encoder_buffer);
+					step_ret = ret_ok;
+					flushed  = true;
+					break;
+				}
+			}
+			return ret_eagain;
+
+		case ret_error:
+		case ret_ok_and_sent:
+			return step_ret;
+
 		default:
-			ret = cherokee_encoder_encode (conn->encoder, &conn->buffer, &conn->encoder_buffer);
-
-			TRACE (ENTRIES",encoder", "Encode: in=(len %d, size %d) >> out=(len %d, size %d)\n",
-			       conn->buffer.len, conn->buffer.size,
-			       conn->encoder_buffer.len, conn->encoder_buffer.size);
-			break;
+			RET_UNKNOWN(step_ret);
+			return step_ret;
 		}
-		if (ret < ret_ok)
-			return ret;
 
-		/* Swap buffers
+		/* Return now if no encoding is needed.
 		 */
-		cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
-		cherokee_buffer_clean (&conn->encoder_buffer);
+		if ((conn->encoder != NULL) && (! flushed)) {
+			/* Encode handler output.
+			 */
+			switch (step_ret) {
+			case ret_eof:
+			case ret_eof_have_data:
+				ret = cherokee_encoder_flush (conn->encoder, &conn->buffer, &conn->encoder_buffer);
+				conn->encoder->sync_pending = false;
+				step_ret = (conn->encoder_buffer.len == 0) ? ret_eof : ret_eof_have_data;
+
+				TRACE (ENTRIES",encoder", "Flush: in=(len %d, size %d) >> out=(len %d, size %d)\n",
+				       conn->buffer.len, conn->buffer.size,
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+				break;
+			default:
+				if (conn->buffer.len > 0) {
+					conn->encoder->sync_pending = true;
+				}
+				ret = cherokee_encoder_encode (conn->encoder, &conn->buffer, &conn->encoder_buffer);
+
+				TRACE (ENTRIES",encoder", "Encode: in=(len %d, size %d) >> out=(len %d, size %d)\n",
+				       conn->buffer.len, conn->buffer.size,
+				       conn->encoder_buffer.len, conn->encoder_buffer.size);
+				break;
+			}
+			if (ret < ret_ok)
+				return ret;
+
+			/* Swap buffers
+			 */
+			cherokee_buffer_swap_buffers (&conn->buffer, &conn->encoder_buffer);
+			cherokee_buffer_clean (&conn->encoder_buffer);
+
+			/* Z_NO_FLUSH may legitimately produce no output.  Keep
+			 * polling the handler in bounded steps so callers never
+			 * receive an empty non-final ret_ok buffer.
+			 */
+			if ((step_ret == ret_ok) && (conn->buffer.len == 0)) {
+				if (had_input && (iterations + 1 < 64)) {
+					continue;
+				}
+				return ret_eagain;
+			}
+		}
+
+		break;
+	}
+
+	/* Never emit a zero-size non-final body or chunk frame. */
+	if ((step_ret == ret_eof_have_data) && (conn->buffer.len == 0)) {
+		step_ret = ret_eof;
+	} else if ((step_ret == ret_ok) && (conn->buffer.len == 0)) {
+		return ret_eagain;
 	}
 
 	/* Front-line cache: Store content
@@ -1853,80 +2094,64 @@ get_host (cherokee_connection_t *conn,
 }
 
 
+typedef struct {
+	cherokee_connection_t    *conn;
+	cherokee_encoder_props_t *best_props;
+	cuint_t                   best_quality;
+	int                       best_priority;
+} encoder_negotiation_t;
+
 static ret_t
-get_encoding (cherokee_connection_t *conn,
-              char                  *ptr,
-              cherokee_avl_t        *encoders_accepted)
+negotiate_encoding_while (cherokee_buffer_t *key, void *value, void *param)
 {
-	ret_t                     ret;
-	char                      tmp;
-	char                     *i1;
-	char                     *i2;
-	char                     *end;
-	cherokee_encoder_props_t *props = NULL;
+	cherokee_encoder_props_t *props = (cherokee_encoder_props_t *)value;
+	encoder_negotiation_t    *ctx   = (encoder_negotiation_t *)param;
+	int                       quality;
 
-	/* ptr = Header at the "Accept-Encoding" position
-	 */
-	end = strchr (ptr, CHR_CR);
-	if (end == NULL) {
-		return ret_error;
+	if ((props == NULL) || (props->perms != cherokee_encoder_allow)) {
+		return ret_ok;
 	}
-	*end = '\0'; /* (1) */
 
-	i1 = ptr;
-	do {
-		while (*i1 == ' ')
-			i1++;
+	quality = cherokee_accept_encoding_quality (&ctx->conn->header,
+	                                             key->buf, key->len);
+	if (quality <= 0) {
+		return ret_ok;
+	}
 
-		i2 = strchr (i1, ',');
-		if (!i2) {
-			i2 = strchr (i1, ';');
-			if (!i2) {
-				i2 = end;
-			}
-		}
+	if ((ctx->best_props == NULL) ||
+	    (quality > (int)ctx->best_quality) ||
+	    ((quality == (int)ctx->best_quality) &&
+	     (props->priority > ctx->best_priority)))
+	{
+		ctx->best_props    = props;
+		ctx->best_quality  = (cuint_t)quality;
+		ctx->best_priority = props->priority;
+	}
 
-		/* Get the encoder configuration entry
-		 */
-		tmp = *i2;    /* (2) */
-		*i2 = '\0';
-		ret = cherokee_avl_get_ptr (encoders_accepted, i1, (void **)&props);
-		*i2 = tmp;    /* (2') */
+	return ret_ok;
+}
 
-		if ((ret == ret_ok) && (props != NULL)) {
-			if (props->perms == cherokee_encoder_allow) {
-				/* Use encoder
-				 */
-				conn->encoder_new_func = props->instance_func;
-				conn->encoder_props    = props;
-				break;
+static ret_t
+get_encoding (cherokee_connection_t *conn, cherokee_avl_t *encoders_accepted)
+{
+	ret_t                 ret;
+	encoder_negotiation_t ctx;
 
-			} else if (props->perms == cherokee_encoder_forbid) {
-				/* Explicitly forbidden
-				 */
-				conn->encoder_new_func = NULL;
-				conn->encoder_props    = NULL;
-				break;
+	memset (&ctx, 0, sizeof (ctx));
+	ctx.conn          = conn;
+	ctx.best_priority = -1;
 
-			} else if (props->perms == cherokee_encoder_unset) {
-				/* Let's it be
-				 */
-				break;
-			}
+	ret = cherokee_avl_while (AVL_GENERIC(encoders_accepted),
+	                          negotiate_encoding_while, &ctx, NULL, NULL);
+	if (unlikely (ret != ret_ok)) {
+		return ret;
+	}
 
-			SHOULDNT_HAPPEN;
-			return ret_error;
-		}
+	if (ctx.best_props != NULL) {
+		conn->encoder_new_func = ctx.best_props->instance_func;
+		conn->encoder_props    = ctx.best_props;
+	}
 
-		/* Next iteration
-		 */
-		if (i2 < end) {
-			i1 = i2+1;
-		}
-
-	} while (i2 < end);
-
-	*end = CHR_CR; /* (1') */
 	return ret_ok;
 }
 
@@ -2134,64 +2359,172 @@ cherokee_connection_build_local_directory_userdir (cherokee_connection_t     *co
 }
 
 
-static ret_t
-get_range (cherokee_connection_t *conn, char *ptr, int ptr_len)
+static uint64_t
+range_max_offset (void)
 {
-	cuint_t num_len = 0;
-	CHEROKEE_TEMP(tmp, ptr_len+1);
-
-	/* Read the start position
-	 */
-	while ((ptr[num_len] != '-') &&
-	       (ptr[num_len] != '\0') &&
-	       (num_len < tmp_size-1)) {
-		tmp[num_len] = ptr[num_len];
-		num_len++;
+	if (sizeof (off_t) >= sizeof (int64_t)) {
+		return (uint64_t)INT64_MAX;
 	}
-	tmp[num_len] = '\0';
-	if (num_len != 0) {
-		conn->range_start = strtoll (tmp, (char **)NULL, 10);
-		if (conn->range_start < 0) {
-			return ret_error;
+
+	return (uint64_t)INT32_MAX;
+}
+
+
+static cherokee_boolean_t
+range_parse_number (const char *ptr, cuint_t len, uint64_t *value)
+{
+	uint64_t max_value = range_max_offset();
+	uint64_t val       = 0;
+	cuint_t  i;
+
+	if ((ptr == NULL) || (len == 0)) {
+		return false;
+	}
+
+	for (i = 0; i < len; i++) {
+		uint64_t digit;
+
+		if ((ptr[i] < '0') || (ptr[i] > '9')) {
+			return false;
+		}
+
+		digit = (uint64_t)(ptr[i] - '0');
+		if (val > (max_value - digit) / 10) {
+			val = max_value;
+		} else {
+			val = val * 10 + digit;
 		}
 	}
 
-	/* Advance the pointer
-	 */
-	ptr += num_len;
-	if (*ptr != '-') {
-		return ret_error;
-	}
-	ptr++;
+	*value = val;
+	return true;
+}
 
-	/* Maybe there're an ending position
-	 */
-	if ((*ptr != '\0') && (*ptr != CHR_CR) && (*ptr != CHR_LF)) {
-		num_len = 0;
 
-		/* Read the end
-		 */
-		while ((ptr[num_len] >= '0') && (ptr[num_len] <= '9') && (num_len < tmp_size-1)) {
-			tmp[num_len] = ptr[num_len];
-			num_len++;
-		}
-		tmp[num_len] = '\0';
-		conn->range_end = strtoll (tmp, (char **)NULL, 10);
-		if (conn->range_end < 0){
-			return ret_error;
-		}
+static void
+range_trim (const char **ptr, cuint_t *len)
+{
+	while ((*len > 0) && ((**ptr == ' ') || (**ptr == '\t'))) {
+		(*ptr)++;
+		(*len)--;
 	}
 
-	/* Sanity check: switched range
-	 */
-	if ((conn->range_start != -1) && (conn->range_end != -1)) {
-		if (conn->range_start > conn->range_end) {
-			conn->error_code = http_range_not_satisfiable;
-			return ret_error;
-		}
+	while ((*len > 0) && (((*ptr)[*len - 1] == ' ') || ((*ptr)[*len - 1] == '\t'))) {
+		(*len)--;
+	}
+}
+
+
+/* Parse a single byte-range-spec.  Anything that is not a valid single
+ * specifier is ignored by leaving the connection range fields untouched,
+ * so the full representation is served (RFC 9110 permits ignoring an
+ * invalid Range header).  Valid but unsatisfiable specifiers are kept so
+ * the handler can answer 416 with the representation length.
+ */
+static void
+get_range (cherokee_connection_t *conn, const char *ptr, cuint_t ptr_len)
+{
+	const char       *left;
+	const char       *right;
+	const char       *dash;
+	cuint_t           left_len;
+	cuint_t           right_len;
+	uint64_t          start = 0;
+	uint64_t          end   = 0;
+	cherokee_boolean_t has_start;
+	cherokee_boolean_t has_end;
+
+	range_trim (&ptr, &ptr_len);
+	if (ptr_len == 0) {
+		return;
 	}
 
-	return ret_ok;
+	dash = memchr (ptr, '-', ptr_len);
+	if (dash == NULL) {
+		return;
+	}
+
+	right = dash + 1;
+	right_len = (cuint_t)(ptr + ptr_len - right);
+	if (memchr (right, '-', right_len) != NULL) {
+		return;
+	}
+
+	left      = ptr;
+	left_len  = (cuint_t)(dash - ptr);
+	range_trim (&left, &left_len);
+	range_trim (&right, &right_len);
+
+	has_start = (left_len > 0);
+	has_end   = (right_len > 0);
+
+	if ((! has_start) && (! has_end)) {
+		return;
+	}
+
+	if (has_start && (! range_parse_number (left, left_len, &start))) {
+		return;
+	}
+
+	if (has_end && (! range_parse_number (right, right_len, &end))) {
+		return;
+	}
+
+	/* last-pos smaller than first-pos is an invalid int-range */
+	if (has_start && has_end && (start > end)) {
+		return;
+	}
+
+	if (has_start) {
+		conn->range_start = (off_t)start;
+		conn->range_end   = has_end ? (off_t)end : -1;
+	} else {
+		/* Suffix range: range_end carries the suffix length.  A zero
+		 * suffix length is kept so the handler can answer 416. */
+		conn->range_start = -1;
+		conn->range_end   = (off_t)end;
+	}
+}
+
+
+static void
+range_parse_set (cherokee_connection_t *conn, const char *ptr, cuint_t len)
+{
+	const char *p          = ptr;
+	cuint_t     left       = len;
+	const char *single     = NULL;
+	cuint_t     single_len = 0;
+	int         count      = 0;
+
+	while (left > 0) {
+		const char *comma   = memchr (p, ',', left);
+		cuint_t     seg_len = comma ? (cuint_t)(comma - p) : left;
+		const char *seg     = p;
+		cuint_t     seg_tlen = seg_len;
+
+		range_trim (&seg, &seg_tlen);
+		if (seg_tlen > 0) {
+			count++;
+			if (count > 1) {
+				/* Multiple ranges are not supported: ignore
+				 * the whole header and serve the full body. */
+				return;
+			}
+			single     = seg;
+			single_len = seg_tlen;
+		}
+
+		if (comma == NULL) {
+			break;
+		}
+
+		p    = comma + 1;
+		left -= seg_len + 1;
+	}
+
+	if ((count == 1) && (single != NULL)) {
+		get_range (conn, single, single_len);
+	}
 }
 
 
@@ -2670,21 +3003,37 @@ cherokee_connection_parse_range (cherokee_connection_t *conn)
 	char    *ptr;
 	cuint_t  ptr_len;
 
-	/* Look for "Range:"
-	 */
-	if (HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
-		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
-		if (ret == ret_ok) {
-			if (strncmp (ptr, "bytes=", 6) == 0) {
-				ret = get_range (conn, ptr+6, ptr_len-6);
-				if (ret < ret_ok) {
-					conn->error_code = http_range_not_satisfiable;
-					return ret;
-				}
-			}
-		}
+	if (! HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
+		return ret_ok;
 	}
 
+	conn->range_start = -1;
+	conn->range_end   = -1;
+
+	/* Look for "Range:"
+	 */
+	ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
+	if (ret != ret_ok) {
+		return ret_ok;
+	}
+
+	while ((ptr_len > 0) && ((*ptr == ' ') || (*ptr == '\t'))) {
+		ptr++;
+		ptr_len--;
+	}
+
+	/* Range units are matched case-insensitively.  Unsupported units
+	 * are ignored (RFC 9110).
+	 */
+	if ((ptr_len <= 6) || (strncasecmp (ptr, "bytes=", 6) != 0)) {
+		return ret_ok;
+	}
+
+	/* Partial and Range responses are always served identity:
+	 * the offsets refer to the uncompressed entity.
+	 */
+	BIT_SET (conn->options, conn_op_cant_encoder);
+	range_parse_set (conn, ptr + 6, ptr_len - 6);
 	return ret_ok;
 }
 
@@ -2695,6 +3044,19 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 	ret_t    ret;
 	char    *ptr;
 	cuint_t  ptr_len;
+
+	/* Handlers that always produce an identity representation never
+	 * negotiate an encoding or emit Vary: Accept-Encoding.
+	 */
+	if ((conn->handler != NULL) &&
+	    HANDLER_SUPPORTS (conn->handler, hsupport_no_encoding))
+	{
+		return ret_ok;
+	}
+
+	if (conn->options & conn_op_cant_encoder) {
+		return ret_ok;
+	}
 
 	/* No encoders are accepted
 	 */
@@ -2714,14 +3076,27 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 		return ret_ok;
 	}
 
-	/* Process the "Accept-Encoding" header
+	/* Range/partial responses stay identity; skip negotiation so no
+	 * encoder is selected and no Vary is emitted.
 	 */
-	ret = cherokee_header_get_known (&conn->header, header_accept_encoding, &ptr, &ptr_len);
-	if (ret == ret_ok) {
-		ret = get_encoding (conn, ptr, encoders_accepted);
-		if (ret < ret_ok) {
-			return ret;
+	if (HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
+		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
+		if ((ret == ret_ok) &&
+		    (ptr_len >= 6) &&
+		    (strncasecmp (ptr, "bytes=", 6) == 0))
+		{
+			BIT_SET (conn->options, conn_op_cant_encoder);
+			return ret_ok;
 		}
+	}
+
+	/* Negotiate the request's Accept-Encoding against the allowed
+	 * encoders.  A missing header, unknown tokens, malformed q-values
+	 * and an explicitly refused identity all fall back to identity.
+	 */
+	ret = get_encoding (conn, encoders_accepted);
+	if (ret < ret_ok) {
+		return ret;
 	}
 
 	return ret_ok;

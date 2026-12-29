@@ -78,4 +78,4 @@ class Test (TestCollection):
         self.local_dir = self.Mkdir (www, DIR)
 
     def Precondition (self):
-        return not self.is_ssl
+        return HAVE_ZLIB and not self.is_ssl
