@@ -18,9 +18,8 @@ def upgrade_to_0_99_40 (cfg):
     # vserver!10!rule!600!encoder!gzip = 1  is now
     # vserver!10!rule!600!encoder!gzip = allow
     #
-    # There are three possible options: "allow", "deny" and empty.
-    # The previous "1" turns "allow", "0" is default so those entries
-    # are removed and the brand new "deny" key is not assigned.
+    # Unversioned files can already contain modern encoder settings.
+    # Only migrate the legacy numeric flags, preserving any subkeys.
     #
     to_del = []
     for v in cfg.keys('vserver'):
@@ -28,9 +27,10 @@ def upgrade_to_0_99_40 (cfg):
             if cfg[f'vserver!{v}!rule!{r}!encoder']:
                 for e in cfg[f'vserver!{v}!rule!{r}!encoder']:
                     pre = f'vserver!{v}!rule!{r}!encoder!{e}'
-                    if cfg.get_val(pre) == "1":
+                    val = cfg.get_val(pre)
+                    if val == "1":
                         cfg[pre] = "allow"
-                    else:
+                    elif val == "0":
                         to_del.append(pre)
     for pre in to_del:
         del(cfg[pre])
