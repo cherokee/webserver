@@ -2134,64 +2134,172 @@ cherokee_connection_build_local_directory_userdir (cherokee_connection_t     *co
 }
 
 
-static ret_t
-get_range (cherokee_connection_t *conn, char *ptr, int ptr_len)
+static uint64_t
+range_max_offset (void)
 {
-	cuint_t num_len = 0;
-	CHEROKEE_TEMP(tmp, ptr_len+1);
-
-	/* Read the start position
-	 */
-	while ((ptr[num_len] != '-') &&
-	       (ptr[num_len] != '\0') &&
-	       (num_len < tmp_size-1)) {
-		tmp[num_len] = ptr[num_len];
-		num_len++;
+	if (sizeof (off_t) >= sizeof (int64_t)) {
+		return (uint64_t)INT64_MAX;
 	}
-	tmp[num_len] = '\0';
-	if (num_len != 0) {
-		conn->range_start = strtoll (tmp, (char **)NULL, 10);
-		if (conn->range_start < 0) {
-			return ret_error;
+
+	return (uint64_t)INT32_MAX;
+}
+
+
+static cherokee_boolean_t
+range_parse_number (const char *ptr, cuint_t len, uint64_t *value)
+{
+	uint64_t max_value = range_max_offset();
+	uint64_t val       = 0;
+	cuint_t  i;
+
+	if ((ptr == NULL) || (len == 0)) {
+		return false;
+	}
+
+	for (i = 0; i < len; i++) {
+		uint64_t digit;
+
+		if ((ptr[i] < '0') || (ptr[i] > '9')) {
+			return false;
+		}
+
+		digit = (uint64_t)(ptr[i] - '0');
+		if (val > (max_value - digit) / 10) {
+			val = max_value;
+		} else {
+			val = val * 10 + digit;
 		}
 	}
 
-	/* Advance the pointer
-	 */
-	ptr += num_len;
-	if (*ptr != '-') {
-		return ret_error;
-	}
-	ptr++;
+	*value = val;
+	return true;
+}
 
-	/* Maybe there're an ending position
-	 */
-	if ((*ptr != '\0') && (*ptr != CHR_CR) && (*ptr != CHR_LF)) {
-		num_len = 0;
 
-		/* Read the end
-		 */
-		while ((ptr[num_len] >= '0') && (ptr[num_len] <= '9') && (num_len < tmp_size-1)) {
-			tmp[num_len] = ptr[num_len];
-			num_len++;
-		}
-		tmp[num_len] = '\0';
-		conn->range_end = strtoll (tmp, (char **)NULL, 10);
-		if (conn->range_end < 0){
-			return ret_error;
-		}
+static void
+range_trim (const char **ptr, cuint_t *len)
+{
+	while ((*len > 0) && ((**ptr == ' ') || (**ptr == '\t'))) {
+		(*ptr)++;
+		(*len)--;
 	}
 
-	/* Sanity check: switched range
-	 */
-	if ((conn->range_start != -1) && (conn->range_end != -1)) {
-		if (conn->range_start > conn->range_end) {
-			conn->error_code = http_range_not_satisfiable;
-			return ret_error;
-		}
+	while ((*len > 0) && (((*ptr)[*len - 1] == ' ') || ((*ptr)[*len - 1] == '\t'))) {
+		(*len)--;
+	}
+}
+
+
+/* Parse a single byte-range-spec.  Anything that is not a valid single
+ * specifier is ignored by leaving the connection range fields untouched,
+ * so the full representation is served (RFC 9110 permits ignoring an
+ * invalid Range header).  Valid but unsatisfiable specifiers are kept so
+ * the handler can answer 416 with the representation length.
+ */
+static void
+get_range (cherokee_connection_t *conn, const char *ptr, cuint_t ptr_len)
+{
+	const char       *left;
+	const char       *right;
+	const char       *dash;
+	cuint_t           left_len;
+	cuint_t           right_len;
+	uint64_t          start = 0;
+	uint64_t          end   = 0;
+	cherokee_boolean_t has_start;
+	cherokee_boolean_t has_end;
+
+	range_trim (&ptr, &ptr_len);
+	if (ptr_len == 0) {
+		return;
 	}
 
-	return ret_ok;
+	dash = memchr (ptr, '-', ptr_len);
+	if (dash == NULL) {
+		return;
+	}
+
+	right = dash + 1;
+	right_len = (cuint_t)(ptr + ptr_len - right);
+	if (memchr (right, '-', right_len) != NULL) {
+		return;
+	}
+
+	left      = ptr;
+	left_len  = (cuint_t)(dash - ptr);
+	range_trim (&left, &left_len);
+	range_trim (&right, &right_len);
+
+	has_start = (left_len > 0);
+	has_end   = (right_len > 0);
+
+	if ((! has_start) && (! has_end)) {
+		return;
+	}
+
+	if (has_start && (! range_parse_number (left, left_len, &start))) {
+		return;
+	}
+
+	if (has_end && (! range_parse_number (right, right_len, &end))) {
+		return;
+	}
+
+	/* last-pos smaller than first-pos is an invalid int-range */
+	if (has_start && has_end && (start > end)) {
+		return;
+	}
+
+	if (has_start) {
+		conn->range_start = (off_t)start;
+		conn->range_end   = has_end ? (off_t)end : -1;
+	} else {
+		/* Suffix range: range_end carries the suffix length.  A zero
+		 * suffix length is kept so the handler can answer 416. */
+		conn->range_start = -1;
+		conn->range_end   = (off_t)end;
+	}
+}
+
+
+static void
+range_parse_set (cherokee_connection_t *conn, const char *ptr, cuint_t len)
+{
+	const char *p          = ptr;
+	cuint_t     left       = len;
+	const char *single     = NULL;
+	cuint_t     single_len = 0;
+	int         count      = 0;
+
+	while (left > 0) {
+		const char *comma   = memchr (p, ',', left);
+		cuint_t     seg_len = comma ? (cuint_t)(comma - p) : left;
+		const char *seg     = p;
+		cuint_t     seg_tlen = seg_len;
+
+		range_trim (&seg, &seg_tlen);
+		if (seg_tlen > 0) {
+			count++;
+			if (count > 1) {
+				/* Multiple ranges are not supported: ignore
+				 * the whole header and serve the full body. */
+				return;
+			}
+			single     = seg;
+			single_len = seg_tlen;
+		}
+
+		if (comma == NULL) {
+			break;
+		}
+
+		p    = comma + 1;
+		left -= seg_len + 1;
+	}
+
+	if ((count == 1) && (single != NULL)) {
+		get_range (conn, single, single_len);
+	}
 }
 
 
@@ -2670,30 +2778,33 @@ cherokee_connection_parse_range (cherokee_connection_t *conn)
 	char    *ptr;
 	cuint_t  ptr_len;
 
-	/* Look for "Range:"
-	 */
-	if (HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
-		ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
-		if (ret == ret_ok) {
-			if (strncmp (ptr, "bytes=", 6) == 0) {
-				/* Multiple ranges are not supported: RFC 9110
-				 * allows ignoring the Range header, so serve
-				 * the full representation.
-				 */
-				if ((ptr_len > 6) &&
-				    (memchr (ptr + 6, ',', ptr_len - 6) != NULL))
-				{
-					return ret_ok;
-				}
-				ret = get_range (conn, ptr+6, ptr_len-6);
-				if (ret < ret_ok) {
-					conn->error_code = http_range_not_satisfiable;
-					return ret;
-				}
-			}
-		}
+	if (! HANDLER_SUPPORTS (conn->handler, hsupport_range)) {
+		return ret_ok;
 	}
 
+	conn->range_start = -1;
+	conn->range_end   = -1;
+
+	/* Look for "Range:"
+	 */
+	ret = cherokee_header_get_known (&conn->header, header_range, &ptr, &ptr_len);
+	if (ret != ret_ok) {
+		return ret_ok;
+	}
+
+	while ((ptr_len > 0) && ((*ptr == ' ') || (*ptr == '\t'))) {
+		ptr++;
+		ptr_len--;
+	}
+
+	/* Range units are matched case-insensitively.  Unsupported units
+	 * are ignored (RFC 9110).
+	 */
+	if ((ptr_len <= 6) || (strncasecmp (ptr, "bytes=", 6) != 0)) {
+		return ret_ok;
+	}
+
+	range_parse_set (conn, ptr + 6, ptr_len - 6);
 	return ret_ok;
 }
 

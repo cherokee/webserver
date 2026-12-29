@@ -38,7 +38,10 @@ Streaming handler
   media-aware pacing. It serves the MOV/MP4 family (including
   fragmented MP4), Matroska/WebM, Ogg, MP3, FLAC, WAV and AAC ADTS with
   correct 206/416 `Content-Range` responses, `If-Range` and conditional
-  handling, and always emits identity encoding.
+  handling, and always emits identity encoding. Invalid, unsupported or
+  multi-range `Range` headers are ignored (200 full response); empty
+  list elements are ignored, zero-length suffixes answer 416, and a
+  suffix longer than the file answers 206 for the whole representation.
 - Added the `?t=seconds` time seek extension, mapped to a keyframe-aligned
   byte offset. The legacy FLV `?start=` parameter and FLV support were
   removed.

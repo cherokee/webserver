@@ -35,15 +35,20 @@ to the front.
 
 == HTTP Range and time seek
 
-Byte serving follows RFC 9110:
+Byte serving follows RFC 9110 and common server practice:
 
 * responses advertise `Accept-Ranges: bytes`;
 * `Range: bytes=a-b`, suffix and open-ended ranges answer `206 Partial
-  Content` with `Content-Range`;
-* an unsatisfiable range answers `416 Range Not Satisfiable` with
-  `Content-Range: bytes */size`;
-* a `Range` header with multiple comma-separated ranges is ignored and
-  the full file is sent with `200 OK`;
+  Content` with `Content-Range` (the `bytes=` unit is matched
+  case-insensitively);
+* a suffix range longer than the representation selects the whole
+  representation and answers `206` for it;
+* an unsatisfiable range, including a zero-length suffix (`bytes=-0`),
+  answers `416 Range Not Satisfiable` with `Content-Range: bytes */size`;
+* an unsupported range unit, a malformed range specifier, or a `Range`
+  header with multiple comma-separated ranges is ignored and the full
+  file is sent with `200 OK`; empty list elements such as a trailing
+  comma are ignored, so a single remaining range still answers `206`;
 * `If-Range`, `If-None-Match` and `If-Modified-Since` are evaluated by
   the file serving code; a matching conditional yields `304 Not
   Modified` without probing the media.

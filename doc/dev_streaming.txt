@@ -104,6 +104,35 @@ offset; the handler sets `range_start` to the offset, `range_end` to
 or before the requested time. An unmappable seek returns 416; never send
 a proportional estimate.
 
+[[ranges]]
+== HTTP Range handling
+
+`cherokee_connection_parse_range()` parses a single `Range` specifier
+and never raises a response itself. The `bytes=` unit is matched
+case-insensitively and leading/trailing optional whitespace is trimmed.
+An unsupported unit, an invalid specifier (including `last-pos` below
+`first-pos` or non-numeric tokens), or a header with more than one
+non-empty range spec is ignored by leaving both range fields at `-1`,
+so the full representation is served with 200. Empty list elements
+(trailing or repeated commas) are ignored; a single remaining spec is
+still honoured.
+
+Range-to-file instants (suffix ranges, bounds clamping and the 416
+decision) live in `cherokee_handler_file_custom_init()`, after the file
+size is known. A zero suffix length is valid syntax but never
+satisfiable and answers 416; a suffix longer than the file selects the
+whole representation and answers 206. Every 416 path sets
+`conn->range_end` to the representation size before returning, because
+`handler_error_add_headers()` renders `Content-Range: bytes */` from
+`conn->range_end`; parsing cannot know the size and must not raise 416.
+
+For handlers that set `fhdl->bypass_iocache` (the streaming handler
+always does), `cherokee_handler_file_custom_init()` opens the file and
+fills `fhdl->info` from `fstat()` on that fd before conditionals, Range
+checks and header rendering. ETag, `Content-Length`, `range_end` and
+the media identity therefore come from one open file description; a
+path `stat()` must not be mixed with the fd used for probing.
+
 [[shaping]]
 == Shaping algorithm and limiter integration
 
@@ -197,14 +226,19 @@ returns the real error when the file sub-handler cannot be created.
 Tests 360-364 cover the streaming handler. `qa/media_helpers.py`
 generates media fixtures with the local `ffmpeg` CLI and skips cleanly
 when the CLI, required encoders or the streaming plugin are missing.
-`360-Streaming-Range.py` covers HTTP Range and conditional responses;
-`361-Streaming-Seek.py` covers `?t=` across all supported containers;
-`362-Streaming-Shaping.py` measures burst, sustained pacing, `rate_cap`,
-`rate_boost = 0`, rate parity and limiter recovery with a one-thread
-private worker; `363-Streaming-Probe.py` checks positive and negative
-cache invalidation, concurrent requests and LRU eviction without
-internal stats; `364-Streaming-Config.py` checks `-t` validation, the
-admin wizard template, identity encoding and `?start=` removal.
+`360-Streaming-Range.py` covers HTTP Range and conditional responses,
+including invalid/unsupported/multi-range fallback, empty list
+elements, case-insensitive units, zero-length and oversized suffixes on
+both the streaming and file handlers; `361-Streaming-Seek.py` covers
+`?t=` across all supported containers; `362-Streaming-Shaping.py`
+measures burst, sustained pacing, `rate_cap`, `rate_boost = 0`, rate
+parity and limiter recovery with a one-thread private worker;
+`363-Streaming-Probe.py` checks positive and negative cache
+invalidation, concurrent requests, LRU eviction and the HEAD/304
+no-probe rules using an identity-preserving negative-cache oracle (no
+internal stats API needed); `364-Streaming-Config.py` checks `-t`
+validation, the admin wizard template, identity encoding and `?start=`
+removal.
 
 Streaming tests set `proxy_suitable = False`; pacing tests also set
 `wrapper_sensitive = True` because they assert wall-clock bounds. Media

@@ -340,13 +340,13 @@ open_local_directory (cherokee_handler_file_t *fhdl, cherokee_buffer_t *local_fi
 
 	/* Check if it is already open
 	 */
-	if (fhdl->fd > 0)
+	if (fhdl->fd >= 0)
 		return ret_ok;
 
 	/* Open it
 	 */
 	fhdl->fd = cherokee_open (local_file->buf, O_RDONLY | O_BINARY, 0);
-	if (fhdl->fd > 0) {
+	if (fhdl->fd >= 0) {
 		cherokee_fd_set_closexec (fhdl->fd);
 		return ret_ok;
 	}
@@ -436,6 +436,42 @@ without:
 }
 
 
+static ret_t
+check_symlink_policy (cherokee_handler_file_t *fhdl,
+		      cherokee_buffer_t     *local_file)
+{
+	cherokee_connection_t *conn = HANDLER_CONN(fhdl);
+	struct stat            stat;
+	int                    re;
+
+	if (HDL_FILE_PROP(fhdl)->send_symlinks) {
+		return ret_ok;
+	}
+
+	re = cherokee_lstat (local_file->buf, &stat);
+	if (re < 0) {
+		switch (errno) {
+		case ENOENT:
+			conn->error_code = http_not_found;
+			break;
+		case EACCES:
+			conn->error_code = http_access_denied;
+			break;
+		default:
+			conn->error_code = http_internal_error;
+		}
+		return ret_error;
+	}
+
+	if (S_ISLNK(stat.st_mode)) {
+		conn->error_code = http_not_found;
+		return ret_error;
+	}
+
+	return ret_ok;
+}
+
+
 ret_t
 cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 				   cherokee_buffer_t       *local_file)
@@ -447,18 +483,41 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 	cherokee_connection_t    *conn     = HANDLER_CONN(fhdl);
 	cherokee_server_t        *srv      = HANDLER_SRV(fhdl);
 
-	/* Query the I/O cache
-	 */
-	ret = stat_local_directory (fhdl, local_file, &io_entry, &fhdl->info);
-	switch (ret) {
-	case ret_ok:
-		break;
-	case ret_not_found:
-		conn->error_code = http_not_found;
-		ret = ret_error;
-		goto out;
-	default:
-		goto out;
+	if (fhdl->bypass_iocache) {
+		/* The request-scoped bypass path (used by the streaming
+		 * handler) must derive headers, ranges and media identity
+		 * from the same open file description. */
+		ret = check_symlink_policy (fhdl, local_file);
+		if (ret != ret_ok) {
+			goto out;
+		}
+
+		ret = open_local_directory (fhdl, local_file);
+		if (ret != ret_ok) {
+			goto out;
+		}
+
+		if (fstat (fhdl->fd, &fhdl->cache_info) != 0) {
+			conn->error_code = http_internal_error;
+			ret = ret_error;
+			goto out;
+		}
+
+		fhdl->info = &fhdl->cache_info;
+	} else {
+		/* Query the I/O cache
+		 */
+		ret = stat_local_directory (fhdl, local_file, &io_entry, &fhdl->info);
+		switch (ret) {
+		case ret_ok:
+			break;
+		case ret_not_found:
+			conn->error_code = http_not_found;
+			ret = ret_error;
+			goto out;
+		default:
+			goto out;
+		}
 	}
 
 	/* Ensure it is a file
@@ -471,19 +530,9 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 
 	/* Are we allowed to send symlinks?
 	 */
-	if (!HDL_FILE_PROP(fhdl)->send_symlinks) {
-		struct stat stat;
-		int re;
-
-		re = cherokee_lstat (local_file->buf, &stat);
-		if (re < 0) {
-			ret = ret_error;
-			goto out;
-		}
-
-		if (S_ISLNK(stat.st_mode)) {
-			conn->error_code = http_not_found;
-			ret = ret_error;
+	if (! fhdl->bypass_iocache) {
+		ret = check_symlink_policy (fhdl, local_file);
+		if (ret != ret_ok) {
 			goto out;
 		}
 	}
@@ -599,13 +648,9 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 		conn->range_end   = -1;
 	}
 
-	/* Range 1: Check the range and file size
+	/* Suffix range with zero length: valid syntax, never satisfiable.
 	 */
-	if (unlikely (conn->range_start >= fhdl->info->st_size))
-	{
-		/* Sets the range limits, so the error handler can
-		 * report the error properly.
-		 */
+	if ((conn->range_start == -1) && (conn->range_end == 0)) {
 		conn->range_start = 0;
 		conn->range_end   = fhdl->info->st_size;
 		conn->error_code  = http_range_not_satisfiable;
@@ -614,33 +659,66 @@ cherokee_handler_file_custom_init (cherokee_handler_file_t *fhdl,
 		goto out;
 	}
 
-	if (unlikely ((conn->range_end >= fhdl->info->st_size)))
-	{
-		/* Range-end out of bounds. Set it to -1 so it is
-		 * updated with the file size later on.
-		 */
-		conn->range_end = -1;
-	}
-
-	/* Set the error code
-	 */
-	if ((conn->range_start > -1) ||
-	    (conn->range_end   > -1))
-	{
-		conn->error_code = http_partial_content;
-	}
-
-	/* Range 2: Set the file length as the range end
-	 */
-	if (conn->range_end == -1) {
-		if  (conn->range_start == -1) {
+	if ((conn->range_start == -1) && (conn->range_end > 0)) {
+		/* Suffix range: select the last N bytes, or the whole
+		 * representation when N is larger than the file. */
+		if (fhdl->info->st_size <= 0) {
+			/* Ignore Range on an empty representation */
 			conn->range_start = 0;
+			conn->range_end   = -1;
+		} else {
+			if (conn->range_end >= fhdl->info->st_size) {
+				conn->range_start = 0;
+			} else {
+				conn->range_start = fhdl->info->st_size - conn->range_end;
+			}
+			conn->range_end   = fhdl->info->st_size - 1;
+			conn->error_code  = http_partial_content;
 		}
-		conn->range_end = fhdl->info->st_size - 1;
 	} else {
-		if (conn->range_start == -1) {
-			conn->range_start = fhdl->info->st_size - conn->range_end;
+		/* Range 1: Check the range and file size
+		 */
+		if (unlikely (conn->range_start >= fhdl->info->st_size))
+		{
+			/* Sets the range limits, so the error handler can
+			 * report the error properly.
+			 */
+			conn->range_start = 0;
+			conn->range_end   = fhdl->info->st_size;
+			conn->error_code  = http_range_not_satisfiable;
+
+			ret = ret_error;
+			goto out;
+		}
+
+		if (unlikely ((conn->range_end >= fhdl->info->st_size)))
+		{
+			/* Range-end out of bounds. Set it to -1 so it is
+			 * updated with the file size later on.
+			 */
+			conn->range_end = -1;
+		}
+
+		/* Set the error code
+		 */
+		if ((conn->range_start > -1) ||
+		    (conn->range_end   > -1))
+		{
+			conn->error_code = http_partial_content;
+		}
+
+		/* Range 2: Set the file length as the range end
+		 */
+		if (conn->range_end == -1) {
+			if  (conn->range_start == -1) {
+				conn->range_start = 0;
+			}
 			conn->range_end = fhdl->info->st_size - 1;
+		} else {
+			if (conn->range_start == -1) {
+				conn->range_start = fhdl->info->st_size - conn->range_end;
+				conn->range_end = fhdl->info->st_size - 1;
+			}
 		}
 	}
 

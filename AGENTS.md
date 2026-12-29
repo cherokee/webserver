@@ -98,11 +98,17 @@ Key areas inside `cherokee/`:
   `file` handler; `cherokee/media.c` owns probing, the probe cache and
   keyframe seek mapping. The design reference is `doc/dev_streaming.txt`.
 - Probe and seek use a custom `pread()` AVIO over the handler's open
-  `fd` with a private position; never `lseek()` or `dup()` the serving
-  fd. Demuxers are restricted to `mov,matroska,ogg,mp3,flac,wav,aac`,
-  nested protocols are denied, `enable_drefs=0`, and probesize,
-  analyzeduration and stream count are capped. No path string goes to
-  FFmpeg.
+  `fd` with a private position; the probe AVIO must never `lseek()` or
+  `dup()` the serving fd (the handler does `lseek()` once when starting a
+  `?t=` or nonzero Range response). Demuxers are restricted to
+  `mov,matroska,ogg,mp3,flac,wav,aac`, nested protocols are denied,
+  `enable_drefs=0`, and probesize, analyzeduration and stream count are
+  capped. No path string goes to FFmpeg.
+- Streaming sets `fhdl->bypass_iocache`, and the file handler then opens
+  the fd and derives `fhdl->info` from `fstat()` on it before ETag,
+  conditional, Range and header decisions. That keeps the headers,
+  `range_end` and media identity from the same open file description; do
+  not reintroduce a path `stat()`/open mismatch.
 - The probe cache is a mutex-protected LRU of value copies (512 entries,
   4 MiB) keyed by `(dev, ino, size, mtime seconds)`. Positive and
   negative results share the cache; `cherokee_media_probe()` returns
@@ -117,6 +123,16 @@ Key areas inside `cherokee/`:
   always sets `fhdl->bypass_iocache` and sets `disable_sendfile` when
   `rate` or `?t=` is active; `rate = 0` without `?t=` keeps the normal
   file/sendfile path.
+- Range parsing follows RFC 9110 and common server behaviour: the
+  `bytes=` unit match is case-insensitive; an unsupported unit, a
+  malformed specifier, or a multi-range header is ignored (200 full
+  body); empty list elements (e.g. a trailing comma) are ignored so a
+  single remaining range still answers 206; suffix length 0 is a valid
+  but unsatisfiable specifier (416 `Content-Range: bytes */size`); a
+  suffix longer than the file selects the whole representation (206).
+  A 416 is only raised by the handler after the file size is known, so
+  its `Content-Range` complete length is always the representation size;
+  `cherokee_connection_parse_range()` never sets 416 itself.
 - Shaping config: `rate` (boolean), `rate_factor` (1.0-10.0, default
   1.1), `rate_boost` (0-600 seconds of media, default 5, 0 means no
   burst), `rate_cap` (0..INT_MAX bits/s, default 0). Invalid values use

@@ -40,6 +40,8 @@
 #define STREAMING_MAX_PACE_BPS      (1024ULL * 1024ULL * 1024ULL)  /* 1 GiB/s */
 #define STREAMING_MAX_CAPACITY      (2ULL * 1024ULL * 1024ULL * 1024ULL) /* 2 GiB */
 #define STREAMING_MAX_WAIT_MS       5000
+#define STREAMING_BOOST0_BUCKET_MS  50ULL
+#define STREAMING_BOOST0_BUCKET_MAX (16ULL * 1024ULL * 1024ULL)
 
 
 PLUGIN_INFO_HANDLER_EASY_INIT (streaming, http_all_methods);
@@ -525,12 +527,13 @@ streaming_shaping_start (cherokee_handler_streaming_t *hdl)
 	if (hdl->capacity > 0) {
 		hdl->bucket_max = hdl->capacity;
 	} else {
-		quantum = hdl->pace_bps / 20;
+		/* 50 ms of bandwidth, clamped to [1 byte, 16 MiB]. */
+		quantum = (hdl->pace_bps * STREAMING_BOOST0_BUCKET_MS) / 1000ULL;
 		if (quantum < 1) {
 			quantum = 1;
 		}
-		if (quantum > (16ULL * 1024ULL * 1024ULL)) {
-			quantum = 16ULL * 1024ULL * 1024ULL;
+		if (quantum > STREAMING_BOOST0_BUCKET_MAX) {
+			quantum = STREAMING_BOOST0_BUCKET_MAX;
 		}
 		hdl->bucket_max = quantum;
 	}
