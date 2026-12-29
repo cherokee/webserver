@@ -708,6 +708,8 @@ class AdminTest(unittest.TestCase):
                 self.assertIn('Show &lt;details&gt;', html)
                 self.assertIn('Hide &amp; close', html)
                 self.assertEqual('▼' in html, cls is CTK.CollapsibleEasy)
+                self.assertIn(f"$('#{widget.content.id}').stop(true, true).hide()",
+                              widget.title_hide.Render().js)
         widget = CTK.Collapsible((CTK.RawHTML('<b>Show</b>'), 'Hide'))
         self.assertIn('<b>Show</b>', widget.Render().html)
 
