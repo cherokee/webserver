@@ -409,24 +409,16 @@ CTK elements.
 
 === CTK.post
 
-This is used to access every element submitted using the POST
-method. You've seen how it works on some of the previous examples. The
-most useful methods in this class involve accessing reading and
-popping values and keys. Elements can also be accessed using
-dictionary-like notation. In the examples above, both:
+In a POST handler, use either expression to read the submitted
+`show_delay` field.
 
 -----
 CTK.post['show_delay']
+CTK.post.get_val('show_delay')
 -----
 
-and
-
------
-CTK.get_val('show_delay')
------
-
-Would return the same value, although the second appearance lets you
-specify a default value as optional argument.
+Both return the first nonempty value, or `None` if the field is empty
+or missing. Use `CTK.post.get_val('show_delay', '0')` to supply a default.
 
 === CTK.cfg
 
@@ -442,15 +434,13 @@ also be used. With little doubt, this is the most manipulated object
 throughout the whole code-base. Study CTK.Config if you are interested
 in the full details.
 
-The most used methods are the ones involving setting and gettings
-entry values. This is done just like in a dictionary. Among the other
-methods available, probably the most used are:
+Assign a value with `CTK.cfg['server!timeout'] = '15'`. Reading
+`CTK.cfg['server!timeout']` returns the configuration node or `None`
+if the key is missing. To read the stored string, use
+`CTK.cfg.get_val('server!timeout')`. Other useful methods include
 
 . pop: to pop elements from the configuration tree.
 . keys: access the list of subnodes of any given node
-. get_val: retrieve the value of a configuration
-  key. CTK.cfg.get_val('server!timeout') would be equivalent to
-  CTK.cfg['server!timeout']
 . apply_chunk: to apply a configuration chunk directly to the
   configuration tree. This is a lifesaver when dealing with wizards,
   for examples, where you have tamplates as large chunks that only
@@ -509,11 +499,13 @@ specified.
 Any response can be issued, just dig into the class and try it out if
 needed.
 
-=== CTK.url_request
+=== CTK.request
 
-Sometimes passing parameters through the URL migh come in handy. Just
-access the CTK.url_request property and you'll be able to parse to
-your heart's contempt.
+`CTK.request.url` contains the original request URI, including the query
+string. The router uses `CTK.request.path`, which removes the query
+string and trailing slashes while keeping the root path as `/`.
+For a request to `/form/?tab=1`, the two properties return
+`/form/?tab=1` and `/form`, respectively.
 
 === CTK.cookie
 

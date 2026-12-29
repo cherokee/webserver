@@ -65,13 +65,15 @@ class CustomTransport(xmlrpc.client.Transport):
             self.user_pass = ''
         self.realhost = parsed_host.netloc.rsplit('@', 1)[-1]
 
-        parsed_proxy = urlsplit(self.proxies.get('http', ''))
-        proxy = parsed_proxy.netloc
-        return http.client.HTTPConnection(proxy or self.realhost)
+        proxy = '' if self.local else self.proxies.get('http', '')
+        self.proxy = urlsplit(proxy).netloc
+        return http.client.HTTPConnection(self.proxy or self.realhost)
 
     def _send_post_request(self, connection: Any, handler: str,
                            request_body: bytes) -> None:
-        connection.putrequest ("POST", handler)
+        target = f'http://{self.realhost}{handler}' if self.proxy else handler
+        # send_host() supplies the origin Host for both forms of the target.
+        connection.putrequest("POST", target, skip_host=True)
 
     def _parse_response(self, file, sock=None):
         """Compatibility method for the current Python 3 HTTP interface.

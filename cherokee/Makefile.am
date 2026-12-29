@@ -13,11 +13,10 @@ $(PCRE_CFLAGS)
 #
 bin_SCRIPTS = \
 cherokee-panic \
-cherokee-tweak \
-cherokee-macos-askpass
+cherokee-tweak
 
 if INSTALL_ADMIN
-bin_SCRIPTS += cherokee-admin-launcher
+bin_SCRIPTS += cherokee-admin-launcher cherokee-macos-askpass
 endif
 DISTCLEANFILES = cherokee-admin-launcher
 

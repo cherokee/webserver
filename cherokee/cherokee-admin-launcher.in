@@ -374,51 +374,43 @@ def launch_browser (url, user, password):
    report_error ("Did not find a way to open: %(url)s" %(locals()))
 
 
+def admin_locations():
+   here = os.path.dirname(os.path.realpath(__file__))
+   installed = ('@CHEROKEE_PATH_SBINDIR@', '@CHEROKEE_PATH_LIBDIR@')
+   development = (here, os.path.join(here, '.libs'))
+   prefix = os.path.dirname(here)
+   relocated = (os.path.join(prefix, 'sbin'), os.path.join(prefix, 'lib'))
+
+   # Use the local build only when the launcher is in a built source tree.
+   # Old sibling files must not override a custom installation layout.
+   if os.path.isfile(os.path.join(here, 'Makefile')) and os.path.isdir(development[1]):
+       return (development, installed, relocated)
+   return (installed, relocated, development)
+
+
 def find_cherokee_admin():
    global cherokee_admin_path
 
-   # Development
-   path = os.path.abspath (os.path.realpath (__file__) + '/../cherokee-admin')
-   if os.path.exists (path):
-      cherokee_admin_path = path
-      return
-
-   # Proper installation
-   path = os.path.abspath (os.path.realpath (__file__) + '/../../sbin/cherokee-admin')
-   if os.path.exists (path):
-      cherokee_admin_path = path
-      return
-
-   path = '@CHEROKEE_PATH_SBINDIR@/cherokee-admin'
-   if os.path.isfile(path):
-      cherokee_admin_path = path
-      return
+   for directory, _ in admin_locations():
+       path = os.path.join(directory, 'cherokee-admin')
+       if os.path.isfile(path):
+           cherokee_admin_path = path
+           return
    return True
 
+
 def figure_cherokee_admin_envs():
-   global cherokee_admin_envs
-
-   if sys.platform == 'darwin':
-       ld_env = 'DYLD_LIBRARY_PATH'
-   else:
-       ld_env = 'LD_LIBRARY_PATH'
-   ld_env_val = os.getenv (ld_env) or ''
-
-   # Installation
-   lib_path = os.path.abspath (os.path.realpath (__file__) + '/../../lib')
-   if not glob.glob('%s/libcherokee*' %(lib_path)):
-       # Development
-       lib_path = os.path.abspath (os.path.realpath (__file__) + '/../.libs')
-       if not glob.glob('%s/libcherokee*' %(lib_path)):
-           lib_path = '@CHEROKEE_PATH_LIBDIR@'
-           if not glob.glob('%s/libcherokee*' % lib_path):
-               return True
-
-   if not lib_path in ld_env_val:
-       if ld_env_val:
-           cherokee_admin_envs[ld_env] = '%s:%s' %(ld_env_val, lib_path)
-       else:
-           cherokee_admin_envs[ld_env] = lib_path
+   ld_env = 'DYLD_LIBRARY_PATH' if sys.platform == 'darwin' else 'LD_LIBRARY_PATH'
+   for directory, lib_path in admin_locations():
+       # Keep a relocated or development binary with its own libraries.
+       if os.path.join(directory, 'cherokee-admin') != cherokee_admin_path:
+           continue
+       if glob.glob(os.path.join(lib_path, 'libcherokee*')):
+           paths = os.environ.get(ld_env, '').split(os.pathsep)
+           paths = [path for path in paths if path and path != lib_path]
+           cherokee_admin_envs[ld_env] = os.pathsep.join([lib_path, *paths])
+           return
+   return True
 
 
 def quit_signal (num, stack):

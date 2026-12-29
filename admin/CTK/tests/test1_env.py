@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 
-from CTK.pyscgi import ServerFactory, SCGIHandler
+try:
+    from pyscgi import ServerFactory, SCGIHandler
+except ModuleNotFoundError:
+    from CTK.pyscgi import ServerFactory, SCGIHandler  # Source tree via tests/run.py
 
 DEFAULT_PORT = 4000
  

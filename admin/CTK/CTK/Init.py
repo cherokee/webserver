@@ -22,36 +22,8 @@
 # 02110-1301, USA.
 #
 
-import sys
-import builtins
-import importlib
-
-#
-# Built-in functions
-#
-
-def builtin_any (iterable):
-    for element in iterable:
-        if element:
-            return True
-    return False
-
-def builtin_all (iterable):
-    for element in iterable:
-        if not element:
-            return False
-    return True
+from builtins import all as builtin_all, any as builtin_any
 
 
 def Init():
-    # Deals with UTF-8
-    if sys.getdefaultencoding() != 'utf-8':
-        importlib.reload (sys)
-        sys.setdefaultencoding('utf-8')
-
-    # Add a few missing functions
-    if 'any' not in builtins.__dict__:
-        builtins.__dict__['any'] = builtin_any
-
-    if 'all' not in builtins.__dict__:
-        builtins.__dict__['all'] = builtin_all
+    """Retained for callers that initialized CTK on older Python versions."""

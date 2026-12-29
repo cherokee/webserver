@@ -128,7 +128,11 @@ The methods a test can override:
 * `Prepare(www)`: create files or directories under the shared web root
   before any test runs. Use `self.Mkdir(www, path)` and
   `self.WriteFile(www, path, mode, content)`. Files are written in
-  binary mode; pass bytes for binary payloads.
+  binary mode. Pass bytes for binary payloads. The runner prepares fixtures
+  once for all iterations. Keep external fixtures alive for the lifetime
+  of the original test object, as in test 193. `Clean()` can run between
+  iterations and is skipped in quiet mode. Honor `self.keep_files` so
+  `-c` preserves those fixtures alongside the shared web root.
 * `Precondition()`: return False to skip the test. Use it when a
   feature is not built in, or when the test only makes sense on a plain
   socket (half-close and EOF checks do not work the same way under TLS).
@@ -608,9 +612,10 @@ short tool self-tests `qa/tools/test_stability.py` and
 runs them too). Tool self-tests belong under `qa/tools/` rather than in
 the numbered functional bench. The build-system self-test runs
 out-of-tree configure probes in temporary directories and checks option
-handling, beta version generation, static-module selection and
-compilation of the public headers; it copies an in-tree configured
-source to a temporary source tree when needed.
+handling, Python interpreter selection, Admin script installation,
+beta version generation, static-module selection and compilation of the
+public headers; it copies an in-tree configured source to a temporary
+source tree when needed.
 
 [[compress_bench]]
 == Compression benchmark

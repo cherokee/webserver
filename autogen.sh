@@ -15,7 +15,6 @@ case "$srcdir" in
 esac
 
 ORIGDIR=$(pwd)
-cd "$srcdir"
 PROJECT=cherokee
 
 # Include the project m4 macros
@@ -108,19 +107,29 @@ else
         fi
     done
 fi
-if [ "$python_ok" = yes ]; then
-    printf ' found (%s).\n' "$(command -v "$PYTHON3")"
-else
+if [ "$python_ok" != yes ]; then
     printf ' NOT found.\n'
     printf 'Python 3.8 or newer is required to bootstrap the build.\n'
     exit 1
 fi
+# Resolve paths in the caller's directory before entering the source tree.
+case "$PYTHON3" in
+    /*) ;;
+    *) PYTHON3=$("$PYTHON3" -c 'import sys; print(sys.executable)') ;;
+esac
+case "$PYTHON3" in
+    *[[:space:]]*)
+        printf ' Python interpreter path must not contain whitespace: %s\n' "$PYTHON3"
+        exit 1 ;;
+esac
+printf ' found (%s).\n' "$PYTHON3"
 
 if [ "$DIE" -ne 0 ]; then
     exit 1
 fi
 
 # Update po/admin/POTFILES.in atomically
+cd "$srcdir"
 printf 'Generating a fresh po/admin/POTFILES.in file..\n'
 POTFILES_TMP="po/admin/POTFILES.in.tmp.$$"
 trap 'rm -f "$POTFILES_TMP"' 0 1 2 15

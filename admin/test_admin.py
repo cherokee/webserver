@@ -7,8 +7,10 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -104,6 +106,10 @@ class AdminTest(unittest.TestCase):
 
     def test_form_round_trip(self):
         def echo():
+            self.assertEqual(CTK.post['literal'], CTK.post.get_val('literal'))
+            self.assertEqual(CTK.post.get_val('blank', '0'), '0')
+            CTK.cfg['server!timeout'] = '15'
+            self.assertEqual(CTK.cfg['server!timeout'].value, CTK.cfg.get_val('server!timeout'))
             return '|'.join([CTK.request.path, CTK.request.url, CTK.post.pop('blank'),
                              *CTK.post.get_all('tag'), CTK.post['literal']])
 
@@ -427,6 +433,219 @@ class AdminTest(unittest.TestCase):
                     self.assertEqual(browser.called, scenario in ('slow', 'browser'))
                     self.assertFalse(ns['runner'].is_alive())
                     self.assertIsNotNone(ns['runner'].popen.returncode)
+
+    def test_xmlrpc_connection(self):
+        from XMLServerDigest import CustomTransport
+        origin = 'backend.example:8080'
+        proxy = 'http://proxy.example:8888'
+        for local, address, host, port, target in (
+                (True, proxy, 'backend.example', 8080, '/RPC2'),
+                (False, '', 'backend.example', 8080, '/RPC2'),
+                (False, proxy, 'proxy.example', 8888, f'http://{origin}/RPC2')):
+            with self.subTest(local=local, address=address):
+                transport = CustomTransport({'http': address}, local=local)
+                conn = transport.make_connection(origin)
+                self.assertEqual((conn.host, conn.port), (host, port))
+                with patch.object(conn, 'send') as send:
+                    transport._send_post_request(conn, '/RPC2', b'')
+                    transport.send_host(conn, origin)
+                    conn.endheaders()
+                lines = send.call_args.args[0].decode().split('\r\n')
+                self.assertEqual(lines[0], f'POST {target} HTTP/1.1')
+                self.assertEqual([s for s in lines if s.lower().startswith('host:')],
+                                 [f'Host: {origin}'])
+
+    def test_standalone_scgi_examples(self):
+        # The standalone distribution has pyscgi.py but no CTK package.
+        root = ADMIN / 'CTK'
+        probe = ('import runpy, sys; sys.path.insert(0, sys.argv[1]); '
+                 'runpy.run_path(sys.argv[2]); assert "pyscgi" in sys.modules')
+        for script in ('test1_env.py', 'test2_post.py'):
+            subprocess.run([sys.executable, '-IBS', '-c', probe,
+                            root / 'CTK', root / 'tests' / script], check=True)
+
+    def test_desktop_paths(self):
+        root = Path(os.path.realpath(self.temp))
+        binary = root / 'custom-sbin' / 'cherokee-admin'
+        library = root / 'lib64' / 'libcherokee.so'
+        launcher = root / 'bin' / 'cherokee-admin-launcher'
+        for path in (binary, library, root / 'sbin' / binary.name,
+                     root / 'lib' / library.name):
+            path.parent.mkdir()
+            path.touch()
+        launcher.parent.mkdir()
+        source = (ADMIN.parent / 'cherokee' / (launcher.name + '.in')).read_text()
+        source = source.replace('@CHEROKEE_PATH_SBINDIR@', str(binary.parent))
+        source = source.replace('@CHEROKEE_PATH_LIBDIR@', str(library.parent))
+        launcher.write_text(source)
+        ns = runpy.run_path(str(launcher))['main'].__globals__
+        variable = 'DYLD_LIBRARY_PATH' if sys.platform == 'darwin' else 'LD_LIBRARY_PATH'
+        with patch.dict(os.environ, {variable: f'{root}/lib:{library.parent}'}):
+            self.assertFalse(ns['find_cherokee_admin']())
+            self.assertFalse(ns['figure_cherokee_admin_envs']())
+            self.assertEqual(ns['cherokee_admin_path'], str(binary))
+            self.assertEqual(ns['cherokee_admin_envs'][variable], f'{library.parent}:{root}/lib')
+            local = launcher.parent / 'cherokee-admin'
+            local.touch()
+            local_lib = launcher.parent / '.libs'
+            local_lib.mkdir()
+            (local_lib / library.name).touch()
+            makefile = launcher.parent / 'Makefile'
+            makefile.touch()
+            self.assertFalse(ns['find_cherokee_admin']())
+            self.assertFalse(ns['figure_cherokee_admin_envs']())
+            self.assertEqual(ns['cherokee_admin_path'], str(local))
+            self.assertEqual(ns['cherokee_admin_envs'][variable].split(':')[0], str(local_lib))
+            makefile.unlink()
+            binary.unlink()
+            library.unlink()
+            self.assertFalse(ns['find_cherokee_admin']())
+            self.assertFalse(ns['figure_cherokee_admin_envs']())
+            self.assertEqual(ns['cherokee_admin_path'], str(root / 'sbin' / binary.name))
+            self.assertEqual(ns['cherokee_admin_envs'][variable].split(':')[0], str(root / 'lib'))
+
+    def test_missing_source_command(self):
+        self.request('/advanced')
+        original = b'server!timeout = 15\n'
+        self.path.write_bytes(original)
+        CTK.cfg.load()
+        CTK.cfg['source!3!type'] = 'interpreter'
+        for command in (None, '   '):
+            for chroot in (None, self.temp):
+                with self.subTest(command=command, chroot=chroot):
+                    CTK.cfg['source!3!interpreter'] = command
+                    CTK.cfg['source!3!chroot'] = chroot
+                    headers, page = self.request('/save')
+                    self.assertEqual(headers['Status'], '200')
+                    self.assertIn(b'Source without Interpreter', page)
+                    self.assertIn(b'/source/3', page)
+                    self.assertEqual(self.path.read_bytes(), original)
+                    self.assertTrue(CTK.cfg.has_changed())
+
+    def test_alfresco_wizard(self):
+        import Cherokee
+        import SavingChecks
+        self.request('/advanced')
+        for directory in (False, True):
+            with self.subTest(directory=directory):
+                CTK.cfg['vserver!10!nick'] = 'default'
+                CTK.cfg['vserver!10!document_root'] = self.temp
+                settings = {'new_src_host': '127.0.0.1', 'new_src_port': '8080'}
+                if directory:
+                    _, page = self.request('/wizard/vserver/10/alfresco/3')
+                    self.assertIn(b'tmp!wizard!alfresco!vsrv_num', page)
+                    settings.update(vsrv_num='10', new_webdir='/alfresco')
+                else:
+                    # An earlier rule wizard was cancelled before it finished.
+                    CTK.cfg['tmp!wizard!alfresco!vsrv_num'] = '10'
+                    settings['new_host'] = 'alfresco.example'
+                data = {f'tmp!wizard!alfresco!{k}': v for k, v in settings.items()}
+                data['final'] = '1'
+                headers, body = self.request('/wizard/vserver/alfresco/apply',
+                                             urlencode(data).encode())
+                self.assertEqual(headers['Status'], '200')
+                self.assertEqual(json.loads(body)['ret'], 'ok')
+                self.assertEqual(SavingChecks.check_config(), [])
+                with patch.object(Cherokee.server, 'is_alive', return_value=False):
+                    self.assertIn(b'successfully saved', self.request('/save')[1])
+                CTK.cfg.load()
+                host = '10' if directory else '20'
+                rule = f'vserver!{host}!rule!10'
+                self.assertEqual(CTK.cfg.get_val(rule + '!match'),
+                                 'directory' if directory else 'default')
+                rewrite = rule + '!handler!in_rewrite_request!1!'
+                pattern = CTK.cfg.get_val(rewrite + 'regex')
+                template = CTK.cfg.get_val(rewrite + 'substring')
+                for path in ('/', '/doc', '/doc/1?view=full'):
+                    match = re.fullmatch(pattern, path)
+                    self.assertEqual(template.replace('$1', match[1]), '/share' + path)
+
+    def test_icons_wizard(self):
+        dirs = ('/cherokee_icons', '/cherokee_themes')
+        form = urlencode({'tmp!wizard!icons!vsrv_num': '7', 'final': '1'}).encode()
+        CTK.cfg['vserver!7!nick'] = 'example'
+        rules = 'vserver!7!rule'
+        for existing in ((), dirs[:1], dirs[1:], dirs, ('/cherokee_icons/',),
+                         ('/cherokee_icons/', '/cherokee_themes//')):
+            with self.subTest(existing=existing):
+                del CTK.cfg[rules]
+                for i, directory in enumerate(existing, 1):
+                    CTK.cfg[f'{rules}!{i}!match'] = 'directory'
+                    CTK.cfg[f'{rules}!{i}!match!directory'] = directory
+                    CTK.cfg[f'{rules}!{i}!document_root'] = '/custom'
+                headers, page = self.request('/wizard/vserver/7/icons')
+                self.assertEqual(headers['Status'], '200')
+                self.assertEqual(b'vsrv_num' in page, len(existing) < 2)
+                for attempt in range(2):
+                    before = str(CTK.cfg)
+                    _, body = self.request('/wizard/vserver/icons/apply', form)
+                    self.assertEqual(json.loads(body)['ret'], 'ok')
+                    self.assertIsNone(CTK.cfg['final'])
+                    if attempt or len(existing) == 2:
+                        self.assertEqual(str(CTK.cfg), before)
+                    values = []
+                    for num in CTK.cfg.keys(rules):
+                        key = f'{rules}!{num}'
+                        directory = CTK.cfg.get_val(key + '!match!directory')
+                        values.append(directory.rstrip('/'))
+                        if directory in existing:
+                            self.assertEqual(CTK.cfg.get_val(key + '!document_root'), '/custom')
+                    self.assertCountEqual(values, dirs)
+
+    def test_idle_server_stop(self):
+        server = CTK.Server()
+        server.init_server(host='127.0.0.1', port=0, threading=True,
+                           handler_class=ServerHandler)
+        waiting = threading.Event()
+        handle = server._scgi.handle_request
+
+        def wait_for_client():
+            waiting.set()
+            handle()
+
+        import importlib
+        server_module = importlib.import_module('CTK.Server')
+        with patch.object(server_module, 'get_server', return_value=server), \
+             patch.object(server._scgi, 'handle_request', wait_for_client), \
+             redirect_stdout(io.StringIO()):
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.assertTrue(waiting.wait(2))
+            CTK.stop()
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(server._scgi.fileno(), -1)
+
+    def test_collapsible_titles(self):
+        titles = ('Show <details>', 'Hide & close')
+        for cls in (CTK.Collapsible, CTK.CollapsibleEasy):
+            for widget in (cls(titles), cls(titles=titles, collapsed=False)):
+                html = widget.Render().html
+                self.assertIn('Show &lt;details&gt;', html)
+                self.assertIn('Hide &amp; close', html)
+                self.assertEqual('▼' in html, cls is CTK.CollapsibleEasy)
+        widget = CTK.Collapsible((CTK.RawHTML('<b>Show</b>'), 'Hide'))
+        self.assertIn('<b>Show</b>', widget.Render().html)
+
+    def test_compatibility_modules(self):
+        from decimal import Decimal
+        from CTK import Init, json_embedded
+        self.assertIsNone(Init.Init())
+        self.assertTrue(Init.builtin_any([False, True]))
+        self.assertFalse(Init.builtin_all([False, True]))
+        value = {'café': ['東京', '🌍', '<&>']}
+        for ascii_only in (True, False):
+            for obj in ('café', value):
+                encoded = json_embedded.dumps(obj, ensure_ascii=ascii_only)
+                self.assertEqual(encoded, json.dumps(obj, ensure_ascii=ascii_only))
+        self.assertEqual(json.loads(json_embedded.dumps([b'caf\xe9', 'café'],
+                                                        encoding='latin-1')), ['café'] * 2)
+        self.assertEqual(json_embedded.dumps({b'y': 2, 'x': 1}, sort_keys=True),
+                         '{"x": 1, "y": 2}')
+        html = json_embedded.JSONEncoderForHTML().encode(value)
+        self.assertNotRegex(html, '[<>&]')
+        self.assertEqual(json.loads(html), value)
+        self.assertEqual(json_embedded.dumps(Decimal('0.120'), use_decimal=True), '0.120')
 
     def test_admin_routes(self):
         for uri, target in [('/vserver/12/rule/?tab=1', '/vserver'),

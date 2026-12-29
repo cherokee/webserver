@@ -66,56 +66,40 @@ CONFIG_THEMES = """
 %(rule_pre_1)s!expiration!time = 1h
 """
 
+def configured_dirs(vsrv_num):
+    rules = f'vserver!{vsrv_num}!rule'
+    return {(CTK.cfg.get_val(f'{rules}!{r}!match!directory') or '').rstrip('/')
+            for r in CTK.cfg.keys(rules)
+            if CTK.cfg.get_val(f'{rules}!{r}!match') == 'directory'}
+
+
 class Commit:
-    def Commit_Rule (self):
-        vsrv_num = CTK.cfg.get_val (f'{PREFIX}!vsrv_num')
-        icons    = bool(int(CTK.cfg.get_val (f'{PREFIX}!icons')))
-        themes   = bool(int(CTK.cfg.get_val (f'{PREFIX}!themes')))
+    def __call__ (self):
+        # The rules may have changed since the welcome page was shown.
+        vsrv_num = CTK.post[f'{PREFIX}!vsrv_num']
+        if vsrv_num not in CTK.cfg.keys('vserver'):
+            return {'ret': 'unsatisfactory'}
+
+        dirs = configured_dirs(vsrv_num)
+        config_src = ''
+        if '/cherokee_icons' not in dirs:
+            config_src += CONFIG_ICONS
+        if '/cherokee_themes' not in dirs:
+            config_src += CONFIG_THEMES
+        if not config_src:
+            return CTK.cfg_reply_ajax_ok()
 
         vsrv_pre = f'vserver!{vsrv_num}'
-        rule_n, x = cfg_vsrv_rule_get_next (vsrv_pre)
-
-        config_src = ''
-        if not icons:
-            config_src += CONFIG_ICONS
-        if not themes:
-            config_src += CONFIG_THEMES
-
-        rule_pre_1   = f'{vsrv_pre}!rule!{int(rule_n)}'
-        rule_pre_2   = f'{vsrv_pre}!rule!{int(rule_n + 1)}'
-        droot_icons  = CHEROKEE_ICONSDIR
+        rule_n, rule_pre_1 = cfg_vsrv_rule_get_next(vsrv_pre)
+        rule_pre_2 = f'{vsrv_pre}!rule!{rule_n + 1}'
+        droot_icons = CHEROKEE_ICONSDIR
         droot_themes = CHEROKEE_THEMEDIR
-
-        config = config_src % (locals())
-        CTK.cfg.apply_chunk (config)
-
-        # Clean up
-        CTK.cfg.normalize (f'{vsrv_pre}!rule')
-
-        del (CTK.cfg[PREFIX])
+        CTK.cfg.apply_chunk(config_src % locals())
+        CTK.cfg.normalize(f'{vsrv_pre}!rule')
         return CTK.cfg_reply_ajax_ok()
-
-    def __call__ (self):
-        CTK.cfg_apply_post()
-        return self.Commit_Rule()
 
 
 class Welcome:
-    def _check_config (self):
-        tmp = re.findall (r'^/wizard/vserver/(\d+)/', CTK.request.path)[0]
-        vsrv_pre = 'vserver!%s'
-        rules = CTK.cfg.keys(f'{vsrv_pre}!rule')
-        icons, themes = False, False
-        for r in rules:
-            if CTK.cfg.get_val (f'{vsrv_pre}!rule!{r}!match') == 'directory' and \
-               CTK.cfg.get_val (f'{vsrv_pre}!rule!{r}!match!directory') == '/cherokee_icons':
-                icons = True
-            if CTK.cfg.get_val (f'{vsrv_pre}!rule!{r}!match') == 'directory' and \
-               CTK.cfg.get_val (f'{vsrv_pre}!rule!{r}!match!directory') == '/cherokee_themes':
-                themes = True
-
-        return (icons, themes)
-
     def __call__ (self):
         cont = CTK.Container()
         cont += CTK.RawHTML (f'<h2>{_(NOTE_WELCOME_H1)}</h2>')
@@ -124,14 +108,10 @@ class Welcome:
         box += CTK.RawHTML (f'<p>{_(NOTE_WELCOME_P1)}</p>')
         cont += box
 
-        icons, themes = self._check_config()
-        if False in [icons, themes]:
-            # Send the VServer num
-            tmp = re.findall (r'^/wizard/vserver/(\d+)/', CTK.request.path)
+        vsrv_num = re.match(r'^/wizard/vserver/(\d+)/', CTK.request.path).group(1)
+        if not {'/cherokee_icons', '/cherokee_themes'} <= configured_dirs(vsrv_num):
             submit = CTK.Submitter (URL_APPLY)
-            submit += CTK.Hidden(f'{PREFIX}!vsrv_num', tmp[0])
-            submit += CTK.Hidden(f'{PREFIX}!icons',  ('0','1')[icons])
-            submit += CTK.Hidden(f'{PREFIX}!themes', ('0','1')[themes])
+            submit += CTK.Hidden(f'{PREFIX}!vsrv_num', vsrv_num)
             submit += CTK.Hidden('final', '1')
             cont += submit
             cont += CTK.DruidButtonsPanel_Create()
