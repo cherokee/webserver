@@ -552,6 +552,7 @@ runs them too). Tool self-tests belong under `qa/tools/` rather than in
 the numbered functional bench. The build-system self-test runs
 out-of-tree configure probes in temporary directories and checks option
 handling, Python interpreter selection, Admin script installation,
+compilation of a selected translation when `msgfmt` is available,
 beta version generation,
 static-module selection and compilation of the public headers. It copies
 an in-tree configured source to a temporary source tree when needed.

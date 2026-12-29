@@ -328,6 +328,29 @@ def test_python_selection():
             fail("unexpected QA interpreter selection: %s" % proc.stdout)
 
 
+def test_admin_catalogs():
+    if not shutil.which("msgfmt"):
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_catalogs_") as tmp:
+        run_configure(tmp, ["--enable-nls"], env={"LINGUAS": "es"})
+        # A normal build needs only msgfmt. Source updates are a separate
+        # maintainer operation, even when the checkout has no .pot file.
+        stage = os.path.join(tmp, "stage")
+        proc = subprocess.run(
+            ["make", "-C", "po/admin", "install-data", "DESTDIR=" + stage,
+             "localedir=/locale", "XGETTEXT=false", "MSGMERGE=false"],
+            cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if proc.returncode:
+            fail("could not compile shipped translations: %s" % proc.stdout)
+        catalogs = [name for name in os.listdir(os.path.join(tmp, "po", "admin"))
+                    if name.endswith(".gmo")]
+        if catalogs != ["es.gmo"]:
+            fail("unexpected build-local catalogs: %s" % catalogs)
+        installed = os.path.join(stage, "locale", "es", "LC_MESSAGES", "cherokee.mo")
+        if not os.path.isfile(installed) or not os.path.getsize(installed):
+            fail("Spanish Admin catalog was not installed")
+
+
 def test_beta_version():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_beta_") as tmp:
         builddir = os.path.join(tmp, "build")
@@ -660,6 +683,7 @@ def main():
     CONFIGURE_SOURCE, temp_source = prepare_configure_source()
     tests = [
         ("Python selection", test_python_selection),
+        ("Admin translation catalogs", test_admin_catalogs),
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
