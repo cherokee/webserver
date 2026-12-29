@@ -67,6 +67,9 @@ cherokee_encoder_deflate_configure (cherokee_config_node_t   *config,
 		cherokee_config_node_t *subconf = CONFIG_NODE(i);
 
 		if (equal_buf_str (&subconf->key, "compression_level")) {
+			if (subconf->val.len == 0) {
+				continue;
+			}
 			ret = cherokee_atoi (subconf->val.buf, &props->compression_level);
 			if (unlikely ((ret != ret_ok) ||
 			              (props->compression_level < 0) ||
@@ -130,12 +133,15 @@ ret_t
 cherokee_encoder_deflate_add_headers (cherokee_encoder_deflate_t *encoder,
                                       cherokee_buffer_t          *buf)
 {
+	ret_t ret;
+
 	UNUSED(encoder);
 
-	cherokee_buffer_ensure_addlen (buf, 50);
-	cherokee_buffer_add_str (buf, "Content-Encoding: deflate"CRLF);
+	ret = cherokee_buffer_ensure_addlen (buf, 50);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
-	return ret_ok;
+	return cherokee_buffer_add_str (buf, "Content-Encoding: deflate"CRLF);
 }
 
 

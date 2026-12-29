@@ -376,7 +376,6 @@ cherokee_avl_flcache_get (cherokee_avl_flcache_t       *avl,
 	cherokee_buffer_t           *request;
 	cherokee_buffer_t           *query_string;
 	cherokee_avl_flcache_node_t *chosen = NULL;
-	int                          identity_quality;
 
 	request = (conn->request_original.len > 0) ?
 	          &conn->request_original : &conn->request;
@@ -395,11 +394,7 @@ cherokee_avl_flcache_get (cherokee_avl_flcache_t       *avl,
 	if (ctx.best_encoded != NULL) {
 		chosen = ctx.best_encoded;
 	} else {
-		identity_quality = cherokee_accept_encoding_quality (
-			&conn->header, "identity", 8);
-		if (identity_quality != 0) {
-			chosen = ctx.identity;
-		}
+		chosen = ctx.identity;
 	}
 
 	if (chosen != NULL) {

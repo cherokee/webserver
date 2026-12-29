@@ -35,6 +35,8 @@ The encoder does not enable frame checksums and does not pledge a source
 size, so unknown-length streaming responses are valid frames.
 
 `Vary: Accept-Encoding` is added by the server for eligible negotiable
-responses (including identity responses and HEAD); the module only emits
+responses (including identity responses and HEAD), and HEAD responses
+carry the same negotiated `Content-Encoding: zstd` as GET; 304 responses
+carry `Vary` without `Content-Encoding`.  The module only emits
 `Content-Encoding: zstd`.  Range/206 responses are served identity and do
 not advertise encoding negotiation.

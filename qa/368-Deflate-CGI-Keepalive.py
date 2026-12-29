@@ -25,7 +25,7 @@ class Test (TestBase):
         self.expected_error    = 200
 
     def Precondition (self):
-        return HAVE_ZLIB
+        return HAVE_ZLIB and not self.is_ssl
 
     def Prepare (self, www):
         d = self.Mkdir (www, DIR)

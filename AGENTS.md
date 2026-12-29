@@ -165,10 +165,11 @@ A complete commit message is a hard requirement for every commit, including smal
   negotiation.  Range requests (`Range: bytes=`) set
   `conn_op_cant_encoder` and bypass encoding so `handler_file` keeps
   `Content-Range`/`Content-Length`.
-- `compression_level` accepts only integers 0..9 and is validated in the
-  encoder `_configure()` functions; invalid values fail configuration
-  load.  The bundled zlib 1.1.3 copy is gone; gzip/deflate link the
-  system zlib >= 1.2.12 and are omitted with `--without-zlib`.
+- `compression_level` accepts integers 0..9 or an empty/absent value for
+  the encoder's internal default; it is validated in the encoder
+  `_configure()` functions and invalid values fail configuration load.
+  The bundled zlib 1.1.3 copy is gone; gzip/deflate link the system zlib
+  >= 1.2.12 and are omitted with `--without-zlib`.
 - See `doc/dev_compression.txt` for the full pipeline description,
   `qa/tools/compress_bench.py` for benchmarks and `doc/dev_qa.txt` for
   the QA preconditions/configuration rules.
@@ -179,8 +180,11 @@ A complete commit message is a hard requirement for every commit, including smal
   explicit entry, only `x-gzip` is an alias, malformed q/tokens fall back to
   identity.  `get_encoding()` in `connection.c` walks all rule encoders,
   skips forbid/unset, chooses highest q then `props->priority`
-  (`br > zstd > gzip > deflate`), and returns 406 only when identity was
-  explicitly refused and no allowed encoder is acceptable.
+  (`br > zstd > gzip > deflate`), and otherwise leaves identity: it never
+  returns 406 for an acceptable-encoding failure, matching nginx, Apache
+  and Caddy.  Multiple `Accept-Encoding` field lines are combined for the
+  negotiator, CGI `HTTP_ACCEPT_ENCODING` and header-rule matching via
+  `cherokee_header_copy_known_all()`.
 - `Vary: Accept-Encoding` is centralised in
   `connection_add_vary_accept_encoding()` (called after handler headers are
   collected in `connection_build_header()`, before flcache header copy);
@@ -189,23 +193,36 @@ A complete commit message is a hard requirement for every commit, including smal
   skip 1xx/204/205/3xx/4xx/5xx, `hsupport_no_encoding`,
   `conn_op_cant_encoder`, Range/206 and no-encoder rules.  Merge existing
   Vary without duplicates (keep one Accept-Encoding token) and leave
-  `Vary: *` untouched.
+  `Vary: *` untouched.  HEAD responses carry the same negotiated
+  `Content-Encoding` as GET (no body is sent); 304 responses carry `Vary`
+  but no `Content-Encoding` (RFC 9110 says not to generate extra
+  representation metadata on 304).  205 Reset Content has no body, so it
+  is excluded from encoding and chunked framing.
 - Front-line cache lookup (`avl_flcache.c`) keeps tree ordering
   `(request, query_string, content_encoding)` and prunes an in-order
   traversal to the exact `(request, query_string)` group under one read
   lock, releasing it before I/O; each variant is scored with
-  `cherokee_accept_encoding_quality()` plus coding priority, with identity
-  as fallback unless identity was refused.  `Vary` is stored in the
-  cached header for both identity and encoded variants.  The cache is
-  volatile (per-worker memory + PID-scoped temp files removed at
-  shutdown), so no format migration is needed; document that assumption
-  if persistence is ever added.
+  `cherokee_accept_encoding_quality()` plus coding priority, with the
+  cached identity variant as fallback when no encoded variant is
+  acceptable.  `Vary` is stored in the cached header for both identity
+  and encoded variants.  The cache is volatile (per-worker memory +
+  PID-scoped temp files removed at shutdown), so no format migration is
+  needed; document that assumption if persistence is ever added.
 - Optional encoder plugins: `encoder_brotli.c` (`libbrotlienc` >= 1.0.9,
   quality 0..11 default 5, lgwin 10..24 default 22, generic mode only,
   priority 100) and `encoder_zstd.c` (`libzstd` >= 1.4.0, level default
   3 validated with `ZSTD_minCLevel()`/`ZSTD_maxCLevel()`, priority 90).
   Configure options are `--with-brotli`/`--with-zstd` auto/yes/no/DIR;
-  auto missing warns and disables, explicit failure errors.  Both use the
-  encode/sync_flush/flush state machine and destroy their codec context
-  on free/init failure.  Their QA tests gate on `HAVE_BROTLI`/`HAVE_ZSTD`
-  plus decoder availability.
+  auto missing warns and disables, explicit failure errors.  Brotli has
+  no compile-time version macro, so configure requires pkg-config
+  metadata (`libbrotlienc.pc` >= 1.0.9, including under a DIR prefix) to
+  enforce the floor; zlib/zstd use their header version macros.  Both
+  use the encode/sync_flush/flush state machine and destroy their codec
+  context on free/init failure.  Their QA tests gate on
+  `HAVE_BROTLI`/`HAVE_ZSTD` plus decoder availability.
+- `qa/tools/compress_bench.py` measures static HTTP/1.0, HTTP/1.1
+  keep-alive follow-up, chunked CGI keep-alive, identity and concurrent
+  cases with decoded body bytes, wire body bytes, CPU/wall/RSS and
+  first-body latency; it detects dynamic and static encoder modules.
+  `qa/tools/test_runner.py` checks that skipped tests do not contribute
+  their `CONF` to the shared server.

@@ -128,8 +128,8 @@ The methods a test can override:
   `Precondition()` is false does not contribute its `CONF` block to the
   shared server, so can keep an otherwise module-specific fragment in
   `conf`.  Keep `Precondition()` deterministic and free of side effects:
-  the runner evaluates it once before generating the configuration and
-  again while iterating over tests.
+  the runner evaluates it in the Prepare loop, once before generating
+  the configuration and again while iterating over tests.
 * `CustomTest()`: extra checks after the standard ones; return 0 when
   it passes and -1 on failure.
 * `Run(host, port)`: replace the whole request and verification cycle
@@ -554,10 +554,12 @@ source to a temporary source tree when needed.
 compression, separate from the numbered tests and from `make check`.  It
 generates a deterministic corpus (tiny and typical HTML, 1 MiB text,
 incompressible binary and JPEG data, and a 10 MiB file), starts private
-workers with one encoder level at a time, and measures static HTTP/1.0,
-HTTP/1.1 chunked CGI and identity responses.  The JSON report records
-body and wire bytes, ratio, wall time, worker CPU time, peak RSS and
-first-body latency as medians over repeats:
+workers with one encoder level at a time, and measures static HTTP/1.0
+(close), static HTTP/1.1 keep-alive follow-up, HTTP/1.1 chunked CGI over
+a keep-alive connection, identity responses and concurrent requests.
+The JSON report records decoded body bytes, wire body bytes (including
+chunk framing), ratio, wall time, worker CPU time, peak RSS, throughput
+and first-body latency as medians over repeats:
 
 ----
 cd qa
@@ -567,6 +569,8 @@ cd qa
 
 Run it outside Valgrind and sanitizers; the worker is started without
 the QA wrapper.  `--skip-large` drops the 10 MiB fixture for quick
-checks.  Use the same tool and machine to compare codec versions,
+checks.  `qa/tools/test_runner.py` is a self-test for the QA runner's
+skipped-test `CONF` omission and is run by `make test-tools` and
+`make check`.  Use the same tool and machine to compare codec versions,
 levels, zlib-ng compatibility builds in a temporary prefix, and the
 flush policy changes recorded in `doc/dev_compression.txt`.

@@ -867,10 +867,11 @@ build_response_header_location (cherokee_connection_t *conn,
 }
 
 
-static void
+static ret_t
 build_response_header (cherokee_connection_t *conn,
                        cherokee_buffer_t     *buffer)
 {
+	ret_t              ret;
 	cherokee_buffer_t *tmp1 = THREAD_TMP_BUF1(CONN_THREAD(conn));
 
 	/* Build the response header.
@@ -926,7 +927,7 @@ build_response_header (cherokee_connection_t *conn,
 	 */
 	if ((conn->handler != NULL) &&
 	    (HANDLER_SUPPORTS (conn->handler, hsupport_full_headers)))
-		return;
+		return ret_ok;
 
 	/* Date
 	 */
@@ -962,13 +963,17 @@ build_response_header (cherokee_connection_t *conn,
 		/* Front-line Cache (in) */
 		if (conn->flcache.mode == flcache_mode_in) {
 			cherokee_buffer_clean (tmp1);
-			cherokee_encoder_add_headers (conn->encoder, tmp1);
+			ret = cherokee_encoder_add_headers (conn->encoder, tmp1);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			cherokee_buffer_add_buffer (buffer, tmp1);
 			cherokee_buffer_add_buffer (&conn->flcache.header, tmp1);
 		}
 		/* Straight */
 		else {
-			cherokee_encoder_add_headers (conn->encoder, buffer);
+			ret = cherokee_encoder_add_headers (conn->encoder, buffer);
+			if (unlikely (ret != ret_ok))
+				return ret;
 		}
 	}
 
@@ -991,6 +996,8 @@ build_response_header (cherokee_connection_t *conn,
 
 		cherokee_buffer_add_str (buffer, CRLF);
 	}
+
+	return ret_ok;
 }
 
 
@@ -1281,7 +1288,9 @@ cherokee_connection_build_header (cherokee_connection_t *conn)
 out:
 	/* Add the server headers (phase 1)
 	 */
-	build_response_header (conn, &conn->buffer);
+	ret = build_response_header (conn, &conn->buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Add handler headers
 	 */
@@ -1703,8 +1712,7 @@ cherokee_connection_instance_encoder (cherokee_connection_t *conn)
 	if (conn->options & conn_op_cant_encoder)
 		return ret_deny;
 
-	if ((! http_code_with_body (conn->error_code)) ||
-	    (! http_method_with_body (conn->header.method)))
+	if (! http_code_with_body (conn->error_code))
 		return ret_deny;
 
 	if (! http_type_200 (conn->error_code))
@@ -1868,10 +1876,11 @@ cherokee_connection_step (cherokee_connection_t *conn)
 	return_if_fail (conn->handler != NULL, ret_error);
 
 	for (iterations = 0; ; iterations++) {
-		cherokee_boolean_t had_input = (conn->buffer.len > 0);
+		cherokee_boolean_t had_input;
 		cherokee_boolean_t flushed   = false;
 
 		step_ret = cherokee_handler_step (conn->handler, &conn->buffer);
+		had_input = (conn->buffer.len > 0);
 		switch (step_ret) {
 		case ret_ok:
 			break;
@@ -1960,7 +1969,7 @@ cherokee_connection_step (cherokee_connection_t *conn)
 			 * receive an empty non-final ret_ok buffer.
 			 */
 			if ((step_ret == ret_ok) && (conn->buffer.len == 0)) {
-				if (had_input && (iterations < 64)) {
+				if (had_input && (iterations + 1 < 64)) {
 					continue;
 				}
 				return ret_eagain;
@@ -2090,7 +2099,6 @@ typedef struct {
 	cherokee_encoder_props_t *best_props;
 	cuint_t                   best_quality;
 	int                       best_priority;
-	cherokee_boolean_t        allowed_found;
 } encoder_negotiation_t;
 
 static ret_t
@@ -2103,8 +2111,6 @@ negotiate_encoding_while (cherokee_buffer_t *key, void *value, void *param)
 	if ((props == NULL) || (props->perms != cherokee_encoder_allow)) {
 		return ret_ok;
 	}
-
-	ctx->allowed_found = true;
 
 	quality = cherokee_accept_encoding_quality (&ctx->conn->header,
 	                                             key->buf, key->len);
@@ -2130,7 +2136,6 @@ get_encoding (cherokee_connection_t *conn, cherokee_avl_t *encoders_accepted)
 {
 	ret_t                 ret;
 	encoder_negotiation_t ctx;
-	int                   identity_quality;
 
 	memset (&ctx, 0, sizeof (ctx));
 	ctx.conn          = conn;
@@ -2145,16 +2150,6 @@ get_encoding (cherokee_connection_t *conn, cherokee_avl_t *encoders_accepted)
 	if (ctx.best_props != NULL) {
 		conn->encoder_new_func = ctx.best_props->instance_func;
 		conn->encoder_props    = ctx.best_props;
-		return ret_ok;
-	}
-
-	if (ctx.allowed_found) {
-		identity_quality = cherokee_accept_encoding_quality (
-			&conn->header, "identity", 8);
-		if (identity_quality == 0) {
-			conn->error_code = http_not_acceptable;
-			return ret_error;
-		}
 	}
 
 	return ret_ok;
@@ -2976,9 +2971,8 @@ cherokee_connection_create_encoder (cherokee_connection_t *conn,
 	}
 
 	/* Negotiate the request's Accept-Encoding against the allowed
-	 * encoders.  A missing header keeps identity; unknown tokens and
-	 * malformed q-values fall back to identity unless identity itself
-	 * was explicitly refused (406).
+	 * encoders.  A missing header, unknown tokens, malformed q-values
+	 * and an explicitly refused identity all fall back to identity.
 	 */
 	ret = get_encoding (conn, encoders_accepted);
 	if (ret < ret_ok) {

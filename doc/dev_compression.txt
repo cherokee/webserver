@@ -86,10 +86,12 @@ responses.
   is kept for wire compatibility with existing `Content-Encoding:
   deflate` clients and tests.  Switching to the zlib wrapper is a
   separate compatibility decision.
-* **Brotli** (`encoder_brotli.c`, optional, `libbrotlienc` >= 1.0.9):
+* **Brotli** (`encoder_brotli.c`, optional, `libbrotlienc` >= 1.0.9
+  verified through pkg-config metadata, including under a DIR prefix):
   `BrotliEncoderCreateInstance()`, quality 0..11 default 5 and lgwin
   10..24 default 22 in generic mode, `BROTLI_OPERATION_PROCESS` /
-  `_FLUSH` / `_FINISH`, priority 100.
+  `_FLUSH` / `_FINISH`, priority 100.  Both PROCESS and FLUSH drain
+  until the input is consumed and no more output is pending.
 * **Zstandard** (`encoder_zstd.c`, optional, `libzstd` >= 1.4.0):
   `ZSTD_createCCtx()`, level default 3 validated against
   `ZSTD_minCLevel()`/`ZSTD_maxCLevel()`, `ZSTD_e_continue` / `e_flush`
@@ -114,13 +116,15 @@ identity.
 skips `forbid`/`unset`, ignores effective quality `<= 0` and chooses the
 highest quality with server priority `br > zstd > gzip > deflate` as the
 tie-breaker (`CHEROKEE_ENCODER_PRIORITY_*` in `encoder.h`).  A missing
-Accept-Encoding header leaves identity.  A 406 is returned only when the
-request reaches negotiation for an encoding-eligible response whose rule
-has at least one allowed encoder, no acceptable encoder exists and
-identity was explicitly refused (`identity;q=0` or `*;q=0` without a
-positive explicit identity entry); rules with no allowed encoder,
-no-encoding handlers, Range/206 and keepalive known-length early returns
-stay identity without 406.
+Accept-Encoding header leaves identity, and when no allowed encoder is
+acceptable the server serves identity even if identity was explicitly
+excluded (`identity;q=0` or `*;q=0`); like nginx, Apache and Caddy, it
+does not return 406 for response-encoding negotiation.  Rules with no
+allowed encoder, no-encoding handlers, Range/206 and keepalive
+known-length early returns stay identity as well.  Multiple
+Accept-Encoding field lines are combined in order for negotiation, and
+the same combined value is used for CGI `HTTP_ACCEPT_ENCODING` and
+header-rule matching (`cherokee_header_copy_known_all()`).
 
 `Vary: Accept-Encoding` is emitted centrally by
 `connection.c:connection_add_vary_accept_encoding()` after handler headers
@@ -132,7 +136,11 @@ and the effective response is a body 2xx (200-207, excluding 204/205) or a
 (upstream/handler Content-Encoding or X-Sendfile), and Range/206.  An
 existing `Vary` is merged without duplicate `Accept-Encoding` tokens;
 `Vary: *` and upstream Content-Encoding responses keep their Vary
-untouched.  Encoder plugins no longer emit Vary themselves.
+untouched.  HEAD responses negotiate and emit the same `Content-Encoding`
+as GET (no body is sent).  304 responses carry `Vary` but no
+`Content-Encoding`, and 205 Reset Content has no body, so it is excluded
+from encoding, chunked framing and `Vary`.  Encoder plugins no longer
+emit Vary themselves.
 
 [[range_no_encoding]]
 == Range, no-encoding handlers and flush audit
@@ -140,8 +148,7 @@ untouched.  Encoder plugins no longer emit Vary themselves.
 `hsupport_no_encoding` in `handler.h` marks handlers that always produce
 an identity representation (the streaming media handler sets it).  The
 flag is checked at the start of
-`cherokee_connection_create_encoder()`, before negotiation or a 406
-decision.  Range requests (`Range: bytes=`) set `conn_op_cant_encoder`
+`cherokee_connection_create_encoder()`, before negotiation.  Range requests (`Range: bytes=`) set `conn_op_cant_encoder`
 in the range parser and skip negotiation, so `handler_file` emits
 `Content-Range` and `Content-Length` on the identity partial response.
 `ret_ok_and_sent` paths (proxy X-Sendfile, file sendfile/mmapped
@@ -160,10 +167,9 @@ released before any file I/O.  Each candidate's `content_encoding` string
 is evaluated with the shared Accept-Encoding parser (exact
 case-insensitive token match, q-values, wildcard, `x-gzip` alias, no
 prefix matching) and the same q + server-priority rule as connection
-negotiation is used.  A cached identity variant is the fallback when no
-encoded variant is acceptable and identity was not refused; refusing
-identity allows normal negotiation to return 406 instead of serving a
-cached identity body.
+negotiation is used.  A cached identity variant is the fallback whenever
+no encoded variant is acceptable, matching live negotiation (which never
+returns 406 for Accept-Encoding).
 
 `Vary: Accept-Encoding` is written into the stored front-line cache
 header at store time, so identity and encoded variants return the same
@@ -180,15 +186,24 @@ becomes persistent, a version field must be added then.
 `qa/tools/compress_bench.py` generates a deterministic corpus (tiny and
 typical HTML, 1 MiB text, incompressible binary/JPEG data, a 10 MiB
 file, and a CGI-like chunked writer) and compares codecs, levels and
-zlib implementations.  Run it outside Valgrind and sanitizers; the QA
-tests for compression use decompression checks rather than golden
-compressed bytes, because compressed output differs between zlib
-versions and platforms.
+zlib implementations.  It uses a raw HTTP client to measure static
+HTTP/1.0 (close), static HTTP/1.1 keep-alive follow-up, chunked CGI over
+a HTTP/1.1 keep-alive connection, identity responses and concurrent
+HTTP/1.1 requests, recording decoded body bytes, wire body bytes
+(including chunk framing), ratio, wall time, worker CPU time, RSS,
+throughput and first-body latency.  Encoder availability is detected
+from both dynamic plugin files and the generated static loader header.
+Run it outside Valgrind and sanitizers; the QA tests for compression use
+decompression checks rather than golden compressed bytes, because
+compressed output differs between zlib versions and platforms.
 
 Validated paths include the existing gzip/deflate/IE/double-encode/
-forbid/unset/decoder flcache tests, Range bypass, invalid compression
-level rejection at configuration load, multi-chunk and slow CGI
-streaming with sync flush, and early-close/init-failure leak checks.
+forbid/unset/decoder flcache tests, Range bypass, invalid and empty
+compression level handling at configuration load, HEAD/304/205 and proxy
+full-header Vary/content-encoding behaviour, duplicate Accept-Encoding
+consumers, multi-chunk and slow CGI (gzip, Brotli, Zstandard) streaming
+with sync flush, skipped-test CONF omission in the QA runner, and
+early-close/init-failure leak checks.
 
 [[benchmark_results]]
 == Benchmark results and tuning decisions
@@ -203,18 +218,22 @@ runs (`--repeat 3`); body bytes, ratio, wall time and worker CPU time
 come from the JSON reports.  Commands used:
 
 ----
-python3 qa/tools/compress_bench.py --codecs gzip,deflate --levels 0-9 \
-    --repeat 3 --label system-zlib-1.2.12 --report system.json
-python3 qa/tools/compress_bench.py --codecs brotli --levels 1,5,9,11 \
-    --repeat 3 --report brotli.json
-python3 qa/tools/compress_bench.py --codecs zstd --levels 1,3,9,19 \
-    --repeat 3 --report zstd.json
+python3 qa/tools/compress_bench.py --skip-large --codecs gzip \
+    --levels 1,4,6,9 --repeat 3 --report system.json
+python3 qa/tools/compress_bench.py --skip-large --codecs brotli \
+    --levels 1,5,9,11 --repeat 3 --report brotli.json
+python3 qa/tools/compress_bench.py --skip-large --codecs zstd \
+    --levels 1,3,9,19 --repeat 3 --report zstd.json
 ----
+
+`--skip-large` was used for the table's 1 MiB comparison; omit it to
+include the 10 MiB fixture with the same commands.
 
 The pre-change baseline used the bundled zlib 1.1.3 and the old
 per-handler-step flush policy.  The system baseline uses zlib 1.2.12 and
-the streaming flush policy; the old-flush build is commit 1 of this
-series (system zlib with `Z_PARTIAL_FLUSH` per step).  The zlib-ng row
+the streaming flush policy; the old-flush build is commit `057a93a8`
+(system zlib with `Z_PARTIAL_FLUSH` per step, before the streaming flush
+change).  The zlib-ng row
 used zlib-ng 1.4.0.zlib-ng built in `ZLIB_COMPAT=ON` mode into a
 temporary prefix and passed to `--with-zlib=DIR`; no source-tree zlib-ng
 path was added.
@@ -222,25 +241,26 @@ path was added.
 [cols="20%,10%,18%,16%,18%,18%",options="header"]
 |====================================================================
 |Implementation |Level |Body bytes |Ratio |Wall s |CPU s
-|system zlib 1.2.12 |1 |205684 |0.196 |0.0090 |0.01
-|system zlib 1.2.12 |4 |160284 |0.153 |0.0132 |0.01
-|system zlib 1.2.12 |6 |142755 |0.136 |0.0356 |0.03
-|system zlib 1.2.12 |9 |136302 |0.130 |0.1023 |0.10
-|old flush, system zlib |1 |207904 |0.198 |0.0142 |0.01
+|system zlib 1.2.12 |1 |205684 |0.196 |0.0086 |0.01
+|system zlib 1.2.12 |4 |160284 |0.153 |0.0127 |0.01
+|system zlib 1.2.12 |6 |142755 |0.136 |0.0327 |0.03
+|system zlib 1.2.12 |9 |136302 |0.130 |0.0932 |0.09
+|old flush, system zlib |1 |207904 |0.198 |0.0147 |0.01
 |old flush, system zlib |4 |162074 |0.155 |0.0186 |0.02
-|old flush, system zlib |6 |144173 |0.137 |0.0421 |0.04
-|old flush, system zlib |9 |137609 |0.131 |0.1067 |0.10
-|bundled zlib 1.1.3 |6 |144100 |0.137 |0.0364 |0.04
-|bundled zlib 1.1.3 |9 |137613 |0.131 |0.0932 |0.09
-|zlib-ng 1.4.0 compat |1 |214559 |0.205 |0.0041 |0.00
-|zlib-ng 1.4.0 compat |4 |153166 |0.146 |0.0080 |0.01
-|zlib-ng 1.4.0 compat |6 |143585 |0.137 |0.0194 |0.02
-|zlib-ng 1.4.0 compat |9 |136331 |0.130 |0.0317 |0.03
+|old flush, system zlib |6 |144173 |0.137 |0.0443 |0.04
+|old flush, system zlib |9 |137609 |0.131 |0.1100 |0.11
+|bundled zlib 1.1.3 |6 |144100 |0.137 |0.0406 |0.04
+|bundled zlib 1.1.3 |9 |137613 |0.131 |0.1003 |0.10
+|zlib-ng 1.4.0 compat |1 |214559 |0.205 |0.0062 |0.01
+|zlib-ng 1.4.0 compat |4 |153166 |0.146 |0.0122 |0.01
+|zlib-ng 1.4.0 compat |6 |143585 |0.137 |0.0221 |0.02
+|zlib-ng 1.4.0 compat |9 |136331 |0.130 |0.0371 |0.04
 |====================================================================
 
-Rows are the 1 MiB mixed-text static HTTP/1.0 case; the full reports
-also cover tiny/typical/random/JPEG/large files and chunked CGI with
-identity and keep-alive runs.
+Rows are the 1 MiB mixed-text static HTTP/1.0 case; the benchmark also
+covers tiny/typical/random/JPEG files, the large 10 MiB fixture unless
+`--skip-large` is passed, keep-alive and chunked CGI follow-up, identity
+and concurrent modes.
 
 Observations:
 
@@ -248,17 +268,16 @@ Observations:
   sync-on-`ret_eagain` improves ratio by about 1% (mixed 0.1375 ->
   0.1361 at level 6, large 0.1372 -> 0.1357) and reduces wall/CPU time
   by about 10% on typical, mixed and large responses (mixed level 6
-  0.0421 -> 0.0356 s; large level 6 0.1985 -> 0.1785 s).  The slow CGI
-  test confirms compressed data is still delivered during `ret_eagain`
-  sleeps without a first-body latency regression beyond one handler
-  step.
+  0.0443 -> 0.0327 s).  The slow CGI test confirms compressed data is
+  still delivered during `ret_eagain` sleeps without a first-body
+  latency regression beyond one handler step.
 * **System zlib vs bundled 1.1.3:** system zlib 1.2.12 gives slightly
   smaller output at levels 1-9 (for example mixed level 6 142755 vs
   144100 bytes) with similar CPU time; no golden compressed bytes are
   expected across versions.
 * **zlib-ng compat:** level 1 is faster but about 5% larger (level 1
-  mixed ratio 0.205 vs 0.196); levels 4-9 are 2-3.5x faster in wall
-  time (level 6 mixed 0.0194 vs 0.0356 s; level 9 0.0317 vs 0.1023 s)
+  mixed ratio 0.205 vs 0.196); levels 4-9 are 1.5-2.5x faster in wall
+  time (level 6 mixed 0.0221 vs 0.0327 s; level 9 0.0371 vs 0.0932 s)
   with equal or better ratio, and the full QA compression/Vary/flcache
   suite passes against the compat build.  The win is compelling enough
   for a future opt-in packaging decision, but not for a default
@@ -266,9 +285,9 @@ Observations:
   and use `--with-zlib=DIR`.  Keep system zlib as the default and do
   not add a second backend in this series.
 * **Brotli/Zstandard:** on 1 MiB mixed text, Brotli quality 5 (default)
-  produces 149196 bytes in 0.0168 s and quality 11 produces 117536 bytes
-  in 1.9234 s; Zstandard level 3 (default) produces 188723 bytes in
-  0.0041 s and level 19 produces 118554 bytes in 0.4734 s.  Defaults
+  produces 149196 bytes in 0.0183 s and quality 11 produces 117536 bytes
+  in 1.9554 s; Zstandard level 3 (default) produces 188723 bytes in
+  0.0042 s and level 19 produces 118554 bytes in 0.5449 s.  Defaults
   (Brotli quality 5/lgwin 22, Zstandard level 3) sit on the useful
   part of the curve; higher levels remain opt-in through configuration.
 * **Defaults:** gzip keeps zlib's default level (6), deflate keeps 4;

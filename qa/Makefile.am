@@ -386,6 +386,10 @@ run-tests.py \
 381-Zstd-Invalid-Config.py \
 382-Multi-Encoder-Priority.py \
 383-Zstd-Flcache.py \
+384-Proxy-Vary-Matrix.py \
+385-Streaming-No-Encoding.py \
+386-Duplicate-Accept-Encoding-Consumers.py \
+387-Slow-CGI-Brotli-Zstd.py \
 http_backend.py \
 tls_backend.py \
 tls_helpers.py \
@@ -394,6 +398,7 @@ wrappers.py \
 tools/stability.py \
 tools/compress_bench.py \
 tools/test_build.py \
+tools/test_runner.py \
 tools/test_stability.py \
 openssl.cnf \
 ca-sign.cnf \
@@ -524,6 +529,7 @@ endif
 .PHONY: test test-ssl test-non-ssl test-tools test-build stress check-local
 test-tools: test-build
 	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/test_stability.py
+	CHEROKEE_QA_BUILD_DIR="$(abs_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/test_runner.py
 
 test-build:
 	CHEROKEE_BUILD_DIR="$(abs_top_builddir)" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -B $(srcdir)/tools/test_build.py

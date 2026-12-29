@@ -379,11 +379,13 @@ def test_zlib_probe():
                  % output[-1000:])
 
 
-def write_fake_brotli(root):
+def write_fake_brotli(root, version="1.2.0"):
     incdir = os.path.join(root, "include", "brotli")
     libdir = os.path.join(root, "lib")
     os.makedirs(incdir)
     os.makedirs(libdir)
+    pcdir = os.path.join(libdir, "pkgconfig")
+    os.makedirs(pcdir)
     header = """#ifndef FAKE_BROTLI_ENCODE_H
 #define FAKE_BROTLI_ENCODE_H
 #include <stddef.h>
@@ -411,6 +413,22 @@ uint32_t BrotliEncoderVersion (void);
 """
     with open(os.path.join(incdir, "encode.h"), "w", encoding="utf-8") as fh:
         fh.write(header)
+    for name, libs, requires in (
+            ("libbrotlienc", "-L${libdir} -lbrotlienc",
+             "Requires.private: libbrotlicommon >= %s\n" % version),
+            ("libbrotlicommon", "-L${libdir} -lbrotlicommon", "")):
+        with open(os.path.join(pcdir, name + ".pc"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("prefix=%s\n"
+                     "libdir=${prefix}/lib\n"
+                     "includedir=${prefix}/include\n\n"
+                     "Name: %s\n"
+                     "Description: fake Brotli library\n"
+                     "Version: %s\n"
+                     "%s"
+                     "Libs: %s\n"
+                     "Cflags: -I${includedir}\n"
+                     % (root, name, version, requires, libs))
     body = """#include <brotli/encode.h>
 BrotliEncoderState *BrotliEncoderCreateInstance (void *a, void *b, void *c)
 { (void)a; (void)b; (void)c; return NULL; }
@@ -493,6 +511,16 @@ def test_brotli_probe():
             builddir, ["--with-brotli=" + empty], expect_success=False)
         if "Brotli 1.0.9 or newer was requested" not in output:
             fail("configure accepted a prefix without Brotli:\n%s"
+                 % output[-1000:])
+
+        old = os.path.join(tmp, "brotli-old")
+        write_fake_brotli(old, "1.0.8")
+        builddir = os.path.join(tmp, "build-old")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--with-brotli=" + old], expect_success=False)
+        if "Brotli 1.0.9 or newer was requested" not in output:
+            fail("configure accepted an old Brotli:\n%s"
                  % output[-1000:])
 
         builddir = os.path.join(tmp, "build-missing-dir")

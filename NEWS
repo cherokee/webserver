@@ -14,8 +14,8 @@ Compression
   configuration omits its gzip rule and static gzip/deflate modules are
   rejected.
 - Encoder `compression_level` values are validated at configuration
-  load: only integers 0 to 9 are accepted, and invalid values fail
-  startup instead of every request.
+  load: integers 0 to 9 and an empty/absent value (default) are
+  accepted, and invalid values fail startup instead of every request.
 - The shared library version-info was bumped for encoder ABI changes;
   external encoder plugins built against 1.3.0 must be rebuilt.
 - Streaming response compression no longer flushes a deflate block on
@@ -31,8 +31,10 @@ Compression
   (`x-gzip` only), duplicate tokens (last explicit entry wins), multiple
   Accept-Encoding header lines, case and whitespace, and continues past
   forbidden encoders.  Equal q-values use the server preference
-  `br > zstd > gzip > deflate`.  A scoped 406 is returned only when
-  identity is explicitly refused and no allowed encoder is acceptable.
+  `br > zstd > gzip > deflate`.  When no allowed encoder is acceptable
+  the server serves identity (even if `identity;q=0` or `*;q=0`); it
+  does not return 406 for Accept-Encoding.  Multiple Accept-Encoding
+  field lines are combined for negotiation, CGI and header rules.
 - Front-line cache lookups now enumerate the exact (request,
   query_string) variant group and select among cached encodings with the
   shared Accept-Encoding negotiator (q-values, wildcards, x-gzip only,
@@ -41,7 +43,8 @@ Compression
 - Added the optional Brotli encoder module (`Content-Encoding: br`)
   using libbrotlienc 1.0.9+, with quality (default 5) and lgwin
   (default 22) settings validated at configuration load.  Configure via
-  `--with-brotli[=auto|yes|no|DIR]`; it is disabled with a warning when
+  `--with-brotli[=auto|yes|no|DIR]` and requires pkg-config metadata to
+  verify the 1.0.9 version floor; it is disabled with a warning when
   auto-detected and missing, and participates in negotiation at priority
   above gzip.
 - Added the optional Zstandard encoder module (`Content-Encoding: zstd`)
@@ -58,8 +61,11 @@ Compression
 - `Vary: Accept-Encoding` is emitted centrally for eligible 2xx/304
   responses (including identity and HEAD), merged with existing Vary
   values, left untouched for `Vary: *` and upstream Content-Encoding, and
-  omitted for error, no-encoder, no-encoding-handler and Range/206
-  responses.
+  omitted for error, 204/205, no-encoder, no-encoding-handler and
+  Range/206 responses.  HEAD responses carry the same negotiated
+  `Content-Encoding` as GET (with no body); 304 responses carry `Vary`
+  without `Content-Encoding`, and 205 Reset Content is never encoded or
+  chunked.
 
 TLS
 ---

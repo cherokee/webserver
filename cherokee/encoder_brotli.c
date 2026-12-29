@@ -245,7 +245,9 @@ do_encode (cherokee_encoder_brotli_t *encoder,
 		}
 
 		/* BROTLI_OPERATION_PROCESS */
-		if (avail_in == 0) {
+		if ((avail_in == 0) &&
+		    (! BrotliEncoderHasMoreOutput (encoder->state)))
+		{
 			return ret_ok;
 		}
 		if ((avail_in == before_in) && (produced == 0)) {

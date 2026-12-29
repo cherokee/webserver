@@ -916,16 +916,15 @@ encoder_gzip = \
 encoder_gzip.h \
 encoder_gzip.c
 
-static_encoder_gzip_lib   = $(ZLIB_LIBS)
-static_encoder_gzip_flags = $(ZLIB_CFLAGS)
-
 libplugin_gzip_la_LDFLAGS = $(module_ldflags)
 libplugin_gzip_la_SOURCES = $(encoder_gzip)
 libplugin_gzip_la_CFLAGS  = $(ZLIB_CFLAGS)
 libplugin_gzip_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_GZIP
-static_encoder_gzip_src = $(encoder_gzip)
+static_encoder_gzip_src   = $(encoder_gzip)
+static_encoder_gzip_lib   = $(ZLIB_LIBS)
+static_encoder_gzip_flags = $(ZLIB_CFLAGS)
 else
 dynamic_encoder_gzip_lib = libplugin_gzip.la
 endif
@@ -940,16 +939,15 @@ encoder_deflate = \
 encoder_deflate.h \
 encoder_deflate.c
 
-static_encoder_deflate_lib   = $(ZLIB_LIBS)
-static_encoder_deflate_flags = $(ZLIB_CFLAGS)
-
 libplugin_deflate_la_LDFLAGS = $(module_ldflags)
 libplugin_deflate_la_SOURCES = $(encoder_deflate)
 libplugin_deflate_la_CFLAGS  = $(ZLIB_CFLAGS)
 libplugin_deflate_la_LIBADD  = $(ZLIB_LIBS)
 
 if STATIC_ENCODER_DEFLATE
-static_encoder_deflate_src = $(encoder_deflate)
+static_encoder_deflate_src   = $(encoder_deflate)
+static_encoder_deflate_lib   = $(ZLIB_LIBS)
+static_encoder_deflate_flags = $(ZLIB_CFLAGS)
 else
 dynamic_encoder_deflate_lib = libplugin_deflate.la
 endif
@@ -964,16 +962,15 @@ encoder_brotli = \
 encoder_brotli.h \
 encoder_brotli.c
 
-static_encoder_brotli_lib   = $(BROTLI_LIBS)
-static_encoder_brotli_flags = $(BROTLI_CFLAGS)
-
 libplugin_brotli_la_LDFLAGS = $(module_ldflags)
 libplugin_brotli_la_SOURCES = $(encoder_brotli)
 libplugin_brotli_la_CFLAGS  = $(BROTLI_CFLAGS)
 libplugin_brotli_la_LIBADD  = $(BROTLI_LIBS)
 
 if STATIC_ENCODER_BROTLI
-static_encoder_brotli_src = $(encoder_brotli)
+static_encoder_brotli_src   = $(encoder_brotli)
+static_encoder_brotli_lib   = $(BROTLI_LIBS)
+static_encoder_brotli_flags = $(BROTLI_CFLAGS)
 else
 dynamic_encoder_brotli_lib = libplugin_brotli.la
 endif
@@ -988,16 +985,15 @@ encoder_zstd = \
 encoder_zstd.h \
 encoder_zstd.c
 
-static_encoder_zstd_lib   = $(ZSTD_LIBS)
-static_encoder_zstd_flags = $(ZSTD_CFLAGS)
-
 libplugin_zstd_la_LDFLAGS = $(module_ldflags)
 libplugin_zstd_la_SOURCES = $(encoder_zstd)
 libplugin_zstd_la_CFLAGS  = $(ZSTD_CFLAGS)
 libplugin_zstd_la_LIBADD  = $(ZSTD_LIBS)
 
 if STATIC_ENCODER_ZSTD
-static_encoder_zstd_src = $(encoder_zstd)
+static_encoder_zstd_src   = $(encoder_zstd)
+static_encoder_zstd_lib   = $(ZSTD_LIBS)
+static_encoder_zstd_flags = $(ZSTD_CFLAGS)
 else
 dynamic_encoder_zstd_lib = libplugin_zstd.la
 endif

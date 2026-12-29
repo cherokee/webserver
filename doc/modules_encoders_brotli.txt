@@ -8,12 +8,14 @@ the `brotli` encoder module.  It sends `Content-Encoding: br` and uses the
 streaming encoder API from `libbrotlienc` with the same flush policy as
 the gzip and deflate encoders.
 
-The module is optional.  Configure detects `libbrotlienc` (1.0.9 or
-newer) through pkg-config or a header/link probe;
-`--with-brotli[=auto|yes|no|DIR]` selects or refuses it.  A missing
-auto-detected library disables the module with a warning, while an
-explicit request that cannot be satisfied fails configure.  The
-`--without-brotli` build omits the module.
+The module is optional.  Configure requires pkg-config metadata for
+`libbrotlienc` 1.0.9 or newer (Brotli has no compile-time version
+macro, so the version floor is checked from `libbrotlienc.pc`, also
+under a `DIR` prefix) and then verifies the streaming API with a
+header/link probe; `--with-brotli[=auto|yes|no|DIR]` selects or refuses
+it.  A missing auto-detected library or metadata disables the module
+with a warning, while an explicit request that cannot be satisfied
+fails configure.  The `--without-brotli` build omits the module.
 
 For example:
 
@@ -36,6 +38,8 @@ Brotli runs in generic mode in this version; there is no text-mode
 configuration key.
 
 `Vary: Accept-Encoding` is added by the server for eligible negotiable
-responses (including identity responses and HEAD); the module only emits
+responses (including identity responses and HEAD), and HEAD responses
+carry the same negotiated `Content-Encoding: br` as GET; 304 responses
+carry `Vary` without `Content-Encoding`.  The module only emits
 `Content-Encoding: br`.  Range/206 responses are served identity and do
 not advertise encoding negotiation.

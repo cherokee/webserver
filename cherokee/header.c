@@ -739,6 +739,41 @@ cherokee_header_copy_known (cherokee_header_t *hdr, cherokee_common_header_t hea
 	return cherokee_buffer_add (buf, info, info_len);
 }
 
+ret_t
+cherokee_header_copy_known_all (cherokee_header_t *hdr, cherokee_common_header_t header, cherokee_buffer_t *buf)
+{
+	cint_t   count;
+	cint_t   i;
+	ret_t    ret;
+	char    *info;
+	cuint_t  info_len;
+
+	HEADER_INTERNAL_CHECK(hdr);
+
+	count = cherokee_header_known_count (hdr, header);
+	if (count == 0)
+		return ret_not_found;
+
+	for (i = 0; i < count; i++) {
+		if (i > 0) {
+			ret = cherokee_buffer_add_str (buf, ", ");
+			if (unlikely (ret != ret_ok))
+				return ret;
+		}
+
+		ret = cherokee_header_get_known_at (hdr, header, (cuint_t)i,
+		                                    &info, &info_len);
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		ret = cherokee_buffer_add (buf, info, info_len);
+		if (unlikely (ret != ret_ok))
+			return ret;
+	}
+
+	return ret_ok;
+}
+
 
 static ret_t
 sanitize_buffer (cherokee_buffer_t *buf)

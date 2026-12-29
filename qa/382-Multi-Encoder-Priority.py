@@ -61,9 +61,10 @@ class Test (TestCollection):
             "wildcard q selects priority br",
             "*;q=0.5", expected = "Content-Encoding: br"))
         self.Add (TestEntry (
-            "wildcard q=0 returns 406",
-            "*;q=0", expected = "406 Not Acceptable",
-            forbidden = "Content-Encoding", error = 406))
+            "wildcard q=0 falls back to identity",
+            "*;q=0", expected = ["MULTI382 PRIORITY BODY",
+                                 "Vary: Accept-Encoding"],
+            forbidden = "Content-Encoding"))
 
     def JustBefore (self, www):
         self.Empty ()

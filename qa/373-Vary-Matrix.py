@@ -74,16 +74,17 @@ class Test (TestCollection):
             forbidden = BODY,
             check = _exactly_one_accept_encoding))
         self.Add (TestEntry (
-            "HEAD carries the same Vary",
+            "HEAD carries the same Vary and Content-Encoding",
             "HEAD %s HTTP/1.0\r\nAccept-Encoding: gzip\r\n" % path,
-            expected = "Vary: Accept-Encoding",
-            forbidden = "Content-Encoding"))
+            expected = ["Content-Encoding: gzip", "Vary: Accept-Encoding"],
+            forbidden = BODY))
         self.Add (TestEntry (
-            "304 carries Vary",
+            "304 carries Vary without Content-Encoding",
             "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
             "If-Modified-Since: Tue, 14 Nov 2023 22:13:20 GMT\r\n" % path,
             error = 304,
-            expected = "Vary: Accept-Encoding"))
+            expected = "Vary: Accept-Encoding",
+            forbidden = "Content-Encoding"))
         self.Add (TestEntry (
             "rule without encoders has no Vary",
             "GET %s HTTP/1.0\r\nAccept-Encoding: gzip\r\n" % path_none,

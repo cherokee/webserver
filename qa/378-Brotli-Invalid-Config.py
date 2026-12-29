@@ -31,6 +31,7 @@ class Test (TestBase):
                 extra_vserver = vserver, tls = False).expect_failure ()
             if rc is None:
                 return -1
-            if "Invalid Brotli" not in output:
+            flat = " ".join (output.split ())
+            if "Invalid Brotli" not in flat:
                 return -1
         return 0

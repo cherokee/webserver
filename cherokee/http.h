@@ -254,9 +254,10 @@ typedef enum {                               /* Protocol   RFC  Section */
                                             (m == http_baseline_control))
 
 
-/* RFC 2616: Section 4.3 */
+/* RFC 9110: Section 6.4.1 / status code definitions */
 #define http_code_with_body(e)    ((! http_type_100(e))            /* 1xx */ && \
                                    ((e) != http_no_content)        /* 204 */ && \
+                                   ((e) != http_reset_content)     /* 205 */ && \
                                    ((e) != http_not_modified))     /* 304 */
 
 #define http_port_is_standard(port,is_tls)  (((! is_tls) && (port == 80)) || \

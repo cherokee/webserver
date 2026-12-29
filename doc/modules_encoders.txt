@@ -84,15 +84,19 @@ highest-priority allowed encoder only when no explicit entry applies.
 For equal q-values the server prefers `br > zstd > gzip > deflate`.
 Malformed q-values and unknown tokens fall back to identity.
 
-A 406 Not Acceptable is returned only when a rule has an allowed encoder,
-identity was explicitly refused (`identity;q=0` or `*;q=0` without a
-positive explicit identity entry) and no allowed encoder is acceptable.
+When no allowed encoder is acceptable the server serves identity, even
+when the request explicitly excludes it (`identity;q=0` or `*;q=0`); it
+does not return 406 for Accept-Encoding, matching common web servers.
 Rules without encoders, handlers that always produce identity output,
-Range/206 responses and known-length keep-alive responses stay identity.
+Range/206 responses and known-length keep-alive responses also stay
+identity.
 
 Eligible 2xx and 304 responses from rules with an allowed encoder carry
-`Vary: Accept-Encoding`, including identity responses and HEAD.  Error
+`Vary: Accept-Encoding`, including identity responses and HEAD.  HEAD
+responses carry the same negotiated `Content-Encoding` as GET (with no
+body); 304 responses carry `Vary` but no `Content-Encoding`.  Error
 responses, 204/205, no-encoder rules, encoding-bypassed handlers and
-Range/206 responses do not.  Existing Vary values are preserved and
-`Vary: *` is left unchanged.  Range/partial responses are always served
-identity so `Content-Range` and `Content-Length` stay valid.
+Range/206 responses do not carry `Vary`.  Existing Vary values are
+preserved and `Vary: *` is left unchanged.  Range/partial responses are
+always served identity so `Content-Range` and `Content-Length` stay
+valid.

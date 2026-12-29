@@ -109,6 +109,7 @@ ret_t cherokee_header_get_known_at        (cherokee_header_t *hdr, cherokee_comm
 ret_t cherokee_header_get_unknown         (cherokee_header_t *hdr, const char *name, cuint_t name_len, char **header, cuint_t *header_len);
 
 ret_t cherokee_header_copy_known          (cherokee_header_t *hdr, cherokee_common_header_t header, cherokee_buffer_t *buf);
+ret_t cherokee_header_copy_known_all      (cherokee_header_t *hdr, cherokee_common_header_t header, cherokee_buffer_t *buf);
 ret_t cherokee_header_copy_unknown        (cherokee_header_t *hdr, const char *name, cuint_t name_len, cherokee_buffer_t *buf);
 
 ret_t cherokee_header_copy_method         (cherokee_header_t *hdr, cherokee_buffer_t *buf);

@@ -44,6 +44,8 @@ It works!
 |====================================================================
 
 `Vary: Accept-Encoding` is added by the server for eligible negotiable
-responses (including identity responses and HEAD); the module only emits
-`Content-Encoding`.  Range/206 responses are served identity and do not
-advertise encoding negotiation.
+responses (including identity responses and HEAD), and HEAD responses
+carry the same negotiated `Content-Encoding` as GET; 304 responses carry `Vary`
+without `Content-Encoding`.  The module only emits `Content-Encoding`.  Range/206
+responses are served identity and do not advertise encoding
+negotiation.

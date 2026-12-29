@@ -1697,15 +1697,23 @@ if test "x$want_brotli" != "xno"; then
   fi
 
   brotli_pkgs="no"
-  brotli_version_ok="yes"
-  if test -z "$brotli_path" && test -n "$PKG_CONFIG" && \
-     $PKG_CONFIG --exists libbrotlienc 2>/dev/null; then
-    if $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
-      BROTLI_CFLAGS=`$PKG_CONFIG --cflags libbrotlienc libbrotlicommon 2>/dev/null`
-      BROTLI_LIBS=`$PKG_CONFIG --libs libbrotlienc libbrotlicommon 2>/dev/null`
-      brotli_pkgs="yes"
-    else
-      brotli_version_ok="no"
+  brotli_version_ok="no"
+  if test -n "$PKG_CONFIG"; then
+    if test -n "$brotli_path"; then
+      brotli_pc_path="$brotli_path/lib/pkgconfig:$brotli_path/lib64/pkgconfig:$brotli_path/share/pkgconfig"
+      if PKG_CONFIG_PATH="$brotli_pc_path${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+         $PKG_CONFIG --exists libbrotlienc 2>/dev/null && \
+         PKG_CONFIG_PATH="$brotli_pc_path${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+         $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
+        brotli_version_ok="yes"
+      fi
+    elif $PKG_CONFIG --exists libbrotlienc 2>/dev/null; then
+      if $PKG_CONFIG --atleast-version=1.0.9 libbrotlienc 2>/dev/null; then
+        BROTLI_CFLAGS=`$PKG_CONFIG --cflags libbrotlienc libbrotlicommon 2>/dev/null`
+        BROTLI_LIBS=`$PKG_CONFIG --libs libbrotlienc libbrotlicommon 2>/dev/null`
+        brotli_pkgs="yes"
+        brotli_version_ok="yes"
+      fi
     fi
   fi
   if test "x$brotli_pkgs" != "xyes" && test "x$brotli_version_ok" = "xyes"; then
@@ -1748,9 +1756,9 @@ if test "x$want_brotli" != "xno"; then
     BROTLI_CFLAGS=""
     BROTLI_LIBS=""
     if test "x$brotli_explicit" = "xyes"; then
-      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers or library were not found])
+      AC_MSG_ERROR([Brotli 1.0.9 or newer was requested but its headers, library or pkg-config metadata were not found])
     else
-      AC_MSG_WARN([Brotli library or API not found; disabling brotli encoder])
+      AC_MSG_WARN([Brotli library or pkg-config metadata not found; disabling brotli encoder])
     fi
   fi
 fi

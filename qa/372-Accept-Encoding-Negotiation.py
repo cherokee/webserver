@@ -184,14 +184,14 @@ class Test (TestCollection):
             forbidden = BODY))
         # scoped 406 policy
         self.Add (TestEntry (
-            "identity refused with no acceptable encoder yields 406",
+            "identity refused with no acceptable encoder falls back to identity",
             get_file_ae (base, "identity;q=0"),
-            error = 406,
+            expected = [BODY, "Vary: Accept-Encoding"],
             forbidden = "Content-Encoding"))
         self.Add (TestEntry (
-            "wildcard q=0 yields 406",
+            "wildcard q=0 falls back to identity",
             get_file_ae (base, "*;q=0"),
-            error = 406,
+            expected = [BODY, "Vary: Accept-Encoding"],
             forbidden = "Content-Encoding"))
         self.Add (TestEntry (
             "acceptable encoder wins over identity;q=0",

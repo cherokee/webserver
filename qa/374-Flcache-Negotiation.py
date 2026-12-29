@@ -134,12 +134,12 @@ class Test (TestCollection):
             self.filename, _req (path, "identity;q=0, gzip"),
             expected = ["Content-Encoding: gzip", "X-Cache: HIT"],
             forbidden = CONTENT))
-        # Identity refused with no acceptable variant must not serve the
-        # cached identity entry; normal negotiation returns 406.
+        # Refusing identity with no acceptable cached variant still falls back
+        # to the cached identity representation, matching live negotiation.
         self.Add (TestEntry (
             self.filename, _req (path, "identity;q=0"),
-            error = 406,
-            forbidden = ["Content-Encoding", CONTENT]))
+            expected = [CONTENT, "Vary: Accept-Encoding", "X-Cache: HIT"],
+            forbidden = "Content-Encoding"))
 
     def JustAfter (self, www):
         fp = os.path.join (self.local_dir, self.filename)
