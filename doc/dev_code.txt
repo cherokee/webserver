@@ -536,6 +536,11 @@ which can appear both in complete pages and in AJAX responses.
   `po/admin/Makefile.in.in`, plus the project's network/sendfile/pwd_grp/
   mysql/std helpers). `configure.ac` is the source of truth; generated
   `configure`, `aclocal.m4`, `Makefile.in` and `config.h.in` are ignored.
+* With translations enabled, `po/admin/Makefile.in.in` compiles the
+  selected `.po` files into `.gmo` files in the build directory. Run
+  `make update-po` explicitly to extract messages and update the
+  translation sources. Use `make distcheck DISTCHECK_CONFIGURE_FLAGS=--enable-nls`
+  to test a translated build with a read-only source tree.
 * `make check` runs the deterministic build-system, docs, translations,
   admin and tool checks; `make test` runs the full QA suite. `make dist`
   and `make distcheck` must work in-tree and out of tree without writing
