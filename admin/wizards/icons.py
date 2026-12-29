@@ -48,8 +48,6 @@ CONFIG_ICONS = """
 %(rule_pre_2)s!handler = file
 %(rule_pre_2)s!handler!iocache = 1
 %(rule_pre_2)s!document_root = %(droot_icons)s
-%(rule_pre_2)s!encoder!gzip = 0
-%(rule_pre_2)s!encoder!deflate = 0
 %(rule_pre_2)s!expiration = time
 %(rule_pre_2)s!expiration!time = 1h
 """
@@ -60,8 +58,6 @@ CONFIG_THEMES = """
 %(rule_pre_1)s!handler = file
 %(rule_pre_1)s!handler!iocache = 1
 %(rule_pre_1)s!document_root = %(droot_themes)s
-%(rule_pre_1)s!encoder!gzip = 0
-%(rule_pre_1)s!encoder!deflate = 0
 %(rule_pre_1)s!expiration = time
 %(rule_pre_1)s!expiration!time = 1h
 """
@@ -95,6 +91,10 @@ class Commit:
         droot_icons = CHEROKEE_ICONSDIR
         droot_themes = CHEROKEE_THEMEDIR
         CTK.cfg.apply_chunk(config_src % locals())
+        for directory, rule in (('/cherokee_icons', rule_pre_2), ('/cherokee_themes', rule_pre_1)):
+            if directory not in dirs:
+                Wizard.SetEncoder (rule, 'gzip', '0')
+                Wizard.SetEncoder (rule, 'deflate', '0')
         CTK.cfg.normalize(f'{vsrv_pre}!rule')
         return CTK.cfg_reply_ajax_ok()
 

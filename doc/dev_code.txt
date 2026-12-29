@@ -482,6 +482,12 @@ CTK formats template source once. Use `Template.fragments` for nested
 template source. Keep literal percent signs unchanged in widget output,
 which can appear both in complete pages and in AJAX responses.
 
+Use `Cherokee.support.has_plugin()` for optional wizard features. It
+checks the worker's built-in modules as well as installed plugins.
+`Wizard.SetEncoder()` skips unavailable encoders when adding rule
+defaults. For builds without zlib, keep both gzip rules in the
+embedded Admin server under the `HAVE_ZLIB` guard.
+
 [[build]]
 == Build system and installed headers
 

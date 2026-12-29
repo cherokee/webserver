@@ -64,7 +64,6 @@ CONFIG_VSERVER = """
 %(vsrv_pre)s!rule!400!match!directory = /pipermail
 %(vsrv_pre)s!rule!400!match!final = 1
 %(vsrv_pre)s!rule!400!document_root = %(mailman_arch_dir)s/archives/public
-%(vsrv_pre)s!rule!400!encoder!gzip = 1
 %(vsrv_pre)s!rule!400!handler = common
 %(vsrv_pre)s!rule!400!handler!allow_dirlist = 1
 
@@ -78,7 +77,6 @@ CONFIG_VSERVER = """
 %(vsrv_pre)s!rule!200!match = fullpath
 %(vsrv_pre)s!rule!200!match!final = 1
 %(vsrv_pre)s!rule!200!match!fullpath!1 = /
-%(vsrv_pre)s!rule!200!encoder!gzip = 1
 %(vsrv_pre)s!rule!200!handler = redir
 %(vsrv_pre)s!rule!200!handler!rewrite!1!show = 1
 %(vsrv_pre)s!rule!200!handler!rewrite!1!substring = /listinfo
@@ -86,7 +84,6 @@ CONFIG_VSERVER = """
 %(vsrv_pre)s!rule!100!match = default
 %(vsrv_pre)s!rule!100!match!final = 1
 %(vsrv_pre)s!rule!100!document_root = %(mailman_cgi_dir)s
-%(vsrv_pre)s!rule!100!encoder!gzip = 1
 %(vsrv_pre)s!rule!100!handler = cgi
 %(vsrv_pre)s!rule!100!handler!change_user = 1
 %(vsrv_pre)s!rule!100!handler!check_file = 1
@@ -138,6 +135,8 @@ class Commit:
         # Add the new rules
         config = CONFIG_VSERVER %(locals())
         CTK.cfg.apply_chunk (config)
+        for rule in (100, 200, 400):
+            Wizard.SetEncoder (f'{vsrv_pre}!rule!{rule}', 'gzip', '1')
 
         # Clean up
         CTK.cfg.normalize (f'{vsrv_pre}!rule')

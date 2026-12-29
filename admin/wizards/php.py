@@ -171,7 +171,6 @@ def wizard_php_add (key):
         CTK.cfg[f'{next}!handler!balancer']          = 'round_robin'
         CTK.cfg[f'{next}!handler!balancer!source!1'] = src_num
         CTK.cfg[f'{next}!handler!error_handler']     = '1'
-        CTK.cfg[f'{next}!encoder!gzip']              = '1'
         CTK.cfg[f'{next}!timeout']                   = timeout
 
         # Front-Line Cache
@@ -179,7 +178,7 @@ def wizard_php_add (key):
         CTK.cfg[f'{next}!flcache!policy']            = 'explicitly_allowed'
 
         # GZip encoder
-        CTK.cfg[f'{next}!encoder!gzip']              = 'allow'
+        Wizard.SetEncoder (next, 'gzip', 'allow')
 
     # Index files
     indexes = [_f for _f in CTK.cfg.get_val (f'{key}!directory_index', '').split(',') if _f]

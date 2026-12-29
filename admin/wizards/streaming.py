@@ -31,11 +31,11 @@
 import re
 import string
 import CTK
+import Cherokee
 import Wizard
 from CTK.i18n import _, N_
 import validations
 from util import *
-from configured import CHEROKEE_PLUGINDIR
 
 NOTE_WELCOME_H1 = N_("Welcome to the Streaming Wizard")
 NOTE_WELCOME_P1 = N_("This Wizard Adds a rule to stream media files.")
@@ -113,8 +113,7 @@ class NextStep (CTK.Container):
             self += CTK.DruidButtonsPanel_Cancel()
 
     def _can_proceed (self):
-        mods = list(filter(lambda x: 'streaming' in x, os.listdir(CHEROKEE_PLUGINDIR)))
-        if not len(mods):
+        if not Cherokee.support.has_plugin('streaming'):
             self._msg = _("The media streaming plug-in is not installed.")
             return False
 
