@@ -38,8 +38,6 @@ import subprocess
 
 
 # Constants
-ADMIN_HOST           = "localhost"
-ADMIN_PORT           = 9090
 ADMIN_LAUNCH_TIMEOUT = 15
 
 # Paths
@@ -192,6 +190,7 @@ class Admin_Runner (threading.Thread):
 
       cmd = [cherokee_admin_path] + sys.argv[1:]
       cmd_env = build_command_as_root (cmd, internal_envs)
+      self.authorizing = os.getuid() != 0
       self.command = cmd_env[0]
       self.environ = cmd_env[1]
 
@@ -215,6 +214,9 @@ class Admin_Runner (threading.Thread):
            report_error(str(exc))
        finally:
            self.event_launched.set()
+           if self.popen:
+               self.popen.stdout.close()
+               self.popen.stderr.close()
 
    def _run_guts (self):
        p = subprocess.Popen (self.command,
@@ -295,21 +297,16 @@ class Admin_Runner (threading.Thread):
        print("Cheroke admin exiting...")
 
 
-def http_GET_admin (host=ADMIN_HOST, port=ADMIN_PORT, req='/'):
-    URI = "http://%s:%s%s" %(host, port, req)
+def http_GET_admin(url):
     try:
-        resp = urllib.request.urlopen (URI)
-    except urllib.error.URLError as e:
-        description = str(e)
-        for key in ('61,', '111,', 'connection refused'):
-            if key in description.lower():
-                return False
-        return description
-    except Exception as e:
-        return str(e)
-
-    content = resp.read()
-    return content
+        with urllib.request.urlopen(url, timeout=1):
+            return True
+    except urllib.error.HTTPError as response:
+        # A login challenge also means the front end is listening.
+        response.close()
+        return True
+    except OSError:
+        return False
 
 
 _bin_in_path_cache = {}
@@ -460,16 +457,7 @@ def do_launching():
     else:
         desktop_preferred = 'gnome'
 
-    # Ensure port is empty
-    print("Checking TCP port %(ADMIN_PORT)s availability.."%(globals()), end=' ')
-    response = http_GET_admin()
-    if not response:
-        print("OK")
-    else:
-        print()
-        report_error ("The 9090 port is already in use.")
-        raise SystemExit
-
+    # The child owns binding and reports the actual address and port.
     # Launch Cherokee-admin
     event_launched = threading.Event()
 
@@ -480,42 +468,86 @@ def do_launching():
     runner.start()
 
     print("Launching: %s" %(' '.join (command)))
-    if not event_launched.wait(ADMIN_LAUNCH_TIMEOUT) or not runner.url:
+    # Let the authorization helper finish its own prompt. A cancelled
+    # prompt or a failed child wakes us via Admin_Runner.run's finally.
+    startup_deadline = time.monotonic() + ADMIN_LAUNCH_TIMEOUT
+    while not event_launched.wait(0.1):
+        if exiting:
+            return False
+        if not runner.authorizing and time.monotonic() >= startup_deadline:
+            report_error("Timed out starting Cherokee-admin")
+            return False
+    if runner.launching or exiting:
         report_error("Could not start Cherokee-admin")
-        return
+        return False
 
     # Wait for it to be available
     print("Connecting..", end=' ')
-    wait_timeout = time.time() + ADMIN_LAUNCH_TIMEOUT
+    wait_timeout = time.monotonic() + ADMIN_LAUNCH_TIMEOUT
 
     while True:
         if exiting:
             return
 
-        response = http_GET_admin()
+        response = http_GET_admin(runner.url)
+        if exiting:
+            return False
         if response:
             print("OK")
             break
-        if time.time() < wait_timeout:
+        if time.monotonic() < wait_timeout:
             time.sleep(0.3)
         else:
-            print("Timeout")
-            return
+            report_error("Timed out connecting to Cherokee-admin")
+            return False
 
     # Launching browser
     print("Launching browser..", end=' ')
-    launch_browser (runner.url, runner.user, runner.password)
+    if launch_browser(runner.url, runner.user, runner.password) != 0:
+        return False
     print("OK")
+    return True
+
 
 def clean_up():
-   # Exiting
-   if runner and runner.popen and runner.popen.pid:
-       kill_command = ['/bin/sh', '-c', 'kill %s'%(runner.popen.pid)]
-       run_as_root (kill_command)
-       try:
-           os.waitpid (runner.popen.pid, 0)
-       except OSError:
-           pass
+    global exiting
+    exiting = True
+    if not runner:
+        return
+    # Let the reader finish opening its pipes before collecting the child.
+    if runner.popen is None:
+        runner.join(timeout=2)
+    child = runner.popen
+    if child is None:
+        return
+    if child.poll() is None:
+        try:
+            child.terminate()
+        except PermissionError:
+            run_as_root(['kill', str(child.pid)])
+        try:
+            child.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            try:
+                child.kill()
+            except PermissionError:
+                run_as_root(['kill', '-KILL', str(child.pid)])
+            child.wait(timeout=3)
+    runner.join(timeout=2)
+
+
+def main():
+    try:
+        if not do_launching():
+            return 1
+        while runner.is_alive() and not exiting:
+            runner.join(timeout=0.1)
+        return 0
+    except KeyboardInterrupt:
+        return 1
+    finally:
+        clean_up()
+
 
 if __name__ == '__main__':
    if '-h' in sys.argv or '--help' in sys.argv:
@@ -528,15 +560,4 @@ if __name__ == '__main__':
    signal.signal (signal.SIGTERM, quit_signal)
    signal.signal (signal.SIGHUP , browser_signal)
 
-   # admin and broweser
-   try:
-       do_launching()
-   except KeyboardInterrupt:
-       exiting = True
-
-   # Wait for it to finish
-   while runner and runner.is_alive() and not exiting:
-       time.sleep (.1)
-
-   # Final clean up
-   clean_up()
+   raise SystemExit(main())

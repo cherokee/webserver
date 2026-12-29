@@ -173,8 +173,14 @@ class ServerHandler (pyscgi.SCGIHandler):
                             resp['Content-Type'] = "application/json"
                             return resp
 
-                # Execute handler
-                ret = published (**published._kwargs)
+                # Admin edits can span multiple mutations (e.g. replacing a
+                # rule list). Keep the entire edit together when taking a
+                # save snapshot. Body reads and response I/O stay outside.
+                if published._method == 'POST' and server.post_lock is not None:
+                    with server.post_lock:
+                        ret = published(**published._kwargs)
+                else:
+                    ret = published(**published._kwargs)
 
                 # Deal with the returned info
                 if type(ret) == str:
@@ -242,6 +248,7 @@ class Server:
         self._is_init       = False
         self.lock           = threading.RLock()
         self.plugin_paths   = []
+        self.post_lock      = None
         self.exiting        = False
         self.use_sec_cookie = False
         self.sec_cookie     = None
@@ -260,6 +267,8 @@ class Server:
 
         if 'sec_submit' in kwargs:
             self.use_sec_submit = kwargs.pop('sec_submit')
+
+        self.post_lock = kwargs.pop('post_lock', None)
 
         # Instance SCGI server
         self._scgi = pyscgi.ServerFactory (*args, **kwargs)
@@ -308,10 +317,10 @@ def cfg_reply_ajax_ok():
 def cfg_apply_post():
     """Apply entries of the HTTP POST request to the Configuration
     tree"""
-    for k in post:
-        cfg[k] = post[k]
-
-    return cfg_reply_ajax_ok()
+    with cfg.lock:
+        for k in post:
+            cfg[k] = post[k]
+        return cfg_reply_ajax_ok()
 
 
 __global_server = None

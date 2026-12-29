@@ -28,7 +28,6 @@ import inspect
 from typing import Any, Optional
 
 from .Widget import Widget
-from .util import formatter
 
 class Template (Widget):
     cache = {}
@@ -38,6 +37,7 @@ class Template (Widget):
         self.filename: Optional[str] = None
         self.content: Optional[str] = None
         self.vars: dict[str, Any] = {}
+        self.fragments: dict[str, str] = {}
 
         if 'filename' in kwargs:
             self.filename = kwargs['filename']
@@ -81,16 +81,10 @@ class Template (Widget):
         return self.vars.get(key)
 
     def Render (self):
-        content = self._content_get()
-        while True:
-            prev = content[:]
-            content = formatter (content, self.vars)
-
-            if content == prev:
-                break
-
-        # Get rid of %%s
-        return content %({})
+        # Only template source and explicitly registered fragments contain
+        # placeholders. Widget output and configuration values are literal.
+        fragments = {key: source % self.vars for key, source in self.fragments.items()}
+        return self._content_get() % (self.vars | fragments)
 
     def _figure_vars (self):
         vars = globals().copy()

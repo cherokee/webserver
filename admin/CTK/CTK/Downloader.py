@@ -22,7 +22,9 @@ from __future__ import annotations
 # 02110-1301, USA.
 #
 
+import os
 import time
+from http.client import HTTPException
 import urllib.request
 import tempfile
 import threading
@@ -98,37 +100,50 @@ class DownloadEntry (threading.Thread):
         self.downloaded  = 0
         self.status      = 'init'
         self.wanna_exit  = False
-        self.target_temp = None
+        self.error       = None
         self.target_path = None
 
     def stop (self):
-        self.status     = 'stopped'
-        self.wanna_exit = True
+        if self.status in ('init', 'downloading'):
+            self.wanna_exit = True
+            self.status = 'stopped'
 
     def run (self):
+        path = None
         try:
+            if self.wanna_exit:
+                return
+            self.status = 'downloading'
+            self.time_start = time.time()
             with urllib.request.urlopen(self.url) as response:
-                self.size = int(response.headers.get('Content-Length', -1))
-                self.downloaded = 0
-                self.status = 'downloading'
-                self.time_start = time.time()
+                length = response.headers.get('Content-Length')
+                if length is not None and not (length.isascii() and length.isdecimal()):
+                    raise ValueError('Invalid download length')
+                self.size = int(length) if length is not None else -1
                 with tempfile.NamedTemporaryFile(delete=False) as stream:
-                    self.target_temp = stream
-                    self.target_path = stream.name
+                    path = stream.name
                     while not self.wanna_exit:
-                        chunk = response.read(1024)
+                        chunk = response.read(64 * 1024)
                         if not chunk:
                             break
                         stream.write(chunk)
                         self.downloaded += len(chunk)
-                        self.percent = (self.downloaded * 100 // self.size
+                        self.percent = (min(99, self.downloaded * 100 // self.size)
                                         if self.size > 0 else 50)
-                if not self.wanna_exit:
-                    self.percent = 100
-                    self.status = 'finished'
-        except (OSError, ValueError) as exc:
-            print(exc)
-            self.status = 'error'
+            if self.wanna_exit:
+                return
+            if self.size >= 0 and self.downloaded != self.size:
+                raise ValueError(f'Expected {self.size} bytes, got {self.downloaded}')
+            self.target_path = path
+            self.percent = 100
+            self.status = 'finished'
+        except (OSError, ValueError, HTTPException) as exc:
+            self.error = str(exc)
+        finally:
+            if self.status != 'finished':
+                self.status = 'stopped' if self.wanna_exit else 'error'
+                if path is not None:
+                    os.unlink(path)
 
 
 def DownloadEntry_Factory (url, *args, **kwargs):

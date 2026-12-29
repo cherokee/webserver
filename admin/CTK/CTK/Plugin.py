@@ -25,6 +25,7 @@ import sys
 import importlib.util
 import string
 import traceback
+import threading
 
 from .consts import *
 from .Widget import Widget
@@ -168,7 +169,17 @@ class PluginSelector (Widget):
 
 # Helper functions
 #
+# Plugins may load other plugins during initialization. Protect the cache
+# until the class definitions are ready, including failed import rollback.
+_module_lock = threading.RLock()
+
+
 def load_module_pyc (fullpath_pyc, namespace, use_cache=True, load_src=True):
+    with _module_lock:
+        return _load_module(fullpath_pyc, namespace, use_cache, load_src)
+
+
+def _load_module(fullpath_pyc, namespace, use_cache, load_src):
     files = [fullpath_pyc]
 
     # Load source if present
@@ -205,8 +216,8 @@ def load_module_pyc (fullpath_pyc, namespace, use_cache=True, load_src=True):
 
 
 def unload_module (name):
-    if name in sys.modules:
-        del (sys.modules[name])
+    with _module_lock:
+        sys.modules.pop(name, None)
 
 
 def load_module (name, dirname):
@@ -225,20 +236,6 @@ def load_module (name, dirname):
             break
     else:
         return None
-
-    # Shortcut: it might be loaded
-    if name in sys.modules:
-        loaded_mod_file = getattr(sys.modules[name], '__file__', None)
-        if loaded_mod_file is None:
-            loaded_mod_file = ''
-        if loaded_mod_file.endswith('.pyc'):
-            loaded_mod_file = loaded_mod_file[:-1]
-
-        if loaded_mod_file == fullpath:
-            return sys.modules[name]
-
-    # Load the plug-in
-    fullpath = os.path.join (mod_path, f"{name}.py")
 
     return load_module_pyc(fullpath, name)
 

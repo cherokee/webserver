@@ -188,15 +188,16 @@ BEHAVIOR_TAGS = [
 
 
 def commit_clone():
-    num = re.findall(rf'^{URL_BASE}/([\d]+)/clone$', CTK.request.path)[0]
-    next = CTK.cfg.get_next_entry_prefix ('vserver')
+    with CTK.cfg.lock:
+        num = re.findall(rf'^{URL_BASE}/([\d]+)/clone$', CTK.request.path)[0]
+        next = CTK.cfg.get_next_entry_prefix ('vserver')
 
-    orig  = CTK.cfg.get_val (f'vserver!{num}!nick')
-    names = [CTK.cfg.get_val(f'vserver!{x}!nick') for x in CTK.cfg.keys('vserver')]
-    new_nick = find_copy_name (orig, names)
+        orig  = CTK.cfg.get_val (f'vserver!{num}!nick')
+        names = [CTK.cfg.get_val(f'vserver!{x}!nick') for x in CTK.cfg.keys('vserver')]
+        new_nick = find_copy_name (orig, names)
 
-    CTK.cfg.clone (f'vserver!{num}', next)
-    CTK.cfg[f'{next}!nick'] = new_nick
+        CTK.cfg.clone (f'vserver!{num}', next)
+        CTK.cfg[f'{next}!nick'] = new_nick
     return CTK.cfg_reply_ajax_ok()
 
 

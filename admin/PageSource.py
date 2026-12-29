@@ -93,15 +93,16 @@ JS_PARTICULAR = """
 """
 
 def commit_clone():
-    num = re.findall(rf'^{URL_CONTENT}/([\d]+)/clone$', CTK.request.path)[0]
-    next = CTK.cfg.get_next_entry_prefix ('source')
+    with CTK.cfg.lock:
+        num = re.findall(rf'^{URL_CONTENT}/([\d]+)/clone$', CTK.request.path)[0]
+        next = CTK.cfg.get_next_entry_prefix ('source')
 
-    orig  = CTK.cfg.get_val (f'source!{num}!nick')
-    names = [CTK.cfg.get_val(f'source!{x}!nick') for x in CTK.cfg.keys('source')]
-    new_nick = find_copy_name (orig, names)
+        orig  = CTK.cfg.get_val (f'source!{num}!nick')
+        names = [CTK.cfg.get_val(f'source!{x}!nick') for x in CTK.cfg.keys('source')]
+        new_nick = find_copy_name (orig, names)
 
-    CTK.cfg.clone (f'source!{num}', next)
-    CTK.cfg[f'{next}!nick'] = new_nick
+        CTK.cfg.clone (f'source!{num}', next)
+        CTK.cfg[f'{next}!nick'] = new_nick
     return CTK.cfg_reply_ajax_ok()
 
 

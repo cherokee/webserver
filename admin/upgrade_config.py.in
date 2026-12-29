@@ -27,10 +27,20 @@ def main():
         raise SystemExit(f"Configuration file not found: {cfg_file}")
 
     # Parse the configuration file
-    cfg = Config(cfg_file)
+    try:
+        cfg = Config(cfg_file)
+    except UnicodeDecodeError:
+        raise SystemExit(f"Convert {cfg_file} to UTF-8 before upgrading.") from None
+    except ValueError:
+        raise SystemExit(f"Check the syntax of {cfg_file} before upgrading.") from None
+    except OSError as exc:
+        raise SystemExit(str(exc)) from None
 
     # Update the configuration file if needed
-    ver_config  = int (cfg.get_val('config!version', '000099028'))
+    try:
+        ver_config = int(cfg.get_val('config!version', '000099028'))
+    except ValueError:
+        raise SystemExit(f"Invalid configuration version in {cfg_file}.") from None
     ver_release = int (config_version_get_current())
 
     print(f"Upgrading '{cfg_file}' from {int(ver_config)} to {int(ver_release)}..", end=' ')

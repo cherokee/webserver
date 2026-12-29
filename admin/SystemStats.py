@@ -497,19 +497,18 @@ class System_stats__FreeBSD (Thread, System_stats):
                 elif parts[0] == 'hw.clockrate:':
                     clock = parts[1]
                 elif parts[0] == 'kern.threads.virtual_cpu:':
-                    vcpus = parts[1]
+                    vcpus = int(parts[1])
                 elif parts[0] == 'vm.stats.vm.v_page_count:':
                     pcount = int(parts[1])
                 elif parts[0] == 'hw.pagesize:':
                     psize = int(parts[1])
 
         # Deal with cores
-        if vcpus:
-            self.cpu.num   = str (int(vcpus) / int(ncpus))
-            self.cpu.cores = vcpus
+        if vcpus > 0 and ncpus > 0:
+            self.cpu.num   = str(max(1, vcpus // ncpus))
+            self.cpu.cores = str(vcpus)
         else:
-            self.cpu.num   = str(ncpus)
-            self.cpu.cores = str(ncpus)
+            self.cpu.num = self.cpu.cores = str(ncpus or vcpus)
 
         # Global speed
         self.cpu.speed = f'{clock} MHz'
