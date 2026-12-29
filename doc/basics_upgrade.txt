@@ -17,7 +17,18 @@ it.
 
 There is also a command line utility for the same job,
 `upgrade_config.py`, installed under `$prefix/share/cherokee/admin/`.
-It uses the Python interpreter chosen by configure:
+It uses the Python 3.8 or newer interpreter chosen by configure.
+Admin and the upgrade tool read UTF-8. If an older file uses another
+encoding, keep a backup and convert a copy from its known encoding
+to UTF-8 before upgrading. After correcting a file or its permissions,
+reload the Admin page to retry.
+
+Saving creates a `.backup` file beside the selected configuration and
+atomically replaces the active file. The configuration and its directory
+must be writable. When the path is a symbolic link, the link is kept
+and the directory containing its target must also be writable.
+
+For an installation under `/usr`, run
 
 ----
 /usr/share/cherokee/admin/upgrade_config.py /etc/cherokee/cherokee.conf

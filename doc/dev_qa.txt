@@ -34,9 +34,11 @@ these from the build directory; tests resolve source files through
 Run `make -C admin test` to check the interface without installing it.
 The tests load pages, plugins and wizards using the build directory's
 `configured.py`. They exercise CTK widgets, SCGI requests and responses,
-form decoding, uploads, route selection, configuration saves and
-upgrades, and the Help index. They use local sockets and temporary
-files.
+form decoding, streamed uploads, interrupted downloads, route selection,
+concurrent edits, failed saves, configuration recovery and upgrades,
+and the Help index. They use local sockets and temporary files.
+The desktop launcher tests use an unprivileged local child and simulate
+the authorization delay and browser launch.
 
 To run the bench on its own from the QA build directory:
 

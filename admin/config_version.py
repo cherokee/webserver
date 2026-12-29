@@ -96,7 +96,8 @@ def upgrade_to_1_2_102 (cfg):
             # Traverse rules and look for HTTP method 'match' elements
             rule_key = f'vserver!{v}!rule!{r}!match'
             rule_node = cfg[rule_key]
-            update_rules_methods(cfg, rule_key, rule_node)
+            if rule_node is not None:
+                update_rules_methods(cfg, rule_key, rule_node)
             
 # Converts to 1.2.103
 def upgrade_to_1_2_103 (cfg):

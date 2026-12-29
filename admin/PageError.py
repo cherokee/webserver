@@ -136,6 +136,18 @@ def NotWritable (file):
 
 
 
+def ConfigReadError(file, reason):
+    theme = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'exception.html')
+    template = CTK.Template(filename=theme)
+    template['title'] = _('Cannot open configuration')
+    template['body_props'] = ' id="body-error"'
+    page = CTK.Page(template)
+    page += CTK.RawHTML(f"<h1>{template['title']}</h1>")
+    page += CTK.RawHTML(f"<p><code>{CTK.escape_html(file)}</code></p>")
+    page += CTK.RawHTML(f"<p>{CTK.escape_html(reason)}</p>")
+    return page.Render()
+
+
 RESOURCE_MISSING_TITLE = N_('Could not find a Cherokee resource: <code>%s</code>')
 RESOURCE_MISSING       = N_('You may need to reinstall the Web Server in order to sort out this issue.')
 

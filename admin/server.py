@@ -35,7 +35,7 @@ import stat
 import socket
 import signal
 import _thread
-from functools import reduce
+from functools import partial
 
 # Import CTK
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'CTK'))
@@ -48,7 +48,7 @@ from configured import *
 import PageError
 
 
-def init (scgi_port, cfg_file):
+def init (scgi_port):
     # Translation support
     CTK.i18n.install ('cherokee', LOCALEDIR)
 
@@ -70,13 +70,6 @@ def init (scgi_port, cfg_file):
     else:
         print(_("Server %(version)s running.. PID=%(pid)d Socket=%(scgi_port)s") % (locals()))
 
-    # Read configuration file
-    CTK.cfg.file = cfg_file
-    CTK.cfg.load()
-
-    # Update config tree if required
-    config_version.config_version_update_cfg (CTK.cfg)
-
     # Init CTK
     if scgi_port.isdigit():
         # Verify the IPv4 loopback endpoint used by Cherokee.
@@ -86,7 +79,8 @@ def init (scgi_port, cfg_file):
             print("[FATAL ERROR]: The IPv4 loopback address cannot be resolved.\n", file=sys.stderr)
             sys.exit(1)
 
-        CTK.init (host="127.0.0.1", port=int(scgi_port), sec_cookie=True, sec_submit=True)
+        CTK.init (host="127.0.0.1", port=int(scgi_port), sec_cookie=True, sec_submit=True,
+                  post_lock=CTK.cfg.lock)
 
     else:
         # Remove the unix socket if it already exists
@@ -98,7 +92,8 @@ def init (scgi_port, cfg_file):
         except OSError:
             pass
 
-        CTK.init (unix_socket=scgi_port, sec_cookie=True, sec_submit=True)
+        CTK.init (unix_socket=scgi_port, sec_cookie=True, sec_submit=True,
+                  post_lock=CTK.cfg.lock)
 
     # At this moment, CTK must be forced to work as a syncronous
     # server. All the initial tests (config file readable, correct
@@ -106,6 +101,76 @@ def init (scgi_port, cfg_file):
     # ensuring that race conditions don't cause trouble. It will be
     # upgraded to asyncronous mode just before the mainloop is reached
     CTK.set_synchronous (True)
+
+
+def _load_configuration(cfg_file):
+    """Return a recovery page until we can use this configuration."""
+    CTK.cfg.file = cfg_file
+    try:
+        CTK.cfg.load()
+        os.stat(cfg_file)
+    except FileNotFoundError:
+        import PageNewConfig
+        return PageNewConfig.Render()
+    except IsADirectoryError:
+        return partial(PageError.NotWritable, cfg_file)
+    except UnicodeDecodeError:
+        return partial(PageError.ConfigReadError, cfg_file,
+                       _("Convert the configuration file to UTF-8 and reload this page."))
+    except OSError as exc:
+        return partial(PageError.ConfigReadError, cfg_file, exc.strerror)
+    except ValueError:
+        return partial(PageError.ConfigReadError, cfg_file,
+                       _("Check the configuration file syntax and reload this page."))
+
+    if not all(v.isdigit() for v in CTK.cfg.keys('vserver')):
+        return partial(PageError.AncientConfig, cfg_file)
+    if not os.access(cfg_file, os.W_OK):
+        return partial(PageError.NotWritable, cfg_file)
+    # The backup is beside the selected path. An atomic replacement must
+    # also be created beside the target when the selected path is a symlink.
+    for path in (os.path.abspath(cfg_file), os.path.realpath(cfg_file)):
+        directory = os.path.dirname(path)
+        if not os.access(directory, os.W_OK | os.X_OK):
+            return partial(PageError.ConfigReadError, directory,
+                           _("Allow writing to this directory and reload this page."))
+
+    try:
+        config_version.config_version_update_cfg(CTK.cfg)
+    except ValueError:
+        return partial(PageError.ConfigReadError, cfg_file,
+                       _("Check the configuration version and reload this page."))
+    return None
+
+
+def wait_for_configuration(cfg_file):
+    if _load_configuration(cfg_file) is None:
+        return
+
+    # Check again on each visit. After repair, redirect the browser once the
+    # synchronous startup loop can hand over to the normal page handlers.
+    ready = False
+
+    def retry():
+        nonlocal ready
+        page = _load_configuration(cfg_file)
+        if page is not None:
+            return page()
+        ready = True
+        return CTK.HTTP_Redir('/')
+
+    CTK.publish(r'', retry)
+    try:
+        while not ready:
+            CTK.step()
+    finally:
+        CTK.unpublish(r'')
+        # The creation wizard is only available during synchronous startup.
+        if 'PageNewConfig' in sys.modules:
+            wizard = sys.modules['PageNewConfig']
+            CTK.unpublish(f'^{wizard.URL_BASE}')
+            CTK.unpublish(f'^{wizard.URL_APPLY}')
+
 
 def debug_set_up():
     def debug_callback (sig, frame):
@@ -150,48 +215,9 @@ if __name__ == "__main__":
         debug_set_up()
 
     # Init
-    init (scgi_port, cfg_file)
+    init (scgi_port)
 
-    # Ancient config file
-    def are_vsrvs_num():
-        tmp = [True] + [x.isdigit() for x in CTK.cfg.keys('vserver')]
-        return reduce (lambda x,y: x and y, tmp)
-
-    if not are_vsrvs_num():
-        CTK.publish (r'', PageError.AncientConfig, file=cfg_file)
-
-        while not are_vsrvs_num():
-            CTK.step()
-
-        CTK.unpublish (r'')
-
-    # Check config file and set up
-    if os.path.exists (cfg_file) and os.path.isdir (cfg_file):
-        CTK.publish (r'', PageError.NotWritable, file=cfg_file)
-
-        while os.path.isdir (cfg_file):
-            CTK.step()
-
-        CTK.unpublish (r'')
-
-    if not os.path.exists (cfg_file):
-        import PageNewConfig
-        CTK.publish (r'', PageNewConfig.Render)
-
-        while not os.path.exists (cfg_file):
-            CTK.step()
-
-        CTK.unpublish (r'')
-        CTK.cfg.file = cfg_file
-        CTK.cfg.load()
-
-    if not os.access (cfg_file, os.W_OK):
-        CTK.publish (r'', PageError.NotWritable, file=cfg_file)
-
-        while not os.access (cfg_file, os.W_OK):
-            CTK.step()
-
-        CTK.unpublish (r'')
+    wait_for_configuration(cfg_file)
 
     for path in (CHEROKEE_WORKER, CHEROKEE_SERVER, CHEROKEE_ICONSDIR):
         if not os.path.exists (path):
@@ -220,7 +246,6 @@ if __name__ == "__main__":
     import PageSources
     import PageSource
     import PageAdvanced
-    import PageNewConfig
     import PageHelp
     import PageStatus
 

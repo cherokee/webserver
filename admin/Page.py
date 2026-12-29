@@ -74,13 +74,16 @@ def Restart (mode):
     elif mode == 'hard':
         Cherokee.server.restart (graceful=False)
 
-    return {'ret': 'ok', 'not-modified': '#save-button'}
+    return CTK.cfg_reply_ajax_ok()
 
 
 class Save:
     def __call__ (self, dialog):
-        # Check
-        errors = SavingChecks.check_config()
+        try:
+            errors = CTK.cfg.save(validate=SavingChecks.check_config)
+        except OSError as exc:
+            return CTK.RawHTML(f"<p>{_(SAVE_CHECK_P2)} {CTK.escape_html(str(exc))}</p>").Render().toStr()
+
         if errors:
             # FIXME: Needs to change the dialog title to "Configuration was not saved" or something
             ul = CTK.List()
@@ -99,9 +102,6 @@ class Save:
 
             render = all.Render()
             return render.toStr()
-
-        # Save
-        CTK.cfg.save()
 
         all = CTK.Box ({'id': "buttons"})
         all += CTK.RawHTML (f"<h2>{_('Configuration successfully saved')}</h2>")
@@ -160,7 +160,7 @@ class Base (CTK.Page):
         template['advanced']  = _('Advanced')
         template['help']      = _('Help')
         template['updating']  = _('Updating...')
-        template['HELP_HTML'] = 'helps' in kwargs and HELP_HTML or ''
+        template.fragments['HELP_HTML'] = HELP_HTML if 'helps' in kwargs else ''
         template['HELP_JS']   = 'helps' in kwargs and HELP_JS   or ''
 
         # <body> property

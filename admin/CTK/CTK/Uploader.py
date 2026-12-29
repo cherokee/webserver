@@ -23,6 +23,7 @@
 import os
 import tempfile
 from .multipart import read_upload
+from .HTTP import HTTP_Error
 
 from .Server import publish, get_scgi
 from .Widget import Widget
@@ -84,16 +85,23 @@ $('#%(id)s_form').uploadProgress({
 class UploadRequest:
     def __call__ (self, handler, target_dir, params, direct):
         scgi = get_scgi()
-        filename, data = read_upload(scgi.rfile, scgi.env)
-        if direct:
-            with open(os.path.join(target_dir, filename), 'wb') as stream:
-                stream.write(data)
-            target = filename
-        else:
-            with tempfile.NamedTemporaryFile(prefix='CTK_upload_', dir=target_dir,
-                                             delete=False) as stream:
-                stream.write(data)
-                target = stream.name
+        stream = tempfile.NamedTemporaryFile(prefix='CTK_upload_', dir=target_dir,
+                                             delete=False)
+        keep = False
+        try:
+            with stream:
+                try:
+                    filename = read_upload(scgi.rfile, scgi.env, stream)
+                except (ValueError, EOFError):
+                    return HTTP_Error(400, 'Invalid upload')
+            target = stream.name
+            if direct:
+                os.replace(stream.name, os.path.join(target_dir, filename))
+                target = filename
+            keep = True
+        finally:
+            if not keep:
+                os.unlink(stream.name)
         return handler(filename, target_dir, target, params)
 
 

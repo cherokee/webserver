@@ -44,7 +44,7 @@ class Parser:
         with open(os.path.join(configured.DOCDIR, filename), encoding='utf-8') as stream:
             html = stream.read()
         body = html.partition('<body>')[2].partition('<div id="footer">')[0]
-        self.body = body.replace('%', '%%')
+        self.body = body
 
     def get_sections (self):
         # The index can link to the same page more than once, and some

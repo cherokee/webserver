@@ -21,8 +21,12 @@
 #
 
 import copy
+import os
+import shutil
+import tempfile
+import threading
 from typing import Optional
-from functools import cmp_to_key
+from functools import cmp_to_key, wraps
 from .i18n import _
 
 
@@ -179,6 +183,37 @@ class ConfigNode (object):
         return self._val == other._val and self._child == other._child
 
 
+def _locked(method):
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+    return locked
+
+
+def _replace_file(path, data, original=None):
+    """Publish a complete file in one rename, keeping existing access rights."""
+    stream = tempfile.NamedTemporaryFile(dir=os.path.dirname(path), delete=False)
+    try:
+        with stream:
+            stream.write(data)
+            stream.flush()
+            if original is not None:
+                metadata = os.fstat(original.fileno())
+                fd = stream.fileno()
+                current = os.fstat(fd)
+                if (current.st_uid, current.st_gid) != (metadata.st_uid, metadata.st_gid):
+                    os.fchown(fd, metadata.st_uid, metadata.st_gid)
+                # copystat also preserves extended attributes where supported.
+                shutil.copystat(original.name, stream.name)
+                os.utime(stream.name)
+            os.fsync(stream.fileno())
+        os.replace(stream.name, path)
+    except BaseException:
+        os.unlink(stream.name)
+        raise
+
+
 class Config:
     """
     Class to represent and interact with the configuration tree. An
@@ -186,6 +221,8 @@ class Config:
     instantiation to load and parse an initial configuration tree.
     """
     def __init__ (self, file: Optional[str] = None):
+        self.lock = threading.RLock()
+        self._save_lock = threading.Lock()
         self.root      = ConfigNode()
         self.root_orig = None
         self.file      = file
@@ -200,17 +237,21 @@ class Config:
         if self.file is None:
             raise ValueError('A configuration file is required')
 
+        with self._save_lock:
+            self._load_file()
+
+    def _load_file(self):
         try:
             with open(self.file, encoding='utf-8') as stream:
                 contents = stream.read()
         except FileNotFoundError:
             # The first-run wizard handles a configuration that does not exist.
             contents = ''
-        self.root = ConfigNode()
-        self._parse(contents)
-
-        # Original copy
-        self.root_orig = copy.deepcopy (self.root)
+        loaded = Config()
+        loaded._parse(contents)
+        with self.lock:
+            self.root = loaded.root
+            self.root_orig = copy.deepcopy(self.root)
 
     def _create_path (self, path):
         node = self.root
@@ -249,6 +290,7 @@ class Config:
     def __getitem__ (self, path):
         return self.root[path]
 
+    @_locked
     def clone (self, path_old, path_new):
         """Clone a given branch into another location in the
         configuration tree."""
@@ -257,6 +299,7 @@ class Config:
         copied = copy.deepcopy (self[path_old])
         self.set_sub_node (path_new, copied)
 
+    @_locked
     def rename (self, path_old, path_new):
         """Rename a branch in the configuration tree given by path_old
         to a new name given by path_new."""
@@ -265,6 +308,7 @@ class Config:
             del(self[path_old])
         return error
 
+    @_locked
     def set_sub_node (self, path, config_node):
         assert isinstance(config_node, ConfigNode), type(config_node)
 
@@ -285,6 +329,7 @@ class Config:
 
         parent._child[child_name] = config_node
 
+    @_locked
     def __setitem__ (self, path, val):
         if not isinstance (val, ConfigNode):
             if val is None or val == '':
@@ -312,6 +357,7 @@ class Config:
     def get_vals (self, paths, default=None):
         return self.root.get_vals (paths, default)
 
+    @_locked
     def __delitem__ (self, path):
         # Remove empty ancestors too. Adding and then clearing a setting
         # must restore the original tree, including previously absent groups.
@@ -335,6 +381,7 @@ class Config:
             return []
         return list(tmp.keys())
 
+    @_locked
     def pop (self, key):
         """Pop an element from the configuration tree given by
         argument key."""
@@ -377,34 +424,43 @@ class Config:
         tmp.sort(key=cmp_to_key(sorter))
         return '\n'.join ([x for x in tmp if len(x) > 1])
 
-    def save (self):
-        """Save current configuration tree into the file specified on
-        initialization. Try to make a copy with the '.backup'
-        extension if possible."""
+    def save (self, validate=None):
+        """Validate and persist one snapshot. Return any validation errors."""
         if self.file is None:
             raise ValueError('A configuration file is required')
 
-        # Serialize first so a conversion error cannot truncate the file.
-        cfg = self.serialize()
-        try:
-            with open(self.file, 'rb') as src, open(self.file + '.backup', 'wb') as dst:
-                dst.write(src.read())
-        except FileNotFoundError:
-            pass
-        except OSError:
-            print(_("Could not copy configuration to ") + self.file + '.backup')
+        # Only one writer may replace the backup, file and saved baseline.
+        # Edits may continue while validation and disk I/O are in progress.
+        with self._save_lock:
+            snapshot = Config()
+            with self.lock:
+                snapshot.root = copy.deepcopy(self.root)
+                filename = os.path.abspath(self.file)
+            if validate:
+                errors = validate(snapshot)
+                if errors:
+                    return errors
 
-        with open(self.file, 'w', encoding='utf-8') as stream:
-            stream.write(cfg)
+            data = snapshot.serialize().encode('utf-8')
+            # Follow an existing configuration symlink without replacing it.
+            target = os.path.realpath(filename)
+            try:
+                original = open(target, 'rb')
+            except FileNotFoundError:
+                _replace_file(target, data)
+            else:
+                with original:
+                    if not os.access(target, os.W_OK):
+                        raise PermissionError(_('Configuration file is not writable'))
+                    _replace_file(filename + '.backup', original.read(), original)
+                    _replace_file(target, data, original)
 
-        # Update the original tree
-        self.root_orig = copy.deepcopy (self.root)
+            with self.lock:
+                self.root_orig = snapshot.root
 
     # Checks
     def is_writable (self):
         """Check if configuration file is writeable."""
-        import os
-
         if self.file is None:
             return False
         if not os.path.exists (self.file):
@@ -438,6 +494,7 @@ class Config:
 
         return 1
 
+    @_locked
     def normalize (self, pre, step=10):
         """Reenumerate the branch given by the 'pre' prefix for
         normalization. An optional step can be provided."""
@@ -455,6 +512,7 @@ class Config:
         if self['tmp!normalize']:
             self.rename (f'tmp!normalize!{pre}', pre)
 
+    @_locked
     def apply_chunk (self, chunk):
         """Insert a configuration chunk into the configuration tree,
         all at once. This is an in-memory operation. Manual steps must
@@ -466,6 +524,7 @@ class Config:
             left, right = line.split (" = ", 1)
             self[left] = right
 
+    @_locked
     def has_changed (self):
         """Check if configuration tree differs from the last one that
         was saved to the configuration file."""

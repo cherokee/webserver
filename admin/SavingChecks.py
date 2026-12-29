@@ -34,13 +34,13 @@ class Error:
         self.url   = url[:]
 
 
-def _interpreter_exists (source, chroot, executable):
+def _interpreter_exists (cfg, source, chroot, executable):
     if '/' in executable:
         if chroot:
             return os.path.exists(chroot + executable)
         return os.path.exists(executable)
 
-    path = CTK.cfg.get_val(f'source!{source}!env!PATH')
+    path = cfg.get_val(f'source!{source}!env!PATH')
     if not path:
         path = os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin')
 
@@ -56,20 +56,20 @@ def _interpreter_exists (source, chroot, executable):
     return False
 
 
-def check_config():
+def check_config(cfg=CTK.cfg):
     errors = []
 
     #
     # Empty balancers
     #
-    for v in CTK.cfg['vserver'] or []:
-        for r in CTK.cfg[f'vserver!{v}!rule'] or []:
-            handler_name  = CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler')
-            balancer_name = CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!balancer')
+    for v in cfg['vserver'] or []:
+        for r in cfg[f'vserver!{v}!rule'] or []:
+            handler_name  = cfg.get_val (f'vserver!{v}!rule!{r}!handler')
+            balancer_name = cfg.get_val (f'vserver!{v}!rule!{r}!handler!balancer')
 
             if handler_name and \
                handler_name in consts.HANDLERS_WITH_BALANCER:
-                srcs = CTK.cfg.keys (f'vserver!{v}!rule!{r}!handler!balancer!source')
+                srcs = cfg.keys (f'vserver!{v}!rule!{r}!handler!balancer!source')
                 if not srcs:
                     errors.append (Error(_('Balancer without any source'),
                                          f'/vserver/{v}/rule/{r}#2'))
@@ -77,13 +77,13 @@ def check_config():
     #
     # Sources without interpreter
     #
-    for s in CTK.cfg['source'] or []:
-        sourcetype = CTK.cfg.get_val (f'source!{s}!type')
-        interpreter = CTK.cfg.get_val (f'source!{s}!interpreter')
-        chroot = CTK.cfg.get_val (f'source!{s}!chroot')
+    for s in cfg['source'] or []:
+        sourcetype = cfg.get_val (f'source!{s}!type')
+        interpreter = cfg.get_val (f'source!{s}!interpreter')
+        chroot = cfg.get_val (f'source!{s}!chroot')
 
         if sourcetype == 'interpreter':
-            if (not CTK.cfg.get_val (f'source!{s}!interpreter') or \
+            if (not cfg.get_val (f'source!{s}!interpreter') or \
                 interpreter.strip() == ''):
                 errors.append (Error(_('Source without Interpreter'),
                                        f'/source/{s}'))
@@ -105,38 +105,38 @@ def check_config():
                         errors.append (Error(_('Chroot folder does not exist'),
                                                f'/source/{s}'))
 
-                    elif not _interpreter_exists(s, chroot, executable):
+                    elif not _interpreter_exists(cfg, s, chroot, executable):
                         errors.append (Error(_('Interpreter does not exist inside chroot'),
                                                f'/source/{s}'))
 
-            elif not _interpreter_exists(s, '', executable):
+            elif not _interpreter_exists(cfg, s, '', executable):
                  errors.append (Error(_('Interpreter does not exist'),
                                         f'/source/{s}'))
 
     #
     # Validators without Realm
     #
-    for v in CTK.cfg['vserver'] or []:
-        for r in CTK.cfg[f'vserver!{v}!rule'] or []:
-            if CTK.cfg.get_val (f'vserver!{v}!rule!{r}!auth'):
-                if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!auth!realm'):
+    for v in cfg['vserver'] or []:
+        for r in cfg[f'vserver!{v}!rule'] or []:
+            if cfg.get_val (f'vserver!{v}!rule!{r}!auth'):
+                if not cfg.get_val (f'vserver!{v}!rule!{r}!auth!realm'):
                     errors.append (Error(_('Authentication rule without Realm'),
                                          f'/vserver/{v}/rule/{r}#5'))
 
     #
     # Virtual server without document_root, nick or no wildcard match
     #
-    for v in CTK.cfg['vserver'] or []:
-        if not CTK.cfg.get_val (f'vserver!{v}!document_root'):
+    for v in cfg['vserver'] or []:
+        if not cfg.get_val (f'vserver!{v}!document_root'):
             errors.append (Error(_('Virtual Server without document root'),
                                  f'/vserver/{v}#1'))
 
-        if not CTK.cfg.get_val (f'vserver!{v}!nick'):
+        if not cfg.get_val (f'vserver!{v}!nick'):
             errors.append (Error(_('Virtual Server without nickname'),
                                  f'/vserver/{v}#2'))
 
-        if CTK.cfg.get_val (f'vserver!{v}!match') == 'wildcard':
-            wildcards = CTK.cfg.keys (f'vserver!{v}!match!domain')
+        if cfg.get_val (f'vserver!{v}!match') == 'wildcard':
+            wildcards = cfg.keys (f'vserver!{v}!match!domain')
             if not wildcards:
                 errors.append (Error(_('Virtual Server without wildcard string'),
                                      f'/vserver/{v}#2'))
@@ -144,105 +144,105 @@ def check_config():
     #
     # Broken rule matches
     #
-    for v in CTK.cfg['vserver'] or []:
-        for r in CTK.cfg[f'vserver!{v}!rule'] or []:
-            match = CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match')
+    for v in cfg['vserver'] or []:
+        for r in cfg[f'vserver!{v}!rule'] or []:
+            match = cfg.get_val (f'vserver!{v}!rule!{r}!match')
 
             if match == 'directory' and \
-               not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!directory'):
+               not cfg.get_val (f'vserver!{v}!rule!{r}!match!directory'):
                 errors.append (Error(_('Directory match without a directory'),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'extensions' and \
-                 not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!extensions'):
+                 not cfg.get_val (f'vserver!{v}!rule!{r}!match!extensions'):
                 errors.append (Error(_('Extensions match without any extension'),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'request' and \
-                 not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!request'):
+                 not cfg.get_val (f'vserver!{v}!rule!{r}!match!request'):
                 errors.append (Error(_('RegEx match without a RegEx entry'),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'header':
-                if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!header'):
+                if not cfg.get_val (f'vserver!{v}!rule!{r}!match!header'):
                     errors.append (Error(_('Header match without a defined header'),
                                          f'/vserver/{v}/rule/{r}#1'))
-                if CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!type') == 'regex' and \
-                   (not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!match') or \
-                        CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!match').strip() == ''):
+                if cfg.get_val (f'vserver!{v}!rule!{r}!match!type') == 'regex' and \
+                   (not cfg.get_val (f'vserver!{v}!rule!{r}!match!match') or \
+                        cfg.get_val (f'vserver!{v}!rule!{r}!match!match').strip() == ''):
                     errors.append (Error(_('Header match without a matching expression'),
                                          f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'exists':
-                any = int (CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!match_any', "0"))
-                if not any and not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!exists'):
+                any = int (cfg.get_val (f'vserver!{v}!rule!{r}!match!match_any', "0"))
+                if not any and not cfg.get_val (f'vserver!{v}!rule!{r}!match!exists'):
                     errors.append (Error(_("File exists rule without a file or 'Any file'"),
                                          f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'method' and \
-                 not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!method'):
+                 not cfg.get_val (f'vserver!{v}!rule!{r}!match!method'):
                 errors.append (Error(_('Method match without a defined method'),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'bind' and \
-                 not CTK.cfg[f'vserver!{v}!rule!{r}!match!bind']:
+                 not cfg[f'vserver!{v}!rule!{r}!match!bind']:
                 errors.append (Error(_("Empty 'Incoming IP/Port' match"),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'fullpath' and \
-                 not CTK.cfg[f'vserver!{v}!rule!{r}!match!fullpath']:
+                 not cfg[f'vserver!{v}!rule!{r}!match!fullpath']:
                 errors.append (Error(_("Empty 'Full path' rule match"),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'from' and \
-                 not CTK.cfg[f'vserver!{v}!rule!{r}!match!from']:
+                 not cfg[f'vserver!{v}!rule!{r}!match!from']:
                 errors.append (Error(_("Empty 'Connected from' rule match"),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'url_arg' and \
-                (not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!arg') or \
-                 not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!match!match')):
+                (not cfg.get_val (f'vserver!{v}!rule!{r}!match!arg') or \
+                 not cfg.get_val (f'vserver!{v}!rule!{r}!match!match')):
                 errors.append (Error(_("Incomplete 'URL Argument' rule match"),
                                      f'/vserver/{v}/rule/{r}#1'))
 
             elif match == 'geoip' and \
-                 not CTK.cfg[f'vserver!{v}!rule!{r}!match!countries']:
+                 not cfg[f'vserver!{v}!rule!{r}!match!countries']:
                 errors.append (Error(_("GeoIP match rule with no countries"),
                                      f'/vserver/{v}/rule/{r}#1'))
 
     #
     # Incomplete regular expressions
     #
-    for v in CTK.cfg['vserver'] or []:
-        for r in CTK.cfg[f'vserver!{v}!rule'] or []:
-            handler = CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler')
+    for v in cfg['vserver'] or []:
+        for r in cfg[f'vserver!{v}!rule'] or []:
+            handler = cfg.get_val (f'vserver!{v}!rule!{r}!handler')
 
             if handler == 'proxy':
-                for x in CTK.cfg[f'vserver!{v}!rule!{r}!handler!in_rewrite_request'] or []:
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!in_rewrite_request!{x}!regex'):
+                for x in cfg[f'vserver!{v}!rule!{r}!handler!in_rewrite_request'] or []:
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!in_rewrite_request!{x}!regex'):
                         errors.append (Error(_("Request URL Rewriting rule list has a missing Regular Expression"),
                                             f'/vserver/{v}/rule/{r}#2'))
 
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!in_rewrite_request!{x}!substring'):
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!in_rewrite_request!{x}!substring'):
                         errors.append (Error(_("Request URL Rewriting rule list has a missing Substitution"),
                                             f'/vserver/{v}/rule/{r}#2'))
 
-                for x in CTK.cfg[f'vserver!{v}!rule!{r}!handler!out_rewrite_request'] or []:
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!out_rewrite_request!{x}!regex'):
+                for x in cfg[f'vserver!{v}!rule!{r}!handler!out_rewrite_request'] or []:
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!out_rewrite_request!{x}!regex'):
                         errors.append (Error(_("Reply URL Rewriting rule list has a missing Regular Expression"),
                                             f'/vserver/{v}/rule/{r}#2'))
 
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!out_rewrite_request!{x}!substring'):
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!out_rewrite_request!{x}!substring'):
                         errors.append (Error(_("Reply URL Rewriting rule list has a missing Substitution"),
                                             f'/vserver/{v}/rule/{r}#2'))
 
             elif handler == 'redir':
-                for x in CTK.cfg[f'vserver!{v}!rule!{r}!handler!rewrite'] or []:
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!rewrite!{x}!regex'):
+                for x in cfg[f'vserver!{v}!rule!{r}!handler!rewrite'] or []:
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!rewrite!{x}!regex'):
                         errors.append (Error(_("Redirection rule list has a missing Regular Expression"),
                                             f'/vserver/{v}/rule/{r}#2'))
 
-                    if not CTK.cfg.get_val (f'vserver!{v}!rule!{r}!handler!rewrite!{x}!substring'):
+                    if not cfg.get_val (f'vserver!{v}!rule!{r}!handler!rewrite!{x}!substring'):
                         errors.append (Error(_("Redirection rule list has a missing Substitution"),
                                             f'/vserver/{v}/rule/{r}#2'))
     return errors
