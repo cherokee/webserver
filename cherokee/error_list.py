@@ -1580,3 +1580,11 @@ e('ENCODER_ZSTD_INIT',
 e('ENCODER_ZSTD_ENCODE',
   title = "Zstandard compression failed: %s",
   desc  = SYSTEM_ISSUE)
+
+e('HANDLER_SECDOWN_SECRET_PREVIOUS',
+  title = "Handler secdownload has an empty secret_previous",
+  desc  = "The secret_previous property is optional, but when present it must contain a non-empty string.")
+
+e('HANDLER_SECDOWN_MAX_LIFETIME',
+  title = "Invalid secdownload 'max_lifetime' value '%s': expected a non-negative integer number of seconds",
+  desc  = "The max_lifetime property caps how far in the future a signed URL may expire. Set it to 0 to disable the cap.")

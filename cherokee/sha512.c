@@ -270,3 +270,51 @@ cherokee_SHA512_Final (CHEROKEE_SHA512_CTX *m, void *res)
 		}
 	}
 }
+
+
+#define SHA512_BLOCK_SIZE 128
+
+void
+cherokee_hmac_sha512 (const unsigned char *key,  size_t key_len,
+                      const void          *data, size_t data_len,
+                      unsigned char       out[SHA512_DIGEST_LENGTH])
+{
+	CHEROKEE_SHA512_CTX ctx;
+	unsigned char       k[SHA512_BLOCK_SIZE];
+	unsigned char       pad[SHA512_BLOCK_SIZE];
+	unsigned char       inner[SHA512_DIGEST_LENGTH];
+	unsigned char       key_hash[SHA512_DIGEST_LENGTH];
+	size_t              i;
+
+	memset (k, 0, sizeof(k));
+	if (key_len > SHA512_BLOCK_SIZE) {
+		cherokee_SHA512_Init   (&ctx);
+		cherokee_SHA512_Update (&ctx, key, key_len);
+		cherokee_SHA512_Final  (&ctx, key_hash);
+		memcpy (k, key_hash, sizeof(key_hash));
+	} else if (key_len > 0) {
+		memcpy (k, key, key_len);
+	}
+
+	/* inner = SHA512 ((k ^ ipad) || data) */
+	for (i = 0; i < SHA512_BLOCK_SIZE; i++) {
+		pad[i] = k[i] ^ 0x36;
+	}
+	cherokee_SHA512_Init   (&ctx);
+	cherokee_SHA512_Update (&ctx, pad, sizeof(pad));
+	cherokee_SHA512_Update (&ctx, data, data_len);
+	cherokee_SHA512_Final  (&ctx, inner);
+
+	/* out = SHA512 ((k ^ opad) || inner) */
+	for (i = 0; i < SHA512_BLOCK_SIZE; i++) {
+		pad[i] = k[i] ^ 0x5c;
+	}
+	cherokee_SHA512_Init   (&ctx);
+	cherokee_SHA512_Update (&ctx, pad, sizeof(pad));
+	cherokee_SHA512_Update (&ctx, inner, sizeof(inner));
+	cherokee_SHA512_Final  (&ctx, out);
+
+	memset (k, 0, sizeof(k));
+	memset (pad, 0, sizeof(pad));
+	memset (key_hash, 0, sizeof(key_hash));
+}

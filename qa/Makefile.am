@@ -395,6 +395,13 @@ run-tests.py \
 385-Streaming-No-Encoding.py \
 386-Duplicate-Accept-Encoding-Consumers.py \
 387-Slow-CGI-Brotli-Zstd.py \
+388-secdownload-malformed.py \
+389-secdownload-methods.py \
+390-secdownload-max-lifetime.py \
+391-secdownload-rotation.py \
+392-secdownload-config-errors.py \
+393-secdownload-server-docroot.py \
+secdownload_helpers.py \
 http_backend.py \
 media_helpers.py \
 tls_backend.py \

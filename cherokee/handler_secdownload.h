@@ -34,18 +34,12 @@
 typedef struct {
 	cherokee_handler_props_t       base;
 	cherokee_handler_file_props_t *props_file;
-	cuint_t                        timeout;
+	cuint_t                        max_lifetime;
 	cherokee_buffer_t              secret;
+	cherokee_buffer_t              secret_previous;
 } cherokee_handler_secdownload_props_t;
 
-typedef struct {
-	cherokee_handler_t      handler;
-	cherokee_boolean_t      use_previous_match;
-} cherokee_handler_secdownload_t;
-
 #define PROP_SECDOWN(x)      ((cherokee_handler_secdownload_props_t *)(x))
-#define HDL_SECDOWN(x)       ((cherokee_handler_secdownload_t *)(x))
-#define HDL_SECDOWN_PROPS(x) (PROP_SECDOWN(MODULE(x)->props))
 
 
 /* Library init function
