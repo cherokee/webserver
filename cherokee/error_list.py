@@ -1588,3 +1588,22 @@ e('HANDLER_SECDOWN_SECRET_PREVIOUS',
 e('HANDLER_SECDOWN_MAX_LIFETIME',
   title = "Invalid secdownload 'max_lifetime' value '%s': expected a non-negative integer number of seconds",
   desc  = "The max_lifetime property caps how far in the future a signed URL may expire. Set it to 0 to disable the cap.")
+
+e('SERVICES_SPAWN_TOO_LARGE',
+  title = "Service spawn request is too large",
+  desc  = "The executable and argument list exceed the internal spawn message size limit.")
+
+e('SRC_INTER_INVALID_COMMAND',
+  title = "Invalid interpreter command: %s",
+  desc  = "The interpreter command must be an executable path followed by arguments. Shell operators and unquoted metacharacters are not supported; quote literal characters with single or double quotes.",
+  admin = "/source/%d")
+
+e('SRC_INTER_COMMAND_TOO_LONG',
+  title = "Interpreter command is too long",
+  desc  = "The interpreter command and its arguments exceed the space available in the internal spawn message.",
+  admin = "/source/%d")
+
+e('SRC_INTER_NOT_EXECUTABLE',
+  title = "Interpreter '%s' is not executable",
+  desc  = "The server configuration refers to an interpreter that is not executable by the server process.",
+  admin = "/source/%d")

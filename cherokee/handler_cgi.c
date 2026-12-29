@@ -705,11 +705,13 @@ fork_and_execute_cgi_via_spawner(cherokee_handler_cgi_t *cgi)
 	gid_t                        gid;
 	cherokee_buffer_t            empty         = CHEROKEE_BUF_INIT;
 	cherokee_buffer_t            username      = CHEROKEE_BUF_INIT;
+	cherokee_buffer_t            shell_cmd     = CHEROKEE_BUF_INIT;
 	cherokee_services_fdmap_t    fd_map;
 	cherokee_buffer_t           *chdir         = NULL;
 	cherokee_buffer_t            chdir_backing = CHEROKEE_BUF_INIT;
 	struct passwd                ent;
 	char                         ent_tmp[1024];
+	char                        *spawn_argv[4];
 
 	struct {
 		int cgi[2];
@@ -806,8 +808,30 @@ fork_and_execute_cgi_via_spawner(cherokee_handler_cgi_t *cgi)
 	}
 
 
+	/* Preserve the historical spawner behaviour: CGI is still executed
+	 * through /bin/sh -c "exec <path>".
+	 */
+	ret = cherokee_buffer_add_va (&shell_cmd, "exec %s", cgi_base->executable.buf);
+	if (unlikely (ret != ret_ok)) {
+		cherokee_fd_close(pipes.cgi[0]);
+		cherokee_fd_close(pipes.cgi[1]);
+		cherokee_fd_close(pipes.server[0]);
+		cherokee_fd_close(pipes.server[1]);
+		cherokee_buffer_mrproper(&shell_cmd);
+		cherokee_buffer_mrproper(&chdir_backing);
+		cherokee_buffer_mrproper(&username);
+		conn->error_code = http_internal_error;
+		return ret_error;
+	}
+
+	spawn_argv[0] = "sh";
+	spawn_argv[1] = "-c";
+	spawn_argv[2] = shell_cmd.buf;
+	spawn_argv[3] = NULL;
+
 	TRACE (ENTRIES, "Doing Spawn\n");
-	ret = cherokee_services_client_spawn (&cgi_base->executable,
+	ret = cherokee_services_client_spawn ("/bin/sh",
+					      spawn_argv,
 					      &username,
 					      uid,
 					      gid,
@@ -819,6 +843,7 @@ fork_and_execute_cgi_via_spawner(cherokee_handler_cgi_t *cgi)
 					      &pid,
 					      &fd_map);
 
+	cherokee_buffer_mrproper(&shell_cmd);
 	cherokee_buffer_mrproper(&chdir_backing);
 	cherokee_buffer_mrproper(&username);
 

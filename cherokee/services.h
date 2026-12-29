@@ -36,6 +36,7 @@
 CHEROKEE_BEGIN_DECLS
 
 #define SERVICES_MESSAGE_MAX_SIZE 4096
+#define SERVICES_MAX_ARGC         256
 
 typedef enum {
 	service_id_spawn_request,
@@ -51,6 +52,7 @@ typedef enum {
 	service_magic_pid = 0xF5,
 	service_magic_fdmap = 0xF6,
 	service_magic_chdir = 0xF7,
+	service_magic_argv = 0xF8,
 } cherokee_service_magic_t;
 
 typedef struct {
@@ -61,7 +63,8 @@ typedef struct {
 
 ret_t cherokee_services_client_init (int fd);
 ret_t cherokee_services_client_free (void);
-ret_t cherokee_services_client_spawn (cherokee_buffer_t         *binary,
+ret_t cherokee_services_client_spawn (const char                *executable,
+				      char *const               *argv,
 				      cherokee_buffer_t         *user_name,
 				      uid_t                      uid,
 				      gid_t                      gid,

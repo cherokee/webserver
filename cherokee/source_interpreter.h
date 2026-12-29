@@ -39,7 +39,10 @@ typedef enum {
 typedef struct {
 	cherokee_source_t    source;
 	cherokee_buffer_t    interpreter;
+	cherokee_buffer_t    executable;
 	cherokee_buffer_t    chroot;
+	char               **argv;
+	cuint_t              argv_len;
 
 	cherokee_boolean_t   env_inherited;
 	char               **custom_env;
@@ -65,6 +68,9 @@ typedef struct {
 
 
 ret_t cherokee_source_interpreter_new       (cherokee_source_interpreter_t **src);
+
+ret_t cherokee_source_interpreter_quote_arg (cherokee_buffer_t *buf,
+                                             const char        *arg);
 
 ret_t cherokee_source_interpreter_configure (cherokee_source_interpreter_t  *src,
                                              cherokee_config_node_t         *conf,

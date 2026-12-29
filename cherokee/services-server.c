@@ -36,6 +36,83 @@
 static int _fd = -1;
 static cherokee_buffer_t recvbuf = CHEROKEE_BUF_INIT;
 
+typedef struct {
+	const char *buf;
+	size_t      len;
+	size_t      pos;
+} services_reader_t;
+
+static ret_t
+reader_int (services_reader_t *r, int *val)
+{
+	if (r->pos > r->len || r->len - r->pos < sizeof(int)) {
+		return ret_error;
+	}
+
+	memcpy (val, r->buf + r->pos, sizeof(int));
+	r->pos += sizeof(int);
+	return ret_ok;
+}
+
+
+static ret_t
+reader_align (services_reader_t *r)
+{
+	while (r->pos & 0x3) {
+		if (r->pos >= r->len) {
+			return ret_error;
+		}
+		r->pos += 1;
+	}
+
+	return ret_ok;
+}
+
+
+static ret_t
+reader_string (services_reader_t *r, char **out)
+{
+	int    size;
+	char  *str;
+	ret_t  ret;
+
+	*out = NULL;
+
+	ret = reader_int (r, &size);
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	if (unlikely (size < 0) ||
+	    unlikely (r->pos > r->len) ||
+	    unlikely ((size_t)size + 1 > r->len - r->pos))
+	{
+		return ret_error;
+	}
+
+	if (unlikely (r->buf[r->pos + (size_t)size] != '\0')) {
+		return ret_error;
+	}
+
+	str = malloc ((size_t)size + 1);
+	if (unlikely (str == NULL)) {
+		return ret_nomem;
+	}
+
+	memcpy (str, r->buf + r->pos, (size_t)size);
+	str[size] = '\0';
+	r->pos += (size_t)size + 1;
+
+	ret = reader_align (r);
+	if (unlikely (ret != ret_ok)) {
+		free (str);
+		return ret;
+	}
+
+	*out = str;
+	return ret_ok;
+}
+
+
 ret_t
 cherokee_services_server_init (int *client_fd)
 {
@@ -48,6 +125,7 @@ cherokee_services_server_init (int *client_fd)
 
 	if (cherokee_socketpair (fds, false) < 0) {
 		LOG_ERRNO (errno, cherokee_err_warning, CHEROKEE_ERROR_SERVER_CANNOT_SOCKETPAIR);
+		return ret_error;
 	}
 
 	CHEROKEE_ATOMIC_STORE (&_fd, fds[0]);
@@ -72,176 +150,238 @@ cherokee_services_server_free (void)
 	return ret_ok;
 }
 
+
+static void
+print_argv (char *const *argv)
+{
+	cuint_t i;
+
+	for (i = 0; argv[i] != NULL; i++) {
+		if (i > 0)
+			putchar (' ');
+		fputs (argv[i], stdout);
+	}
+}
+
+
 static void
 do_spawn (cherokee_buffer_t *buf, cherokee_services_fdmap_t *fd_map)
 {
 	int                  n;
+	int                  i;
 	int                  size;
-	uid_t                uid;
-	gid_t                gid;
-	int                  env_inherit;
-	pid_t                child        = -1;
-	int                  envs         = 0;
-	int                  log_stderr   = 0;
-	char                *interpreter  = NULL;
-	char                *log_file     = NULL;
-	char                *uid_str      = NULL;
-	char                *chroot_dir   = NULL;
-	char               **envp         = NULL;
-	char                *chdir_dir    = NULL;
-	char                *p            = buf->buf;
-	const char          *argv[]       = {"sh", "-c", NULL, NULL};
-	cherokee_boolean_t   use_fdmap    = false;
+	uid_t                uid              = (uid_t)-1;
+	gid_t                gid              = (gid_t)-1;
+	int                  env_inherit      = 0;
+	int                  envs             = 0;
+	int                  argc             = 0;
+	pid_t                child            = -1;
+	int                  log_stderr       = 0;
+	int                  parse_error      = 0;
+	char                *executable       = NULL;
+	char               **argv             = NULL;
+	char                *log_file         = NULL;
+	char                *uid_str          = NULL;
+	char                *chroot_dir       = NULL;
+	char               **envp             = NULL;
+	char                *chdir_dir        = NULL;
+	services_reader_t    r;
+	cherokee_boolean_t   use_fdmap        = false;
 
-#define CHECK_MARK(val)           \
-	if ((*(int *)p) != val) { \
-		goto cleanup;     \
-	} else {                  \
-		p += sizeof(int); \
-	}
+	r.buf = buf->buf;
+	r.len = buf->len;
+	r.pos = 0;
 
-#define ALIGN4(buf) while ((long)p & 0x3) p++;
-
-	/* Read the supplied buffer
-	 */
-
-	CHECK_MARK (service_id_spawn_request);
-
-	/* 1.- Interpreter */
-	CHECK_MARK (service_magic_executable);
-
-	size = *((int *)p);
-	p += sizeof(int);
-	if (size <= 0) {
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_id_spawn_request))
+	{
+		parse_error = 1;
 		goto cleanup;
 	}
 
-	interpreter = malloc (sizeof("exec ") + size);
-	if (interpreter == NULL) {
+	/* 1.- Executable path */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_executable) ||
+	    unlikely (reader_string (&r, &executable) != ret_ok) ||
+	    unlikely (executable[0] == '\0'))
+	{
+		parse_error = 1;
 		goto cleanup;
 	}
-	strncpy (interpreter, "exec ", 5);
-	strncpy (interpreter + 5, p, size + 1);
-	p += size + 1;
-	ALIGN4 (p);
 
-	/* 2.- UID & GID */
-	CHECK_MARK (service_magic_uid_gid);
-
-	size = *((int *)p);
-	if (size > 0) {
-		uid_str = strdup (p + sizeof(int));
-	}
-	p += sizeof(int) + size + 1;
-	ALIGN4 (p);
-
-	memcpy (&uid, p, sizeof(uid_t));
-	p += sizeof(uid_t);
-
-	memcpy (&gid, p, sizeof(gid_t));
-	p += sizeof(gid_t);
-
-	/* 3.- Chroot directory */
-	CHECK_MARK (service_magic_chroot);
-	size = *((int *) p);
-	p += sizeof(int);
-	if (size > 0) {
-		chroot_dir = malloc(size + 1);
-		memcpy(chroot_dir, p, size + 1);
-	}
-	p += size + 1;
-	ALIGN4 (p);
-
-
-	/* 4.- Chdir directory */
-	CHECK_MARK (service_magic_chdir);
-	size = *((int *) p);
-	p += sizeof(int);
-	if (size > 0) {
-		chdir_dir = malloc(size + 1);
-		memcpy(chdir_dir, p, size + 1);
-	}
-	p += size + 1;
-	ALIGN4 (p);
-
-	/* 5.- Environment */
-	CHECK_MARK (service_magic_environment);
-
-	env_inherit = *((int *)p);
-	p += sizeof(int);
-
-	envs = *((int *)p);
-	p += sizeof(int);
-
-	envp = malloc (sizeof(char *) * (envs + 1));
-	if (envp == NULL) {
+	/* 1b.- Argv */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_argv) ||
+	    unlikely (reader_int (&r, &argc) != ret_ok) ||
+	    unlikely (argc < 1) ||
+	    unlikely (argc > SERVICES_MAX_ARGC))
+	{
+		parse_error = 1;
 		goto cleanup;
 	}
-	envp[envs] = NULL;
 
-	for (n = 0; n < envs; n++) {
-		char *e;
+	argv = calloc ((size_t)argc + 1, sizeof(char *));
+	if (unlikely (argv == NULL)) {
+		parse_error = 1;
+		goto cleanup;
+	}
 
-		size = *((int *)p);
-		p += sizeof(int);
-
-		e = malloc (size + 1);
-		if (e == NULL) {
+	for (i = 0; i < argc; i++) {
+		if (unlikely (reader_string (&r, &argv[i]) != ret_ok)) {
+			parse_error = 1;
 			goto cleanup;
 		}
+	}
 
-		memcpy (e, p, size);
-		e[size] = '\0';
+	/* 2.- UID & GID */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_uid_gid) ||
+	    unlikely (reader_string (&r, &uid_str) != ret_ok) ||
+	    unlikely (r.len - r.pos < sizeof(uid_t) + sizeof(gid_t)))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
+	if (uid_str[0] == '\0') {
+		free (uid_str);
+		uid_str = NULL;
+	}
 
-		envp[n] = e;
-		p += size + 1;
-		ALIGN4 (p);
+	memcpy (&uid, r.buf + r.pos, sizeof(uid_t));
+	r.pos += sizeof(uid_t);
+	memcpy (&gid, r.buf + r.pos, sizeof(gid_t));
+	r.pos += sizeof(gid_t);
+
+	/* 3.- Chroot directory */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_chroot) ||
+	    unlikely (reader_string (&r, &chroot_dir) != ret_ok))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
+	if (chroot_dir[0] == '\0') {
+		free (chroot_dir);
+		chroot_dir = NULL;
+	}
+
+	/* 4.- Chdir directory */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_chdir) ||
+	    unlikely (reader_string (&r, &chdir_dir) != ret_ok))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
+	if (chdir_dir[0] == '\0') {
+		free (chdir_dir);
+		chdir_dir = NULL;
+	}
+
+	/* 5.- Environment */
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_environment) ||
+	    unlikely (reader_int (&r, &env_inherit) != ret_ok) ||
+	    unlikely (reader_int (&r, &envs) != ret_ok) ||
+	    unlikely (envs < 0) ||
+	    unlikely (envs > SERVICES_MAX_ARGC))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
+
+	envp = calloc ((size_t)envs + 1, sizeof(char *));
+	if (unlikely (envp == NULL)) {
+		parse_error = 1;
+		goto cleanup;
+	}
+
+	for (i = 0; i < envs; i++) {
+		if (unlikely (reader_string (&r, &envp[i]) != ret_ok)) {
+			parse_error = 1;
+			goto cleanup;
+		}
 	}
 
 	/* 6.- Error log */
-	CHECK_MARK (service_magic_error_log);
-
-	size = *((int *)p);
-	p += sizeof(int);
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_error_log) ||
+	    unlikely (reader_int (&r, &size) != ret_ok) ||
+	    unlikely (size < 0))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
 
 	if (size > 0) {
-		if (! strncmp (p, "stderr", 6)) {
-			log_stderr = 1;
-		} else if (! strncmp (p, "file,", 5)) {
-			log_file = p+5;
+		const char *str;
+
+		if (unlikely (r.pos > r.len) ||
+		    unlikely ((size_t)size + 1 > r.len - r.pos) ||
+		    unlikely (r.buf[r.pos + (size_t)size] != '\0'))
+		{
+			parse_error = 1;
+			goto cleanup;
 		}
 
-		p += (size + 1);
-		ALIGN4 (p);
+		str = r.buf + r.pos;
+		if (size == 6 && memcmp (str, "stderr", 6) == 0) {
+			log_stderr = 1;
+		} else if (size >= 5 && memcmp (str, "file,", 5) == 0) {
+			log_file = (char *)str + 5;
+		}
+
+		r.pos += (size_t)size + 1;
+		if (unlikely (reader_align (&r) != ret_ok)) {
+			parse_error = 1;
+			goto cleanup;
+		}
 	}
 
 	/* 7.- PID: if not -1, attempt to kill it */
-	CHECK_MARK (service_magic_pid);
-
-	n = *((int *)p);
-	if (n > 0) {
-		kill (n, SIGTERM);
-		*p = -1;
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_pid) ||
+	    unlikely (reader_int (&r, &size) != ret_ok))
+	{
+		parse_error = 1;
+		goto cleanup;
 	}
-	p += sizeof(int);
+
+	if (size > 0) {
+		kill (size, SIGTERM);
+	}
 
 	/* 8.- FDMap: 0 entries or 3 entries supported */
-	CHECK_MARK (service_magic_fdmap);
+	if (unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n != (int)service_magic_fdmap) ||
+	    unlikely (reader_int (&r, &n) != ret_ok) ||
+	    unlikely (n < 0) ||
+	    unlikely (n != 0 && n != 3))
+	{
+		parse_error = 1;
+		goto cleanup;
+	}
 
-	n  = *((int *)p);
-	p += sizeof(int);
-	if (n > 0) {
-		/* Right now we only support stdin, stdout and stderr all
-		 * being passed in and in order.  As such, simply assure
-		 * ourselves of this for now
-		 */
-		if (n != 3)
+	if (n == 3) {
+		int fd_in;
+		int fd_out;
+		int fd_err;
+
+		if (unlikely (reader_int (&r, &fd_in) != ret_ok) ||
+		    unlikely (reader_int (&r, &fd_out) != ret_ok) ||
+		    unlikely (reader_int (&r, &fd_err) != ret_ok) ||
+		    unlikely (fd_in != 0) || unlikely (fd_out != 1) ||
+		    unlikely (fd_err != 2))
+		{
+			parse_error = 1;
 			goto cleanup;
-		CHECK_MARK (0);
-		CHECK_MARK (1);
-		CHECK_MARK (2);
-		/* At this point we know we want to use the fdmap */
+		}
 		use_fdmap = true;
+	}
+
+	if (unlikely (r.pos != r.len)) {
+		parse_error = 1;
+		goto cleanup;
 	}
 
 	/* Spawn
@@ -295,7 +435,7 @@ do_spawn (cherokee_buffer_t *buf, cherokee_services_fdmap_t *fd_map)
 		}
 
 		/* Change root */
-		if (chroot_dir) {
+		if (chroot_dir != NULL) {
 			int re = chroot(chroot_dir);
 			if (re < 0) {
 				PRINT_ERROR ("(critial) Couldn't chroot to %s\n", chroot_dir);
@@ -328,20 +468,21 @@ do_spawn (cherokee_buffer_t *buf, cherokee_services_fdmap_t *fd_map)
 		/* Clean the incoming buffer */
 		cherokee_buffer_mrproper(buf);
 
-		/* Execute the interpreter */
-		argv[2] = interpreter;
-
+		/* Execute directly */
 		if (env_inherit) {
 			do {
-				execv ("/bin/sh", (char **)argv);
+				execv (executable, argv);
 			} while (errno == EINTR);
 		} else {
 			do {
-				execve ("/bin/sh", (char **)argv, envp);
+				execve (executable, argv, envp);
 			} while (errno == EINTR);
 		}
 
-		PRINT_MSG ("(critical) Couldn't spawn: sh -c %s\n", interpreter);
+		PRINT_MSG ("(critical) Couldn't spawn '%s'", executable);
+		for (i = 0; argv[i] != NULL; i++)
+			PRINT_MSG (" '%s'", argv[i]);
+		PRINT_MSG ("\n");
 		exit (1);
 	}
 
@@ -356,9 +497,18 @@ do_spawn (cherokee_buffer_t *buf, cherokee_services_fdmap_t *fd_map)
 
 	/* Return the PID
 	 */
-	printf ("PID %d: launched '/bin/sh -c %s' with uid=%d, gid=%d, chroot=%s, env=%s\n", child, interpreter, uid, gid, chroot_dir, env_inherit ? "inherited":"custom");
+	printf ("PID %d: launched '", child);
+	print_argv (argv);
+	printf ("' with uid=%d, gid=%d, chroot=%s, env=%s\n",
+		(int)uid, (int)gid,
+		chroot_dir ? chroot_dir : "(null)",
+		env_inherit ? "inherited" : "custom");
 
 cleanup:
+	if (parse_error) {
+		PRINT_MSG ("(warning) Ignoring malformed services spawn request\n");
+	}
+
 	/* Unlock worker by sending new PID back
 	 */
 	cherokee_buffer_mrproper(buf);
@@ -369,17 +519,22 @@ cleanup:
 	cherokee_buffer_add        (buf, (char *)&n, sizeof(int));
 	cherokee_services_send(_fd, buf, NULL);
 
-
 	/* Clean up
 	 */
+	free (executable);
+	if (argv != NULL) {
+		for (i = 0; i < argc; i++) {
+			free (argv[i]);
+		}
+		free (argv);
+	}
 	free (uid_str);
-	free (interpreter);
 	free (chroot_dir);
 	free (chdir_dir);
 
 	if (envp != NULL) {
-		for (n = 0; n < envs; n++) {
-			free (envp[n]);
+		for (i = 0; i < envs; i++) {
+			free (envp[i]);
 		}
 		free (envp);
 	}
@@ -406,6 +561,10 @@ cherokee_services_server_serve_request (void)
 	                                  &recvbuf, &fd_map);
 	if (ret != ret_ok)
 		return ret;
+
+	if (recvbuf.len < sizeof(int)) {
+		return ret_error;
+	}
 
 	switch (*((int *)recvbuf.buf)) {
 	case service_id_spawn_request:
