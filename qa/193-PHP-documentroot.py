@@ -1,6 +1,7 @@
 from base import *
 import os
 import tempfile
+import weakref
 
 DIR       = "php_dir_documentroot"
 MAGIC     = '<a href="http://www.alobbs.com/">Alvaro</a>'
@@ -29,11 +30,14 @@ class Test (TestBase):
         self.forbidden_content = [FORBIDDEN, "<?php"]
 
     def Prepare (self, www):
-        # Temp dir outside of the path document root
-        d = tempfile.mkdtemp ("che193")
-        os.chmod(d, 0o755)
-        self.WriteFile (d, "index.php", 0o444, PHP_SCRIPT)
-        self.conf = CONF % (DIR, d)
+        # Clean() runs between iterations. Keep this external root until
+        # the original test object is released, including on early exit.
+        root = tempfile.TemporaryDirectory(suffix="che193", delete=not self.keep_files)
+        if not self.keep_files:
+            weakref.finalize(self, root.cleanup)
+        os.chmod(root.name, 0o755)
+        self.WriteFile (root.name, "index.php", 0o444, PHP_SCRIPT)
+        self.conf = CONF % (DIR, root.name)
 
     def Precondition (self):
         return os.path.exists (look_for_php())

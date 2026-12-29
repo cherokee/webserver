@@ -71,6 +71,7 @@ CONFIG_VSERVER = SOURCE + """
 %(vsrv_pre)s!rule!1!handler!balancer!source!1 = %(src_num)d
 %(vsrv_pre)s!rule!1!handler!in_allow_keepalive = 1
 %(vsrv_pre)s!rule!1!handler!in_preserve_host = 0
+%(vsrv_pre)s!rule!1!handler!in_rewrite_request!1!regex = ^/?(.*)$
 %(vsrv_pre)s!rule!1!handler!in_rewrite_request!1!substring = /share/$1
 """
 
@@ -81,6 +82,7 @@ CONFIG_DIR = SOURCE + """
 %(rule_pre)s!handler!balancer!source!1 = %(src_num)d
 %(rule_pre)s!handler!in_allow_keepalive = 1
 %(rule_pre)s!handler!in_preserve_host = 0
+%(rule_pre)s!handler!in_rewrite_request!1!regex = ^/?(.*)$
 %(rule_pre)s!handler!in_rewrite_request!1!substring = /share/$1
 %(rule_pre)s!match = directory
 %(rule_pre)s!match!directory = %(webdir)s
@@ -143,20 +145,26 @@ class Commit:
             # Apply POST
             CTK.cfg_apply_post()
 
-            # VServer or Rule?
-            if CTK.cfg.get_val (f'{PREFIX}!vsrv_num'):
+            # A cancelled wizard can leave stale values under PREFIX.
+            # Use the final form to select the mode and target.
+            if CTK.post[f'{PREFIX}!new_host']:
+                return self.Commit_VServer()
+            if CTK.post[f'{PREFIX}!new_webdir'] and \
+               CTK.post[f'{PREFIX}!vsrv_num'] in CTK.cfg.keys('vserver'):
                 return self.Commit_Rule()
-            return self.Commit_VServer()
+            return {'ret': 'unsatisfactory'}
 
         return CTK.cfg_apply_post()
 
 
 class WebDirectory:
     def __call__ (self):
+        vsrv_num = re.match(r'^/wizard/vserver/(\d+)/', CTK.request.path).group(1)
         table = CTK.PropsTable()
         table.Add (_('Web Directory'), CTK.TextCfg (f'{PREFIX}!new_webdir', False, {'value': "/alfresco", 'class': 'noauto'}), _(NOTE_WEBDIR))
 
         submit = CTK.Submitter (URL_APPLY)
+        submit += CTK.Hidden(f'{PREFIX}!vsrv_num', vsrv_num)
         submit += CTK.Hidden('final', '1')
         submit += table
 
@@ -209,13 +217,6 @@ class Welcome:
         box += CTK.RawHTML (f'<p>{_(NOTE_WELCOME_P2)}</p>')
         box += Wizard.CookBookBox ('cookbook_alfresco')
         cont += box
-
-        # Send the VServer num if it is a Rule
-        tmp = re.findall (r'^/wizard/vserver/(\d+)/', CTK.request.path)
-        if tmp:
-            submit = CTK.Submitter (URL_APPLY)
-            submit += CTK.Hidden(f'{PREFIX}!vsrv_num', tmp[0])
-            cont += submit
 
         cont += CTK.DruidButtonsPanel_Next_Auto()
         return cont.Render().toStr()

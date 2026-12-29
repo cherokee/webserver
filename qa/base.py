@@ -72,6 +72,7 @@ class TestBase:
         self.name                    = None    # Test 01: Basic functionality
         self.conf                    = None    # Directory /test { .. }
         self.private_server          = False   # True: test runs its own worker
+        self.keep_files              = False   # -c keeps external fixtures too
         self.wrapper_sensitive       = False   # True: timing assumptions break under wrappers
         self.request                 = ""      # GET / HTTP/1.0
         self.proxy_suitable          = True
@@ -512,6 +513,7 @@ class TestCollection (TestBase):
             test.name = self.name + ", Part %d" % (self.num)
 
         test.tmp            = self.tmp
+        test.keep_files     = self.keep_files
         test.nobody         = self.nobody
         test.php_conf       = self.php_conf
         test.proxy_suitable = self.proxy_suitable

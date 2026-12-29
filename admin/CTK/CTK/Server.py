@@ -292,17 +292,16 @@ class Server:
     def serve_forever (self):
         if self._scgi is None:
             raise RuntimeError('Server has not been initialized')
+        # Bound the idle wait so stop() also works without a new client.
+        self._scgi.timeout = 0.25
         try:
             while not self.exiting:
-                # Handle request
                 self._scgi.handle_request()
-                if self.exiting:
-                    break
         except KeyboardInterrupt:
             self.exiting = True
-
+        finally:
+            self._scgi.server_close()
         print("\r", "CTK Back-end Server exiting..")
-        self._scgi.server_close()
 
 
 #

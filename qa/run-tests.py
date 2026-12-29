@@ -331,6 +331,7 @@ for m in mods:
     # Update 'base.py': TestCollection if new
     # properties are added here!
     obj.tmp      = tmp
+    obj.keep_files = not clean
     obj.nobody   = nobody
     obj.php_conf = php_ext
     obj.is_ssl   = ssl

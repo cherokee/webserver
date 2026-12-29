@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from .Widget import Widget
 # CTK: Cherokee Toolkit
 #
 # Authors:
@@ -26,6 +25,9 @@ from .Widget import Widget
 # 02110-1301, USA.
 #
 
+from html import escape
+
+from .Widget import Widget
 from .Box import Box
 from .RawHTML import RawHTML
 
@@ -35,8 +37,8 @@ class Collapsible (Box):
     expanded on-click.
 
        Arguments:
-           titles: Tuple containing two strings to use as
-               titles. Those are shown when the collpasible is
+           titles: Tuple containing two strings or widgets to use as
+               titles. Those are shown when the collapsible is
                minimized and maximized respectively.
 
            collapsed: Boolean to indicate initial state. Defaults to
@@ -46,8 +48,7 @@ class Collapsible (Box):
           container  = CTK.Collapsible (('Show', 'Hide'))
           container += CTK.RawHTML ('<p>This text can be hidden, or not.</p>')
     """
-    def __init__ (self, xxx_todo_changeme, collapsed=True):
-        (titles) = xxx_todo_changeme
+    def __init__ (self, titles, collapsed=True):
         Box.__init__ (self, {'class': 'collapsible'})
 
         self.collapsed = collapsed
@@ -57,6 +58,7 @@ class Collapsible (Box):
             self.content = Box ({'class': 'collapsible-content'})
 
         assert len(titles) == 2
+        titles = [RawHTML(escape(t)) if isinstance(t, str) else t for t in titles]
         self.title_show = Box ({'class': 'collapsible-title'}, titles[0])
         self.title_hide = Box ({'class': 'collapsible-title'}, titles[1])
 
@@ -96,7 +98,7 @@ class CollapsibleEasy (Collapsible):
 
        Arguments:
            titles: Tuple containing two strings to use as
-               titles. Those are shown when the collpasible is
+               titles. Those are shown when the collapsible is
                minimized and maximized respectively.
 
            collapsed: Boolean to indicate initial state. Defaults to
@@ -106,8 +108,7 @@ class CollapsibleEasy (Collapsible):
           container  = CTK.CollapsibleEasy (('Show', 'Hide'))
           container += CTK.RawHTML ('<p>This text can be hidden, or not.</p>')
     """
-    def __init__ (self, xxx_todo_changeme1, collapsed=True):
-        (titles) = xxx_todo_changeme1
+    def __init__ (self, titles, collapsed=True):
         assert len(titles) == 2
         assert type(titles[0]) == str
         assert type(titles[1]) == str
@@ -119,6 +120,4 @@ class CollapsibleEasy (Collapsible):
             c0 = "▲ "
             c1 = "▼ "
 
-        show = RawHTML(c0 + titles[0])
-        hide = RawHTML(c1 + titles[1])
-        Collapsible.__init__ (self, (show, hide), collapsed)
+        Collapsible.__init__ (self, (c0 + titles[0], c1 + titles[1]), collapsed)

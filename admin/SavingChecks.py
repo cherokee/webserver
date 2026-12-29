@@ -60,10 +60,10 @@ def check_config(cfg=CTK.cfg):
         chroot = cfg.get_val (f'source!{s}!chroot')
 
         if sourcetype == 'interpreter':
-            if (not cfg.get_val (f'source!{s}!interpreter') or \
-                interpreter.strip() == ''):
+            if not interpreter or not interpreter.strip():
                 errors.append (Error(_('Source without Interpreter'),
                                        f'/source/{s}'))
+                continue
 
             if chroot:
                 if chroot[0] != '/':

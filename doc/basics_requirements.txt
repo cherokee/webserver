@@ -41,8 +41,11 @@ several tools and libraries.
   documentation tooling and the QA suite all need Python 3.14 or newer,
   even with `--disable-admin`. Both `autogen.sh` and `configure` look for
   `python3` and versioned executables such as `python3.14`. Pass
-  `--with-python=PATH` to select an interpreter explicitly. The build
-  stops if that interpreter is unavailable or too old.
+  `--with-python=PATH` to select an interpreter explicitly. Relative paths
+  such as `./env/bin/python` start in the directory where you run the
+  command. The interpreter path must contain no whitespace because the
+  installed scripts use it in their first line. The build stops if that
+  interpreter is unavailable or too old.
 
 * link:other_bundle_cherokee-admin.html[cherokee-admin] and the Cherokee
   Toolkit (CTK) use that same interpreter at runtime. Keep it installed

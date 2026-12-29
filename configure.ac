@@ -1640,6 +1640,8 @@ if test -z "$PYTHON" || ! "$PYTHON" -c "$cherokee_python_check" >/dev/null 2>&1;
 fi
 dnl Installed script shebangs and the launcher need an absolute path.
 AS_CASE([$PYTHON], [/*], [], [PYTHON=$("$PYTHON" -c 'import sys; print(sys.executable)')])
+AS_CASE([$PYTHON], [*[[[:space:]]]*],
+        [AC_MSG_ERROR([Python interpreter path must not contain whitespace: $PYTHON])])
 AC_MSG_RESULT([$PYTHON])
 AC_SUBST([PYTHON])
 

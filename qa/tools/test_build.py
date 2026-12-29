@@ -249,6 +249,20 @@ def test_configure_options():
                      % (os.path.basename(script), proc.stdout[-1000:]))
 
 
+def check_admin_scripts(builddir, enabled):
+    dest = os.path.join(builddir, "scripts")
+    proc = subprocess.run(
+        ["make", "-C", "cherokee", "install-binSCRIPTS",
+         "DESTDIR=" + dest, "bindir=/bin"], cwd=builddir,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if proc.returncode:
+        fail("could not stage installed scripts: %s" % proc.stdout)
+    scripts = os.listdir(os.path.join(dest, "bin"))
+    for script in ("cherokee-admin-launcher", "cherokee-macos-askpass"):
+        if (script in scripts) != enabled:
+            fail(f"unexpected script list with admin={enabled}: {scripts}")
+
+
 def test_python_selection():
     with tempfile.TemporaryDirectory(prefix="cherokee_build_python_") as tmp:
         # Exercise the actual version probe without requiring two Python
@@ -272,11 +286,28 @@ def test_python_selection():
         if "Python 3.14 or newer is required" not in output:
             fail("configure did not explain the Python minimum")
 
+        spaced = os.path.join(tmp, "python 3.14")
+        os.symlink(sys.executable, spaced)
+        _, output = run_configure(
+            rejected, ["--with-python=" + spaced], expect_success=False)
+        if "Python interpreter path must not contain whitespace" not in output:
+            fail("configure did not explain the interpreter path restriction")
+
+        relative = os.path.join(tmp, "relative")
+        os.mkdir(relative)
+        interpreter = os.path.join(relative, "python")
+        os.symlink(sys.executable, interpreter)
+        run_configure(relative, ["--with-python=./python"])
+        if f'#define PATH_PYTHON3 "{interpreter}"' not in read_config(relative):
+            fail("relative interpreter path was not resolved in the build directory")
+        check_admin_scripts(relative, True)
+
         builddir = os.path.join(tmp, "auto")
         os.mkdir(builddir)
         _, output = run_configure(builddir, ["--disable-admin"], env=env)
         if not re.search(r"^Admin support\s+no$", output, re.M):
             fail("--disable-admin did not disable the admin interface")
+        check_admin_scripts(builddir, False)
         qa_dir = os.path.join(builddir, "qa")
         proc = subprocess.run(
             [old, "-c", "import conf"], cwd=qa_dir, stdout=subprocess.PIPE,

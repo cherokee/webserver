@@ -21,8 +21,11 @@ package (setup.py) requires setuptools.
 
 Tests
 =====
-There are a few tests programs for checking the module.  Each one of
-them test an specific feature of the module.
+The standalone examples import the installed pyscgi module. To run
+either directly from this source directory, use one of these commands.
+
+    PYTHONPATH=CTK python3.14 tests/test1_env.py
+    PYTHONPATH=CTK python3.14 tests/test2_post.py
 
 
 Configuration
