@@ -87,100 +87,150 @@ cherokee_handler_error_free (cherokee_handler_error_t *hdl)
 }
 
 
+/* Escape a request-derived fragment into the page.  An escaping
+ * failure (embedded NUL) means the fragment is not renderable: the page
+ * is built without it instead of reflecting the raw bytes.  Memory
+ * errors still propagate so the caller can map them to a 500.
+ */
+#define ESCAPE_OR_OMIT(x)                                          \
+	do {                                                       \
+		ret = cherokee_buffer_add_escape_html (buffer, (x)); \
+		if (unlikely (ret == ret_error))                   \
+			ret = ret_ok;                              \
+		if (unlikely (ret != ret_ok))                      \
+			return ret;                                \
+	} while (0)
+
 static ret_t
 build_hardcoded_response_page (cherokee_connection_t *conn, cherokee_buffer_t *buffer)
 {
+	ret_t ret;
+
 	/* Avoid too many reallocations.
 	 */
-	cherokee_buffer_ensure_addlen (buffer, 1000);
+	ret = cherokee_buffer_ensure_addlen (buffer, 1000);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Add document header
 	 */
-	cherokee_buffer_add_str (buffer, "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">" CRLF);
+	ret = cherokee_buffer_add_str (buffer, "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">" CRLF);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Add page title
 	 */
-	cherokee_buffer_add_str (buffer, "<html>" CRLF "<head><title>");
-	cherokee_http_code_copy (conn->error_code, buffer);
+	ret = cherokee_buffer_add_str (buffer, "<html>" CRLF "<head><title>");
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	/* A code without a known string is not a response the error
+	 * handler can render; the caller maps the failure.
+	 */
+	ret = cherokee_http_code_copy (conn->error_code, buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Add big banner
 	 */
-	cherokee_buffer_add_str (buffer, "</title>" CRLF
-	                         "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" />" CRLF
-	                         "</head>" CRLF "<body>" CRLF "<h1>");
-	cherokee_http_code_copy (conn->error_code, buffer);
-	cherokee_buffer_add_str (buffer, "</h1>" CRLF);
+	ret = cherokee_buffer_add_str (buffer, "</title>" CRLF
+	                               "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" />" CRLF
+	                               "</head>" CRLF "<body>" CRLF "<h1>");
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	ret = cherokee_http_code_copy (conn->error_code, buffer);
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	ret = cherokee_buffer_add_str (buffer, "</h1>" CRLF);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
 	/* Maybe add some info
 	 */
 	switch (conn->error_code) {
 	case http_not_found:
 	case http_gone:
-		cherokee_buffer_add_str (buffer, "The requested URL ");
+		ret = cherokee_buffer_add_str (buffer, "The requested URL ");
+		if (unlikely (ret != ret_ok))
+			return ret;
+
 		if (! cherokee_buffer_is_empty (&conn->request_original)) {
-			cherokee_buffer_add_escape_html (buffer, &conn->request_original);
+			ESCAPE_OR_OMIT (&conn->request_original);
 		}
 		else if (! cherokee_buffer_is_empty (&conn->request)) {
 			if (cherokee_connection_use_webdir (conn)) {
-				cherokee_buffer_add_buffer (buffer, &conn->web_directory);
+				ESCAPE_OR_OMIT (&conn->web_directory);
 			}
-			cherokee_buffer_add_escape_html (buffer, &conn->request);
+			ESCAPE_OR_OMIT (&conn->request);
 		}
 
 		if (conn->error_code == http_not_found) {
-			cherokee_buffer_add_str (buffer,
+			ret = cherokee_buffer_add_str (buffer,
 			    " was not found on this server.");
 		} else {
-			cherokee_buffer_add_str (buffer,
+			ret = cherokee_buffer_add_str (buffer,
 			    " is no longer available on this server and there is no forwarding address.");
 		}
 		break;
 
 	case http_bad_request:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "Your browser sent a request that this server could not understand.");
-		cherokee_buffer_add_str   (buffer, "<p><pre>");
-		cherokee_buffer_add_escape_html (buffer, conn->header.input_buffer);
-		cherokee_buffer_add_str   (buffer, "</pre>");
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		ret = cherokee_buffer_add_str (buffer, "<p><pre>");
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		ESCAPE_OR_OMIT (conn->header.input_buffer);
+
+		ret = cherokee_buffer_add_str (buffer, "</pre>");
 		break;
 
 	case http_access_denied:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "You have no access to the requested URL");
 		break;
 
 	case http_request_entity_too_large:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "The length of request entity exceeds the capacity limit for this server.");
 		break;
 
 	case http_request_uri_too_long:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "The length of requested URL exceeds the capacity limit for this server.");
 		break;
 
 	case http_range_not_satisfiable:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "The requested range was not satisfiable.");
 		break;
 
 	case http_moved_permanently:
 	case http_moved_temporarily:
 	case http_permanent_redirect:
-		cherokee_buffer_add_str         (buffer, "The document has moved <a href=\"");
-		cherokee_buffer_add_escape_html (buffer, &conn->redirect);
-		cherokee_buffer_add_str         (buffer, "\">here</a>.");
+		ret = cherokee_buffer_add_str (buffer, "The document has moved <a href=\"");
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		ESCAPE_OR_OMIT (&conn->redirect);
+
+		ret = cherokee_buffer_add_str (buffer, "\">here</a>.");
 		break;
 
 	case http_unauthorized:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "This server could not verify that you are authorized to access the requested URL.  "
 		    "Either you supplied the wrong credentials (e.g., bad password), "
 		    "or your browser doesn't know how to supply the credentials required.");
 		break;
 
 	case http_upgrade_required:
-		cherokee_buffer_add_str (buffer,
+		ret = cherokee_buffer_add_str (buffer,
 		    "The requested resource can only be retrieved using SSL.  The server is "
 		    "willing to upgrade the current connection to SSL, but your client doesn't "
 		    "support it. Either upgrade your client, or try requesting the page "
@@ -189,20 +239,31 @@ build_hardcoded_response_page (cherokee_connection_t *conn, cherokee_buffer_t *b
 
 	case http_unset:
 		SHOULDNT_HAPPEN;
+		ret = ret_ok;
 		break;
 
 	default:
+		ret = ret_ok;
 		break;
 	}
 
+	if (unlikely (ret != ret_ok))
+		return ret;
+
 	/* Add page footer
 	 */
-	cherokee_buffer_add_str (buffer, CRLF "<p><hr>" CRLF);
-	cherokee_buffer_add_buffer (buffer, &CONN_BIND(conn)->server_string_w_port);
-	cherokee_buffer_add_str (buffer, CRLF "</body>" CRLF "</html>" CRLF);
+	ret = cherokee_buffer_add_str (buffer, CRLF "<p><hr>" CRLF);
+	if (unlikely (ret != ret_ok))
+		return ret;
 
-	return ret_ok;
+	ret = cherokee_buffer_add_buffer (buffer, &CONN_BIND(conn)->server_string_w_port);
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	return cherokee_buffer_add_str (buffer, CRLF "</body>" CRLF "</html>" CRLF);
 }
+
+#undef ESCAPE_OR_OMIT
 
 
 ret_t

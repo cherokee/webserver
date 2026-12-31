@@ -1104,7 +1104,9 @@ render_file (cherokee_handler_dirlist_t *dhdl, cherokee_buffer_t *buffer, file_e
 	/* File
 	 */
 	cherokee_buffer_clean (tmp);
-	cherokee_buffer_add_escape_html (tmp, &name_buf);
+	ret = cherokee_buffer_add_escape_html (tmp, &name_buf);
+	if (unlikely (ret != ret_ok))
+		return ret;
 	VTMP_SUBSTITUTE_TOKEN ("%file_name%", tmp->buf);
 
 	if ((is_link) && (props->redir_symlinks)) {
@@ -1325,7 +1327,13 @@ cherokee_handler_dirlist_step (cherokee_handler_dirlist_t *dhdl,
 				dhdl->dir_ptr = NULL;
 				break;
 			}
-			render_file (dhdl, buffer, (file_entry_t *)dhdl->dir_ptr);
+			ret = render_file (dhdl, buffer, (file_entry_t *)dhdl->dir_ptr);
+			if (unlikely (ret == ret_not_found)) {
+				dhdl->dir_ptr = dhdl->dir_ptr->next;
+				continue;
+			}
+			if (unlikely (ret != ret_ok))
+				return ret;
 			dhdl->dir_ptr = dhdl->dir_ptr->next;
 
 			/* Maybe it has read enough data
@@ -1341,7 +1349,13 @@ cherokee_handler_dirlist_step (cherokee_handler_dirlist_t *dhdl,
 				dhdl->file_ptr = NULL;
 				break;
 			}
-			render_file (dhdl, buffer, (file_entry_t *) dhdl->file_ptr);
+			ret = render_file (dhdl, buffer, (file_entry_t *) dhdl->file_ptr);
+			if (unlikely (ret == ret_not_found)) {
+				dhdl->file_ptr = dhdl->file_ptr->next;
+				continue;
+			}
+			if (unlikely (ret != ret_ok))
+				return ret;
 			dhdl->file_ptr = dhdl->file_ptr->next;
 
 			/* Maybe it has read enough data

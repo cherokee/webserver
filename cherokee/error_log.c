@@ -213,8 +213,12 @@ render_python_error (cherokee_error_type_t   type,
 	cherokee_buffer_add_str (output, "'configure_args': \"");
 	cherokee_buffer_clean   (&tmp);
 	cherokee_buffer_add_str (&tmp, CHEROKEE_CONFIG_ARGS);
-	cherokee_buffer_add_escape_html (output, &tmp);
-	cherokee_buffer_add_buffer (output, &tmp);
+	if (cherokee_buffer_add_escape_html (output, &tmp) != ret_ok) {
+		/* Embedded NUL: report the field unavailable rather than
+		 * duplicating the raw text.
+		 */
+		cherokee_buffer_add_str (output, "(unavailable)");
+	}
 	cherokee_buffer_add_str (output, "\", ");
 
 	/* Backtrace */
