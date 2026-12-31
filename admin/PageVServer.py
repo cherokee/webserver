@@ -94,6 +94,7 @@ CUSTOM_MACROS_LIST = [
     ('transport',          N_("Transport type: http or https")),
     ('tls_protocol',       N_("TLS protocol version")),
     ('tls_cipher',         N_("Negotiated TLS cipher suite")),
+    ('tls_group',          N_("Negotiated TLS key-exchange group")),
     ('tls_sni',            N_("TLS SNI server name requested by the client")),
     ('tls_session_reused', N_("Whether the TLS session was resumed: yes or no")),
     ('tls_client_verify',  N_("TLS client certificate verification result")),

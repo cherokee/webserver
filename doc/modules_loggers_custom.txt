@@ -31,6 +31,7 @@ evaluated right before writing each log entry:
 |`${transport}`          |https                      |Transport type: `http` or `https`
 |`${tls_protocol}`       |TLSv1.3                    |TLS protocol version
 |`${tls_cipher}`         |TLS_AES_256_GCM_SHA384     |Negotiated TLS cipher suite
+|`${tls_group}`          |X25519MLKEM768             |Negotiated TLS key-exchange group, or `-` when empty or not TLS
 |`${tls_sni}`            |example.com                |TLS SNI server name requested by the client
 |`${tls_session_reused}` |yes                        |Whether the TLS session was resumed: `yes` or `no`
 |`${tls_client_verify}`  |OK                         |Client certificate verification: `OK`, `NONE` or the verification error

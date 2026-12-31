@@ -54,6 +54,7 @@ cherokee_connection_info_new (cherokee_connection_info_t **info)
 	cherokee_buffer_init (&n->tls_session_reused);
 	cherokee_buffer_init (&n->tls_client_verify);
 	cherokee_buffer_init (&n->tls_client_dn);
+	cherokee_buffer_init (&n->tls_group);
 
 	*info = n;
 	return ret_ok;
@@ -79,6 +80,7 @@ cherokee_connection_info_free (cherokee_connection_info_t *info)
 	cherokee_buffer_mrproper (&info->tls_session_reused);
 	cherokee_buffer_mrproper (&info->tls_client_verify);
 	cherokee_buffer_mrproper (&info->tls_client_dn);
+	cherokee_buffer_mrproper (&info->tls_group);
 
 	free (info);
 	return ret_ok;
@@ -187,6 +189,7 @@ info_fill_up (cherokee_connection_info_t *info,
 	if (cherokee_connection_used_tls (conn)) {
 		cherokee_buffer_add_buffer (&info->tls_protocol, &conn->tls.protocol);
 		cherokee_buffer_add_buffer (&info->tls_cipher,   &conn->tls.cipher);
+		cherokee_buffer_add_buffer (&info->tls_group,    &conn->tls.group);
 		cherokee_buffer_add_buffer (&info->tls_sni,      &conn->tls.sni);
 		if (conn->tls.session_reused) {
 			cherokee_buffer_add_str (&info->tls_session_reused, "yes");

@@ -55,6 +55,9 @@ information about the existing connections:
 * Info sent
 * Info received
 * Icon
+* TLS protocol, cipher suite and negotiated key-exchange group (`tls_protocol`,
+  `tls_cipher`, `tls_group`), session resumption, SNI and client certificate
+  details when the connection uses TLS
 
 [[parameters]]
 == Parameters

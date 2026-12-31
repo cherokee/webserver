@@ -165,6 +165,28 @@
 # define CRYPTOR_HAS_SECURITY_LEVEL 0
 #endif
 
+/* Negotiated key-exchange group name.  SSL_get0_group_name() exists
+ * since OpenSSL 3.2 and returns the spelling accepted by the group list
+ * for every group, including those without an OpenSSL NID such as the
+ * hybrid post-quantum groups.  OpenSSL 3.0/3.1 only have
+ * SSL_get_negotiated_group(), whose NID resolves classic groups only.
+ * Both calls are guarded by the OpenSSL version and the declarations
+ * the headers carry, so a 1.x or LibreSSL build never references a
+ * missing symbol; LibreSSL support is not assumed. */
+#if !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x30200000L
+# define CRYPTOR_HAS_GROUP_NAME 1
+#else
+# define CRYPTOR_HAS_GROUP_NAME 0
+#endif
+
+#if !CRYPTOR_HAS_GROUP_NAME && \
+    !defined(LIBRESSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER >= 0x30000000L && \
+    defined(SSL_CTRL_GET_NEGOTIATED_GROUP)
+# define CRYPTOR_HAS_NEGOTIATED_GROUP 1
+#else
+# define CRYPTOR_HAS_NEGOTIATED_GROUP 0
+#endif
+
 /* Maximum passphrase length accepted from a password file.  TLS
  * libraries pass a 1024-byte buffer to the PEM password callback, which
  * must also hold the terminating NUL; 512 leaves ample margin. */
@@ -2309,6 +2331,52 @@ handshake_log_failure (const char         *peer,
 }
 
 static void
+fill_tls_group (cherokee_connection_t *conn, SSL *ssl)
+{
+	cherokee_buffer_clean (&conn->tls.group);
+
+#if CRYPTOR_HAS_GROUP_NAME
+	{
+		const char *group = SSL_get0_group_name (ssl);
+		if (group != NULL && group[0] != '\0')
+			cherokee_buffer_add_va (&conn->tls.group, "%s", group);
+	}
+#elif CRYPTOR_HAS_NEGOTIATED_GROUP
+	{
+		int         nid;
+		const char *group;
+
+		nid = SSL_get_negotiated_group (ssl);
+		if (nid > 0) {
+			group = OBJ_nid2sn (nid);
+			if (group != NULL && group[0] != '\0')
+				cherokee_buffer_add_va (&conn->tls.group, "%s", group);
+		}
+	}
+#endif
+
+	/* The library reports the OpenSSL object names for the classic
+	 * elliptic curves.  Report the spelling the group list accepts for
+	 * them (P-256, P-384, P-521) and every other group verbatim.  An
+	 * allocation failure leaves the buffer empty rather than a partial
+	 * value, which consumers render as unknown.
+	 */
+	if (! cherokee_buffer_is_empty (&conn->tls.group)) {
+		if (strcmp (conn->tls.group.buf, "prime256v1") == 0) {
+			cherokee_buffer_clean (&conn->tls.group);
+			cherokee_buffer_add_str (&conn->tls.group, "P-256");
+		} else if (strcmp (conn->tls.group.buf, "secp384r1") == 0) {
+			cherokee_buffer_clean (&conn->tls.group);
+			cherokee_buffer_add_str (&conn->tls.group, "P-384");
+		} else if (strcmp (conn->tls.group.buf, "secp521r1") == 0) {
+			cherokee_buffer_clean (&conn->tls.group);
+			cherokee_buffer_add_str (&conn->tls.group, "P-521");
+		}
+	}
+}
+
+
+static void
 fill_tls_info (cherokee_cryptor_socket_libssl_t *cryp,
                cherokee_connection_t            *conn)
 {
@@ -2334,6 +2402,10 @@ fill_tls_info (cherokee_cryptor_socket_libssl_t *cryp,
 	if (str != NULL) {
 		cherokee_buffer_add_va (&conn->tls.cipher, "%s", str);
 	}
+
+	/* Negotiated key-exchange group
+	 */
+	fill_tls_group (conn, ssl);
 
 	/* Server name requested through SNI, if any
 	 */

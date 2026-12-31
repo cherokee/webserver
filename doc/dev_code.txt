@@ -338,7 +338,8 @@ Policy notes that are easy to get wrong:
   `ssl_client_certs=accept|require` requires a CA list; `tolerate`
   accepts any certificate and does not.
 * TLS observability: once the handshake succeeds `cryptor_libssl.c`
-  (`fill_tls_info()`) records the protocol, cipher, SNI name,
+  (`fill_tls_info()`) records the protocol, cipher, key-exchange group,
+  SNI name,
   `SSL_session_reused`, the client certificate subject and its
   verification result (`OK`, `NONE` or the OpenSSL error string) in
   `conn->tls`. The fields are cleared when the connection is recycled
@@ -347,10 +348,21 @@ Policy notes that are easy to get wrong:
   tests the recorded protocol, because `socket.is_tls` is reset early in
   `cherokee_connection_shutdown_wr()` and is already `non_TLS` when the
   access log is written. The log tokens (`logger_custom.c`) are
-  `tls_protocol`, `tls_cipher`, `tls_sni`, `tls_session_reused`,
-  `tls_client_verify` and `tls_client_dn`; the same values are exposed
-  through `connection_info` (`tls_*` keys in the admin and server-info
-  JSON, and in `cherokee -i`). Handshake failures are classified
+  `tls_protocol`, `tls_cipher`, `tls_group`, `tls_sni`,
+  `tls_session_reused`, `tls_client_verify` and `tls_client_dn`; the same
+  values are exposed through `connection_info` (`tls_*` keys in the admin
+  and server-info JSON, and in `cherokee -i`; adding `tls_group` appended a
+  member to the installed `cherokee_connection_info_t`, so the libtool
+  version-info (`CHEROKEE_CURRENT`/`AGE` in `configure.ac`) must be bumped
+  with the release that ships it). `tls_group` uses
+  `SSL_get0_group_name()` on OpenSSL 3.2+ (the only API that names groups
+  without an OpenSSL NID, including the hybrid post-quantum groups),
+  falls back to `SSL_get_negotiated_group()` + `OBJ_nid2sn()` on OpenSSL
+  3.0/3.1, and stays empty on older OpenSSL and on LibreSSL (the group is
+  never guessed from the cipher). The classic EC names `prime256v1`,
+  `secp384r1` and `secp521r1` are normalised to `P-256`, `P-384` and
+  `P-521`, the spelling `server!tls!groups` uses; other names pass
+  through verbatim. Handshake failures are classified
   (`classify_handshake_reason()`: protocol, alpn, cipher, certificate,
   eof, other) and logged with the peer address through
   `handshake_log_failure()`, which allows `HANDSHAKE_LOG_BURST` (10)

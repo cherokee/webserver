@@ -166,6 +166,10 @@ render_connection_info (cherokee_connection_info_t *conn_info,
 		cherokee_dwriter_cstring (dwriter, "tls_client_verify");
 		cherokee_dwriter_bstring (dwriter, &conn_info->tls_client_verify);
 	}
+	if (! cherokee_buffer_is_empty(&conn_info->tls_group)) {
+		cherokee_dwriter_cstring (dwriter, "tls_group");
+		cherokee_dwriter_bstring (dwriter, &conn_info->tls_group);
+	}
 	if (! cherokee_buffer_is_empty(&conn_info->tls_sni)) {
 		cherokee_dwriter_cstring (dwriter, "tls_sni");
 		cherokee_dwriter_bstring (dwriter, &conn_info->tls_sni);

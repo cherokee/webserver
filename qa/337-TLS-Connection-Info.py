@@ -58,6 +58,7 @@ class Test (TestBase):
 
         for expected in (b'"tls_protocol": "TLSv',
                          b'"tls_cipher": "',
+                         b'"tls_group": "',
                          b'"tls_session_reused": "no"',
                          b'"tls_client_verify": "NONE"',
                          b'"tls_sni": "localhost"'):

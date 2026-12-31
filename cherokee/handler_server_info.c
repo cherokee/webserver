@@ -779,6 +779,10 @@ add_detailed_connections (cherokee_dwriter_t *writer, cherokee_list_t *infos)
 			cherokee_dwriter_bstring (writer, &info->tls_protocol);
 			cherokee_dwriter_cstring (writer, "tls_cipher");
 			cherokee_dwriter_bstring (writer, &info->tls_cipher);
+			if (! cherokee_buffer_is_empty (&info->tls_group)) {
+				cherokee_dwriter_cstring (writer, "tls_group");
+				cherokee_dwriter_bstring (writer, &info->tls_group);
+			}
 			cherokee_dwriter_cstring (writer, "tls_session_reused");
 			cherokee_dwriter_bstring (writer, &info->tls_session_reused);
 			cherokee_dwriter_cstring (writer, "tls_client_verify");

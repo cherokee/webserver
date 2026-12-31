@@ -183,6 +183,20 @@ add_tls_cipher (cherokee_template_t       *template,
 }
 
 static ret_t
+add_tls_group (cherokee_template_t       *template,
+               cherokee_template_token_t *token,
+               cherokee_buffer_t         *output,
+               void                      *param)
+{
+	cherokee_connection_t *conn = CONN(param);
+
+	UNUSED (template);
+	UNUSED (token);
+
+	return add_tls_field (conn, &conn->tls.group, output);
+}
+
+static ret_t
 add_tls_sni (cherokee_template_t       *template,
              cherokee_template_token_t *token,
              cherokee_buffer_t         *output,
@@ -606,6 +620,7 @@ _set_template (cherokee_logger_custom_t *logger,
 		{"transport",          add_transport},
 		{"tls_protocol",       add_tls_protocol},
 		{"tls_cipher",         add_tls_cipher},
+		{"tls_group",          add_tls_group},
 		{"tls_sni",            add_tls_sni},
 		{"tls_session_reused", add_tls_session_reused},
 		{"tls_client_verify",  add_tls_client_verify},

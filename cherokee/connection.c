@@ -174,6 +174,7 @@ cherokee_connection_new  (cherokee_connection_t **conn)
 	n->tls.session_reused = false;
 	cherokee_buffer_init (&n->tls.protocol);
 	cherokee_buffer_init (&n->tls.cipher);
+	cherokee_buffer_init (&n->tls.group);
 	cherokee_buffer_init (&n->tls.sni);
 	cherokee_buffer_init (&n->tls.client_verify);
 	cherokee_buffer_init (&n->tls.client_dn);
@@ -231,6 +232,7 @@ cherokee_connection_free (cherokee_connection_t  *conn)
 
 	cherokee_buffer_mrproper (&conn->tls.protocol);
 	cherokee_buffer_mrproper (&conn->tls.cipher);
+	cherokee_buffer_mrproper (&conn->tls.group);
 	cherokee_buffer_mrproper (&conn->tls.sni);
 	cherokee_buffer_mrproper (&conn->tls.client_verify);
 	cherokee_buffer_mrproper (&conn->tls.client_dn);
@@ -418,6 +420,7 @@ connection_tls_clean (cherokee_connection_t *conn)
 	conn->tls.session_reused = false;
 	cherokee_buffer_clean (&conn->tls.protocol);
 	cherokee_buffer_clean (&conn->tls.cipher);
+	cherokee_buffer_clean (&conn->tls.group);
 	cherokee_buffer_clean (&conn->tls.sni);
 	cherokee_buffer_clean (&conn->tls.client_verify);
 	cherokee_buffer_clean (&conn->tls.client_dn);

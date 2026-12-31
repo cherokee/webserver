@@ -128,6 +128,7 @@ struct cherokee_connection {
 	struct {
 		cherokee_buffer_t     protocol;      /* TLSv1.2, TLSv1.3 */
 		cherokee_buffer_t     cipher;        /* TLS_AES_256_GCM_SHA384 */
+		cherokee_buffer_t     group;         /* X25519MLKEM768, P-384 */
 		cherokee_buffer_t     sni;           /* requested server name */
 		cherokee_buffer_t     client_verify; /* OK, NONE or verify error */
 		cherokee_buffer_t     client_dn;     /* client certificate subject */

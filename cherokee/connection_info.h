@@ -57,6 +57,7 @@ typedef struct {
 	cherokee_buffer_t    tls_session_reused; /* yes or no */
 	cherokee_buffer_t    tls_client_verify;  /* OK, NONE or error */
 	cherokee_buffer_t    tls_client_dn;   /* Client certificate subject */
+	cherokee_buffer_t    tls_group;       /* Negotiated key-exchange group */
 } cherokee_connection_info_t;
 
 #define CONN_INFO(i)  ((cherokee_connection_info_t *)(i))
