@@ -274,6 +274,55 @@ ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM
     previous staple stays in use until it expires and handshakes then
     continue without one.
 
+[[pqc]]
+.Post-quantum readiness
+
+Cherokee delegates all public-key cryptography to the linked TLS library
+(OpenSSL or LibreSSL). Post-quantum support is therefore a matter of
+the library and the configuration, not a Cherokee algorithm of its own.
+The steps below assume an OpenSSL 3.5 or newer library; on older
+libraries the same settings are rejected or leave the defaults in
+place.
+
+  . Keep the key exchange hybrid-first. On OpenSSL 3.5+ the default
+    group list already leads with `X25519MLKEM768`, but pin it
+    explicitly when policy requires it:
++
+----
+server!tls!groups = X25519MLKEM768:X25519:P-384
+----
+
+  . Move the server certificate to an interim strong algorithm (P-384
+    or P-521 keys) while client and CA support for ML-DSA is still
+    rolling out, then to an ML-DSA certificate once the clients you
+    need accept it. Cherokee parses and serves ML-DSA certificates
+    when the library supports them; certificate generation stays with
+    your PKI tooling (`openssl req -newkey mldsa65 -x509 ...`).
+
+  . Load a provider when the linked library needs one for the
+    algorithms or keys in use (for example a third-party ML-DSA
+    provider):
++
+----
+server!tls!providers = default
+----
++
+    The provider module itself must be reachable through the system
+    OpenSSL configuration (`openssl.cnf` or `OPENSSL_MODULES`) when
+    Cherokee starts; there is no Cherokee module-path key.
+
+  . Verify what was negotiated. Use the `${tls_group}` custom log token
+    or the `tls_group` field of the `server_info` connection list (and
+    the admin connection JSON) to confirm which key-exchange group a
+    handshake actually used, and check the handshake with
+    `openssl s_client` for the certificate signature type.
+
+Do not force `server!tls!groups` to a hybrid name on a library that
+does not support it: Cherokee rejects a group list the library refuses
+at startup, so a downgraded library fails closed rather than silently
+using a classic group. The same applies to `server!tls!providers` on
+OpenSSL 1.x and LibreSSL, which have no provider API.
+
 [[ie-workarownd]]
 .I get certificate errors when having more than one. Workarounds?
 
