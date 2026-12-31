@@ -59,6 +59,7 @@ VALIDATIONS = [
     ("server!tls!protocol!TLSv1_3",   validations.is_boolean),
     ("server!tls!ciphersuites",       validations.is_ciphersuites),
     ("server!tls!groups",             validations.is_tls_groups),
+    ("server!tls!providers",          validations.is_tls_providers),
     ("server!tls!security_level",     validations.is_security_level),
     ("server!tls!timeout_handshake",  validations.is_positive_int),
     ("server!tls!dh_param2048",       validations.is_local_file_exists),
@@ -101,6 +102,7 @@ NOTE_TLS_TLSv1_2  = N_('Allow clients to use TLS version 1.2 (Default: Yes)')
 NOTE_TLS_TLSv1_3  = N_('Allow clients to use TLS version 1.3 (Default: Yes)')
 NOTE_TLS_CIPHERSUITES = N_('Colon-separated OpenSSL list of TLS 1.3 cipher suites. Leave empty for the default AES-GCM and ChaCha20-Poly1305 suites. TLS 1.3 suites are negotiated before the virtual server is known, so they are server-wide and cannot be set per virtual server.')
 NOTE_TLS_GROUPS = N_('Colon-separated preference list of key-exchange groups, for example X25519:P-256:P-384. Leave empty for the TLS library default. Groups are server-wide and apply to both server and upstream TLS contexts.')
+NOTE_TLS_PROVIDERS = N_('Colon-separated list of OpenSSL provider names to load at startup, for example default:legacy. Leave empty for the TLS library default. Requires a TLS library with the provider API (OpenSSL 3.0 or newer); provider module paths come from the system OpenSSL configuration.')
 NOTE_TLS_SECURITY_LEVEL = N_('OpenSSL security level from 0 to 5. Leave empty for the TLS library default. Applies server-wide to both server and upstream TLS contexts; invalid values stop server startup.')
 NOTE_TLS_SESSION_TIMEOUT = N_('TLS session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3. Default: 300. A longer value lets clients resume sessions for longer, at the cost of a longer resumption window.')
 NOTE_TLS_TICKET_KEY_FILE = N_('Optional path to a file with the static session ticket key shared by worker processes, so sessions resume across restarts. The file must contain the random key bytes the TLS library expects (48 bytes up to OpenSSL 3.1 and in LibreSSL, 80 from OpenSSL 3.2) and be readable only by the server user (0600). Leave empty for per-worker random keys.')
@@ -191,6 +193,7 @@ class TLSWidget (CTK.Container):
         table.Add (_('TLS version 1.3'),          CTK.CheckCfgText('server!tls!protocol!TLSv1_3', True,  _("Allow")), _(NOTE_TLS_TLSv1_3))
         table.Add (_('TLS 1.3 cipher suites'),    CTK.TextCfg('server!tls!ciphersuites', True), _(NOTE_TLS_CIPHERSUITES))
         table.Add (_('Key exchange groups'),      CTK.TextCfg('server!tls!groups', True), _(NOTE_TLS_GROUPS))
+        table.Add (_('OpenSSL providers'),        CTK.TextCfg('server!tls!providers', True), _(NOTE_TLS_PROVIDERS))
         table.Add (_('Security level'),           CTK.TextCfg('server!tls!security_level', True, {'size': 3}), _(NOTE_TLS_SECURITY_LEVEL))
         table.Add (_('Handshake Timeout'),        CTK.TextCfg('server!tls!timeout_handshake', True), _(NOTE_TLS_TIMEOUT))
         table.Add (_('DH parameters: 2048 bits'), CTK.TextCfg('server!tls!dh_param2048', True), _(NOTE_DH2048))

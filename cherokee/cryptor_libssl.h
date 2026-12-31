@@ -80,6 +80,8 @@
 typedef struct {
 	cherokee_cryptor_t          base;
 	cherokee_buffer_t           groups;
+	cherokee_buffer_t           providers;    /* colon-separated names */
+	void                       *provider_handles[17]; /* OSSL_PROVIDER *, NULL-terminated */
 	cint_t                      security_level; /* -1: TLS library default */
 	cherokee_buffer_t           ticket_key_file;
 	cherokee_boolean_t          ticket_key_generate;

@@ -201,6 +201,29 @@ Policy notes that are easy to get wrong:
   them on TLS libraries without the API. Do not add per-vserver
   protocol, TLS 1.3 cipher-suite, group or security-level keys.
   Defaults allow TLS 1.2 and 1.3 only; SSLv2/SSLv3 are always disabled.
+* OpenSSL providers: `server!tls!providers` (colon-separated names,
+  limit `CRYPTOR_PROVIDERS_MAX` = 16, each up to 64 printable
+  non-space bytes; empty names, whitespace, control characters, paths
+  and over-long names are rejected) is parsed in `_configure()`
+  **before** `validate_groups()` and before any `SSL_CTX` exists,
+  because a provider changes which groups and algorithms the probe
+  context can see. Each unique name is loaded once with
+  `OSSL_PROVIDER_load(NULL, name)` and the `OSSL_PROVIDER *` handles are
+  kept NULL-terminated on the cryptor object and unloaded in `_free()`;
+  a provider that fails to load is a fatal configuration error
+  (`CHEROKEE_ERROR_SSL_PROVIDER`), and `CRYPTOR_HAS_PROVIDER` is
+  `CRYPTOR_OPENSSL_3` (LibreSSL has no provider API, so the key is
+  rejected there and on OpenSSL 1.x with
+  `CHEROKEE_ERROR_SSL_PROVIDER_UNSUPPORTED`). There is no module-path
+  key: the system `openssl.cnf`/`OPENSSL_MODULES` decides where modules
+  are found. `_configure()` runs from `_server_configure()` during
+  `cherokee_server_read_config_file()` (`server.c`), before daemonize,
+  before `chroot` and before `setuid`, so a configured provider module
+  must be reachable in the host filesystem at startup (the loaded DSO
+  stays mapped after the chroot); loading an operator-named provider
+  module has the same trust level as loading a plugin, and
+  `cherokee-worker -t` also reaches `_configure()` and loads configured
+  providers during config validation.
 * LibreSSL compatibility: `CRYPTOR_HAS_TLS13` is enabled when the
   LibreSSL build defines `LIBRESSL_HAS_TLS1_3` (LibreSSL 3.4+
   declares and implements `SSL_CTX_set_ciphersuites`);

@@ -1607,3 +1607,11 @@ e('SRC_INTER_NOT_EXECUTABLE',
   title = "Interpreter '%s' is not executable",
   desc  = "The server configuration refers to an interpreter that is not executable by the server process.",
   admin = "/source/%d")
+
+e('SSL_PROVIDER',
+  title = "OpenSSL: cannot load provider '%s': %s",
+  desc  = "server!tls!providers lists OpenSSL providers to load at startup. A provider that cannot be loaded (missing module, unknown name, or a module the process cannot read) is a fatal configuration error. Check that the module is reachable through the system OpenSSL module path (OPENSSL_MODULES or openssl.cnf).")
+
+e('SSL_PROVIDER_UNSUPPORTED',
+  title = "TLS provider configuration is not supported by the TLS library in use",
+  desc  = "server!tls!providers requires an OpenSSL 3.0 or newer library with the provider API. LibreSSL and OpenSSL 1.x builds have no provider support. Remove the setting or rebuild with a supported TLS library.")

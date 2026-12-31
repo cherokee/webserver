@@ -478,6 +478,26 @@ def is_tls_groups (value):
             raise ValueError, _('Malformed TLS group name: %s') % name
     return value
 
+TLS_PROVIDER_RE = re.compile (r'^[A-Za-z0-9_-]+$')
+
+def is_tls_providers (value):
+    """Colon-separated OpenSSL provider names.
+
+    An empty value leaves the TLS library default in place.  Only the
+    shape is checked so providers added by OpenSSL or a third party do
+    not need an admin update; names longer than 64 characters or more
+    than 16 providers are rejected like the server does.
+    """
+    if not value:
+        return value
+    names = value.split(':')
+    if len(names) > 16:
+        raise ValueError, _('Too many TLS providers (at most 16): %s') % value
+    for name in names:
+        if (not name) or (len(name) > 64) or (not TLS_PROVIDER_RE.match (name)):
+            raise ValueError, _('Malformed TLS provider name: %s') % name
+    return value
+
 def is_security_level (value):
     """TLS security level, empty (library default) or an integer 0 to 5."""
     if not value:

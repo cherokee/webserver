@@ -96,6 +96,14 @@
 # define CRYPTOR_OPENSSL_3 0
 #endif
 
+/* Provider loading (OSSL_PROVIDER) exists since OpenSSL 3.0.  LibreSSL
+ * has no provider API, so it is excluded explicitly. */
+#if CRYPTOR_OPENSSL_3
+# define CRYPTOR_HAS_PROVIDER 1
+#else
+# define CRYPTOR_HAS_PROVIDER 0
+#endif
+
 #if CRYPTOR_HAS_DH
 # if CRYPTOR_OPENSSL_3
 #  define CRYPTOR_DH_PARAM_TYPE EVP_PKEY
@@ -192,6 +200,16 @@
  * must also hold the terminating NUL; 512 leaves ample margin. */
 #define CRYPTOR_KEY_PASSWORD_MAX 512
 
+/* Provider list limits: at most CRYPTOR_PROVIDERS_MAX names, each no
+ * longer than CRYPTOR_PROVIDER_NAME_MAX bytes.  OpenSSL provider names
+ * are short identifiers ("default", "legacy", "oqsprovider", ...). */
+#define CRYPTOR_PROVIDERS_MAX      16
+#define CRYPTOR_PROVIDER_NAME_MAX  64
+
+#if CRYPTOR_HAS_PROVIDER
+#include <openssl/provider.h>
+#endif
+
 #if !CRYPTOR_OPENSSL_MODERN
 static pthread_mutex_t *locks;
 static size_t           locks_num;
@@ -247,7 +265,25 @@ _free (cherokee_cryptor_libssl_t *cryp)
 
 	OPENSSL_cleanse (cryp->ticket_keys, sizeof (cryp->ticket_keys));
 	cherokee_buffer_mrproper (&cryp->groups);
+	cherokee_buffer_mrproper (&cryp->providers);
 	cherokee_buffer_mrproper (&cryp->ticket_key_file);
+
+#if CRYPTOR_HAS_PROVIDER
+	{
+		cuint_t n;
+
+		/* Unload the providers this cryptor loaded.  The default
+		 * provider keeps working without a handle, so an operator
+		 * listing "default" does not lose it when the module is
+		 * freed. */
+		for (n = 0; n < CRYPTOR_PROVIDERS_MAX; n++) {
+			if (cryp->provider_handles[n] != NULL) {
+				OSSL_PROVIDER_unload ((OSSL_PROVIDER *)cryp->provider_handles[n]);
+				cryp->provider_handles[n] = NULL;
+			}
+		}
+	}
+#endif
 
 #if !CRYPTOR_OPENSSL_MODERN
 	/* Release the legacy OpenSSL threading callback state.
@@ -311,6 +347,145 @@ apply_security_level (SSL_CTX *context, cherokee_cryptor_libssl_t *cryp)
 	return ret_error;
 #endif
 }
+
+
+#if CRYPTOR_HAS_PROVIDER
+static ret_t
+validate_providers (const char *providers)
+{
+	const char *p;
+	cuint_t     count;
+
+	p     = providers;
+	count = 0;
+
+	while (true) {
+		const char *end;
+		cuint_t     len;
+		cuint_t     i;
+
+		end = strchr (p, ':');
+		if (end == NULL) {
+			end = p + strlen (p);
+		}
+
+		len = (cuint_t) (end - p);
+		if (len == 0) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_PROVIDER, providers,
+			              "empty provider name");
+			return ret_error;
+		}
+		if (len > CRYPTOR_PROVIDER_NAME_MAX) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_PROVIDER, providers,
+			              "provider name too long");
+			return ret_error;
+		}
+
+		/* Provider names are plain module identifiers.  Reject
+		 * whitespace, control characters and anything that could be
+		 * mistaken for a path (the module path comes from the system
+		 * OpenSSL configuration). */
+		for (i = 0; i < len; i++) {
+			unsigned char c = (unsigned char) p[i];
+
+			if ((c < 0x21) || (c > 0x7e)) {
+				LOG_CRITICAL (CHEROKEE_ERROR_SSL_PROVIDER, providers,
+				              "invalid character in provider name");
+				return ret_error;
+			}
+		}
+
+		count++;
+		if (count > CRYPTOR_PROVIDERS_MAX) {
+			LOG_CRITICAL (CHEROKEE_ERROR_SSL_PROVIDER, providers,
+			              "too many providers");
+			return ret_error;
+		}
+
+		if (*end == '\0')
+			break;
+		p = end + 1;
+	}
+
+	return ret_ok;
+}
+
+
+static cherokee_boolean_t
+provider_name_loaded (cherokee_cryptor_libssl_t *cryp, const char *name, cuint_t count)
+{
+	cuint_t i;
+
+	for (i = 0; i < count; i++) {
+		OSSL_PROVIDER *handle = (OSSL_PROVIDER *) cryp->provider_handles[i];
+		const char    *loaded = OSSL_PROVIDER_get0_name (handle);
+
+		if ((loaded != NULL) && (strcmp (loaded, name) == 0))
+			return true;
+	}
+	return false;
+}
+
+
+static ret_t
+load_providers (cherokee_cryptor_libssl_t *cryp)
+{
+	const char *p;
+	cuint_t     count;
+
+	if (cherokee_buffer_is_empty (&cryp->providers))
+		return ret_ok;
+
+	p     = cryp->providers.buf;
+	count = 0;
+
+	while (true) {
+		const char    *end;
+		char           name[CRYPTOR_PROVIDER_NAME_MAX + 1];
+		cuint_t        len;
+		OSSL_PROVIDER *handle;
+		char           error[256];
+
+		end = strchr (p, ':');
+		if (end == NULL) {
+			end = p + strlen (p);
+		}
+
+		len = (cuint_t) (end - p);
+		memcpy (name, p, len);
+		name[len] = '\0';
+
+		/* A repeated name is not loaded twice: the second reference
+		 * would be a second handle to unload later. */
+		if (! provider_name_loaded (cryp, name, count)) {
+			handle = OSSL_PROVIDER_load (NULL, name);
+			if (handle == NULL) {
+				OPENSSL_LAST_ERROR (error, sizeof (error));
+				LOG_CRITICAL (CHEROKEE_ERROR_SSL_PROVIDER, name, error);
+				return ret_error;
+			}
+			cryp->provider_handles[count++] = handle;
+			cryp->provider_handles[count]   = NULL;
+		}
+
+		if (*end == '\0')
+			break;
+		p = end + 1;
+	}
+
+	return ret_ok;
+}
+#else
+static ret_t
+load_providers (cherokee_cryptor_libssl_t *cryp)
+{
+	if (! cherokee_buffer_is_empty (&cryp->providers)) {
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_PROVIDER_UNSUPPORTED);
+		return ret_error;
+	}
+	return ret_ok;
+}
+#endif /* CRYPTOR_HAS_PROVIDER */
 
 
 #if CRYPTOR_HAS_GROUPS
@@ -720,6 +895,37 @@ _configure (cherokee_cryptor_t     *cryp,
 	ret_t                      ret;
 
 	UNUSED(srv);
+
+	/* OpenSSL providers.  Parsed and loaded first: a provider changes
+	 * which groups and algorithms the validation probe context below
+	 * can see, so it must be in place before validate_groups() runs and
+	 * before any context is created.  _configure() runs during
+	 * configuration load, before daemonize, chroot and setuid, so the
+	 * module must be reachable through the system OpenSSL module path
+	 * at startup; the loaded DSO stays mapped after a chroot. */
+	if (cherokee_config_node_read (conf, "providers", &buf) == ret_ok) {
+		cherokee_buffer_clean (&cryp_ssl->providers);
+		if (! cherokee_buffer_is_empty (buf)) {
+			ret = cherokee_buffer_add_buffer (&cryp_ssl->providers, buf);
+			if (ret != ret_ok)
+				return ret;
+		}
+	}
+
+	if (! cherokee_buffer_is_empty (&cryp_ssl->providers)) {
+#if CRYPTOR_HAS_PROVIDER
+		ret = validate_providers (cryp_ssl->providers.buf);
+		if (ret != ret_ok)
+			return ret;
+
+		ret = load_providers (cryp_ssl);
+		if (ret != ret_ok)
+			return ret;
+#else
+		LOG_CRITICAL_S (CHEROKEE_ERROR_SSL_PROVIDER_UNSUPPORTED);
+		return ret_error;
+#endif
+	}
 
 	/* Server-wide key-exchange groups and OpenSSL security level.
 	 * Both apply to every server and upstream client context. */
@@ -3348,6 +3554,8 @@ cherokee_cryptor_libssl_new (cherokee_cryptor_libssl_t **cryp)
 		return ret;
 
 	cherokee_buffer_init (&n->groups);
+	cherokee_buffer_init (&n->providers);
+	memset (n->provider_handles, 0, sizeof (n->provider_handles));
 	n->security_level       = -1;
 	cherokee_buffer_init (&n->ticket_key_file);
 	n->ticket_key_generate = false;

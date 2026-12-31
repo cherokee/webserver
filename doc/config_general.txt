@@ -24,8 +24,8 @@ is OpenSSL (`server!tls = libssl`).
 [[tls_policy]]
 === TLS policy
 
-Protocol versions, TLS 1.3 cipher suites, key-exchange groups and the
-OpenSSL security level are configured server-wide:
+Protocol versions, TLS 1.3 cipher suites, key-exchange groups, OpenSSL
+providers and the OpenSSL security level are configured server-wide:
 
 [options="header"]
 |====================================================================
@@ -35,7 +35,8 @@ OpenSSL security level are configured server-wide:
 |`server!tls!protocol!TLSv1_2`    |Allow TLS 1.2 (default: on)
 |`server!tls!protocol!TLSv1_3`    |Allow TLS 1.3 (default: on)
 |`server!tls!ciphersuites`        |OpenSSL TLS 1.3 cipher-suite list. Default: `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256`
-|`server!tls!groups`              |Key-exchange group preference list, colon-separated (for example `X25519:P-256:P-384`). Default: the TLS library default
+|`server!tls!groups`              |Key-exchange group preference list, colon-separated (for example `X25519:P-256:P-384`, or the hybrid post-quantum names `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` when the linked TLS library supports them). Default: the TLS library default
+|`server!tls!providers`           |OpenSSL provider names to load at startup, colon-separated (for example `default` or `default:legacy`). Default: the TLS library default
 |`server!tls!security_level`      |OpenSSL security level, integer 0 to 5. Default: the TLS library default (level 2 on OpenSSL 3.0 and newer, 1 on OpenSSL 1.1.x and LibreSSL)
 |`server!tls!timeout_handshake`   |TLS handshake timeout in seconds (default 15; 0 disables the dedicated timeout)
 |`server!tls!session_timeout`     |Session and ticket lifetime in seconds for TLS 1.2 and TLS 1.3 (default 300)
@@ -59,6 +60,23 @@ library without support for it stops server startup with an error.
 Session timeouts and ticket keys are server-wide too: OpenSSL takes
 them from the TLS context the connection was created on, which the
 SNI switch does not replace.
+
+=== Post-quantum readiness
+
+Cherokee delegates all public-key cryptography to OpenSSL or LibreSSL,
+so post-quantum support depends on the linked TLS library. On OpenSSL
+3.5 and newer the library's default key-exchange group list already
+leads with the hybrid `X25519MLKEM768`; pin a hybrid-first list with
+`server!tls!groups` (for example `X25519MLKEM768:X25519:P-384`) when
+the deployment policy requires it, and check `tls_group` in the access
+log or the server-info connection list to confirm which group was
+negotiated. Certificates signed with ML-DSA (or keys held by a provider
+other than the default) may need `server!tls!providers` to load the
+provider that implements them; the OpenSSL module search path itself
+comes from the system `openssl.cnf` or `OPENSSL_MODULES` and is not a
+Cherokee setting. Providers and hybrid groups require OpenSSL 3.0+ /
+3.5+ respectively; LibreSSL and older OpenSSL builds leave the group
+unreported and reject `server!tls!providers`.
 
 Cherokee runs one worker process at a time, with the old and the new
 worker overlapping during a graceful restart. Session resumption
