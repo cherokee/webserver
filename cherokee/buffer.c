@@ -1575,9 +1575,11 @@ cherokee_buffer_add_escape_html (cherokee_buffer_t *buf, cherokee_buffer_t *src)
 	if (unlikely ((cuint_t)(p1 - src->buf) != src->len))
 		return ret_error;
 
-	/* Verify if string has to be escaped.
+	/* Verify if string has to be escaped.  The set must match the
+	 * characters the escape loops below rewrite; otherwise a buffer
+	 * containing only one of them would be copied verbatim.
 	 */
-	if ((p0 = strpbrk (src->buf, "<>&\"")) == NULL) {
+	if ((p0 = strpbrk (src->buf, "<>&\"'#")) == NULL) {
 		/* No escape found, simply add src to buf.
 		 */
 		return cherokee_buffer_add_buffer (buf, src);

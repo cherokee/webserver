@@ -131,6 +131,14 @@ ret_t cherokee_buffer_unescape_uri         (cherokee_buffer_t  *buf);
 ret_t cherokee_buffer_escape_uri           (cherokee_buffer_t  *buf, cherokee_buffer_t *src);
 ret_t cherokee_buffer_escape_uri_delims    (cherokee_buffer_t  *buf, cherokee_buffer_t *src);
 ret_t cherokee_buffer_escape_arg           (cherokee_buffer_t  *buf, cherokee_buffer_t *src);
+/* Appends src to buf with the HTML special characters escaped
+ * (< > & " ' #).  src must be a NUL-terminated string of length
+ * src->len; src->buf[src->len] is set to '\0' when needed.  Returns
+ * ret_error (and appends nothing) when src is unallocated or contains
+ * an embedded '\0', because the string cannot be escaped safely.
+ * Callers must handle ret_error; omitting the fragment is preferred
+ * to reflecting the raw bytes.
+ */
 ret_t cherokee_buffer_add_escape_html      (cherokee_buffer_t  *buf, cherokee_buffer_t *src);
 ret_t cherokee_buffer_escape_html          (cherokee_buffer_t  *buf, cherokee_buffer_t *src);
 ret_t cherokee_buffer_add_comma_marks      (cherokee_buffer_t  *buf);

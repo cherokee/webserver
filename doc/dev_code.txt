@@ -151,6 +151,16 @@ desynchronized connection or escaped output.
   proxy's `out_rewrite_request` rewrites an upstream `Location:` header
   line separately.
 
+* **HTML escaping** (`buffer.c`): `cherokee_buffer_add_escape_html()`
+  appends the escaped source (`< > & " ' #`). It returns `ret_error`
+  and appends nothing when the source is unallocated or contains an
+  embedded `\0`; callers must check the result. For untrusted fragments
+  (`handler_error.c` pages, `handler_dirlist.c` names) omit the fragment
+  rather than reflect raw bytes; for generated text (`error_log.c`)
+  fall back to placeholder text. The `strpbrk()` fast path must test the
+  same character set the escape loops rewrite, or a buffer containing
+  only one of the extra characters is copied verbatim.
+
 * **Dirlist output** (`handler_dirlist.c`): `build_public_path()` builds
   the raw public path in a local `CHEROKEE_BUF_INIT` buffer and inserts
   it into the theme with `cherokee_buffer_add_escape_html()`; handle an
