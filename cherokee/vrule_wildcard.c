@@ -88,9 +88,9 @@ match (cherokee_vrule_wildcard_t *vrule,
 		cherokee_wc_entry_t *entry = (cherokee_wc_entry_t *)i;
 
 		if (entry->is_wildcard) {
-			ret = cherokee_wildcard_match (entry->domain.buf, host->buf);
+			ret = cherokee_wildcard_case_match (entry->domain.buf, host->buf);
 		} else {
-			re = cherokee_buffer_cmp_buf (&entry->domain, host);
+			re = cherokee_buffer_case_cmp_buf (&entry->domain, host);
 			ret = (re == 0) ? ret_ok : ret_deny;
 		}
 

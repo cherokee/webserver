@@ -2137,7 +2137,7 @@ cherokee_server_get_vserver (cherokee_server_t          *srv,
 		if (! vserver->match_nick)
 			continue;
 
-		re = cherokee_buffer_cmp_buf (host, &vserver->name);
+		re = cherokee_buffer_case_cmp_buf (host, &vserver->name);
 		if (re == 0) {
 			TRACE (ENTRIES, "Virtual server '%s' matched by its nick\n", vserver->name.buf);
 			*vsrv = vserver;

@@ -33,7 +33,8 @@
 
 CHEROKEE_BEGIN_DECLS
 
-ret_t cherokee_wildcard_match (const char *pattern, const char *text);
+ret_t cherokee_wildcard_match      (const char *pattern, const char *text);
+ret_t cherokee_wildcard_case_match (const char *pattern, const char *text);
 
 CHEROKEE_END_DECLS
 
