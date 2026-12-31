@@ -1615,3 +1615,12 @@ e('SSL_PROVIDER',
 e('SSL_PROVIDER_UNSUPPORTED',
   title = "TLS provider configuration is not supported by the TLS library in use",
   desc  = "server!tls!providers requires an OpenSSL 3.0 or newer library with the provider API. LibreSSL and OpenSSL 1.x builds have no provider support. Remove the setting or rebuild with a supported TLS library.")
+
+e('HANDLER_FCGI_END_STATUS',
+  title = "FastCGI application ended with status %d (protocol status %d)")
+
+e('HANDLER_FCGI_PARAMS_SIZE',
+  title = "FastCGI parameter exceeds the maximum record size")
+
+e('HANDLER_FCGI_EOF',
+  title = "FastCGI backend closed the connection before ending the request")

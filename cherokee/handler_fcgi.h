@@ -47,6 +47,7 @@ typedef struct {
 	cherokee_source_t            *src_ref;
 	cherokee_socket_t             socket;
 	cherokee_handler_fcgi_post_t  post_phase;
+	cherokee_boolean_t            stdin_finished;
 	cherokee_buffer_t             write_buffer;
 } cherokee_handler_fcgi_t;
 

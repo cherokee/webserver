@@ -408,8 +408,15 @@ run-tests.py \
 398-TLS-Provider-Config.py \
 399-TLS-Hybrid-Group.py \
 400-TLS-PQC-Certificate.py \
+401-FastCGI-Request-Framing.py \
+402-FastCGI-Response-Framing.py \
+403-FastCGI-Header-Hardening.py \
+404-FastCGI-Backpressure.py \
+405-FastCGI-Env-Limits.py \
+406-FastCGI-TLS.py \
 secdownload_helpers.py \
 pqc_helpers.py \
+fcgi_backend.py \
 http_backend.py \
 media_helpers.py \
 tls_backend.py \

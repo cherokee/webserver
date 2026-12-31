@@ -56,7 +56,12 @@ cherokee_handler_cgi_base_init (cherokee_handler_cgi_base_t              *cgi,
 	 */
 	cgi->init_phase          = hcgi_phase_build_headers;
 	cgi->content_length      = 0;
+	cgi->content_length_set  = false;
+	cgi->body_sent           = 0;
 	cgi->got_eof             = false;
+	cgi->got_error           = false;
+	cgi->got_end_request     = false;
+	cgi->env_error           = false;
 	cgi->file_handler        = NULL;
 
 	cherokee_buffer_init (&cgi->xsendfile);
@@ -117,6 +122,25 @@ env_item_free (void *p)
 	cherokee_buffer_mrproper (&n->env);
 	cherokee_buffer_mrproper (&n->val);
 	free (p);
+}
+
+
+cherokee_boolean_t
+cherokee_handler_cgi_base_has_env_var (cherokee_handler_cgi_base_t *cgi,
+                                       const char *name, size_t len)
+{
+	cherokee_list_t *i;
+	cherokee_handler_cgi_base_props_t *props = HANDLER_CGI_BASE_PROPS(cgi);
+
+	list_for_each (i, &props->system_env) {
+		env_item_t *env = (env_item_t *)i;
+
+		if ((env->env.len == len) &&
+		    (memcmp (env->env.buf, name, len) == 0))
+			return true;
+	}
+
+	return false;
 }
 
 ret_t
@@ -701,6 +725,10 @@ cherokee_handler_cgi_base_build_envp (cherokee_handler_cgi_base_t *cgi, cherokee
 		cgi->add_env_pair (cgi,
 		                   env->env.buf, env->env.len,
 		                   env->val.buf, env->val.len);
+		if (unlikely (cgi->env_error)) {
+			cherokee_buffer_mrproper (&tmp);
+			return ret_nomem;
+		}
 	}
 
 	/* Pass request headers.
@@ -709,12 +737,20 @@ cherokee_handler_cgi_base_build_envp (cherokee_handler_cgi_base_t *cgi, cherokee
 	if (cgi_props->pass_req_headers) {
 		cherokee_header_foreach_unknown (&conn->header,
 		                                 foreach_header_add_unknown_variable, cgi);
+		if (unlikely (cgi->env_error)) {
+			cherokee_buffer_mrproper (&tmp);
+			return ret_nomem;
+		}
 	}
 
 	/* Add the basic enviroment variables
 	 */
 	ret = cherokee_handler_cgi_base_build_basic_env (cgi, cgi->add_env_pair, conn, &tmp);
 	if (unlikely (ret != ret_ok)) return ret;
+	if (unlikely (cgi->env_error)) {
+		cherokee_buffer_mrproper (&tmp);
+		return ret_nomem;
+	}
 
 	/* SCRIPT_NAME:
 	 */
@@ -730,6 +766,10 @@ cherokee_handler_cgi_base_build_envp (cherokee_handler_cgi_base_t *cgi, cherokee
 			                   conn->web_directory.len);
 		} else {
 			cgi->add_env_pair (cgi, "SCRIPT_NAME", 11, "", 0);
+		}
+		if (unlikely (cgi->env_error)) {
+			cherokee_buffer_mrproper (&tmp);
+			return ret_nomem;
 		}
 
 	} else {
@@ -765,6 +805,10 @@ cherokee_handler_cgi_base_build_envp (cherokee_handler_cgi_base_t *cgi, cherokee
 
 		cgi->add_env_pair (cgi, "SCRIPT_NAME", 11, tmp.buf, tmp.len);
 	}
+	if (unlikely (cgi->env_error)) {
+		cherokee_buffer_mrproper (&tmp);
+		return ret_nomem;
+	}
 
 	/* Set PATH_TRANSLATED; only if PATH_INFO is set
 	 */
@@ -785,7 +829,7 @@ cherokee_handler_cgi_base_build_envp (cherokee_handler_cgi_base_t *cgi, cherokee
 	 *    http://php.net/reserved.variables
 	 */
 	cherokee_buffer_mrproper (&tmp);
-	return ret_ok;
+	return (cgi->env_error) ? ret_nomem : ret_ok;
 }
 
 
@@ -827,8 +871,12 @@ mix_headers (cherokee_buffer_t *target,
 			colon[1] = tmp;
 
 			if (end1 == NULL) {
-				cherokee_buffer_add     (target, begin, end-begin);
-				cherokee_buffer_add_str (target, CRLF);
+				ret_t add_ret = cherokee_buffer_add (target, begin, end-begin);
+				if (unlikely (add_ret != ret_ok))
+					return add_ret;
+				add_ret = cherokee_buffer_add_str (target, CRLF);
+				if (unlikely (add_ret != ret_ok))
+					return add_ret;
 			}
 		}
 
@@ -970,6 +1018,67 @@ bye:
 
 
 static ret_t
+parse_status_code (const char *p, const char *end, int *code)
+{
+	int i;
+	int value = 0;
+
+	if ((p == NULL) || (end == NULL))
+		return ret_error;
+
+	while ((p < end) && ((*p == ' ') || (*p == '\t')))
+		p++;
+
+	if ((end - p) < 3)
+		return ret_error;
+
+	for (i = 0; i < 3; i++) {
+		if ((p[i] < '0') || (p[i] > '9'))
+			return ret_error;
+		value = (value * 10) + (p[i] - '0');
+	}
+
+	if (value < 100)
+		return ret_error;
+
+	*code = value;
+	return ret_ok;
+}
+
+
+static ret_t
+parse_content_length (const char *start, const char *end, size_t *length)
+{
+	const char *p     = start;
+	size_t      value = 0;
+	int         digits = 0;
+
+	while ((p < end) && ((*p == ' ') || (*p == '\t')))
+		p++;
+
+	while ((p < end) && (*p >= '0') && (*p <= '9')) {
+		size_t digit = (size_t)(*p - '0');
+
+		if (value > (SIZE_MAX - digit) / 10)
+			return ret_error;
+
+		value  = (value * 10) + digit;
+		digits++;
+		p++;
+	}
+
+	while ((p < end) && ((*p == ' ') || (*p == '\t') || (*p == '\r')))
+		p++;
+
+	if ((digits == 0) || (p != end))
+		return ret_error;
+
+	*length = value;
+	return ret_ok;
+}
+
+
+static ret_t
 parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 {
 	ret_t                  ret;
@@ -1016,8 +1125,12 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 
 			if (begin[0] == 'X' || begin[0] == 'x') {
 				if (strncasecmp ("X-Sendfile: ", begin, 12) == 0) {
-					cherokee_buffer_add (&cgi->xsendfile, begin+12, end - (begin+12));
-					cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+					ret = cherokee_buffer_add (&cgi->xsendfile, begin+12, end - (begin+12));
+					if (unlikely (ret != ret_ok))
+						return ret;
+					ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+					if (unlikely (ret != ret_ok))
+						return ret;
 					end2 = begin;
 
 					TRACE (ENTRIES, "Found X-Sendfile header: '%s'\n", cgi->xsendfile.buf);
@@ -1027,8 +1140,12 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 
 				else if (strncasecmp ("X-Accel-Redirect: ", begin, 18) == 0)
 				{
-					cherokee_buffer_add (&cgi->xsendfile, begin+18, end - (begin+18));
-					cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+					ret = cherokee_buffer_add (&cgi->xsendfile, begin+18, end - (begin+18));
+					if (unlikely (ret != ret_ok))
+						return ret;
+					ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+					if (unlikely (ret != ret_ok))
+						return ret;
 					end2 = begin;
 
 					TRACE (ENTRIES, "Found X-Accel-Redirect header: '%s'\n", cgi->xsendfile.buf);
@@ -1056,20 +1173,18 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 		while ((*end2 == CHR_CR) || (*end2 == CHR_LF))
 			end2++;
 
-		if (strncasecmp ("Status: ", begin, 8) == 0) {
-			int  code;
-			char status[4];
+		if (strncasecmp ("Status:", begin, 7) == 0) {
+			int code;
 
-			memcpy (status, begin+8, 3);
-			status[3] = '\0';
-
-			ret = cherokee_atoi (status, &code);
-			if ((ret != ret_ok) || (code < 100)) {
-				conn->error_code = http_internal_error;
+			ret = parse_status_code (begin + 7, end, &code);
+			if (unlikely (ret != ret_ok)) {
+				conn->error_code = http_bad_gateway;
 				return ret_error;
 			}
 
-			cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			end2 = begin;
 
 			if (unlikely (conn->error_internal_code != http_unset)) {
@@ -1082,19 +1197,21 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 		}
 
 		else if (strncasecmp ("HTTP/", begin, 5) == 0) {
-			int  code;
-			char status[4];
+			int code;
 
-			memcpy (status, begin+9, 3);
-			status[3] = '\0';
-
-			ret = cherokee_atoi (status, &code);
-			if ((ret != ret_ok) || (code < 100)) {
-				conn->error_code = http_internal_error;
+			if ((end - begin) < 12) {
+				conn->error_code = http_bad_gateway;
+				return ret_error;
+			}
+			ret = parse_status_code (begin + 9, end, &code);
+			if (unlikely (ret != ret_ok)) {
+				conn->error_code = http_bad_gateway;
 				return ret_error;
 			}
 
-			cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			end2 = begin;
 
 			if (unlikely (conn->error_internal_code != http_unset)) {
@@ -1106,25 +1223,40 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 			continue;
 		}
 
-		else if (strncasecmp ("Content-Length: ", begin, 16) == 0) {
+		else if (strncasecmp ("Content-Length:", begin, 15) == 0) {
 
 			if (cherokee_connection_should_include_length(conn)) {
-				char saved = *end;
+				size_t length;
 
-				*end = '\0';
-				cgi->content_length = strtoll (begin+16, (char **)NULL, 10);
-				*end = saved;
+				ret = parse_content_length (begin + 15, end, &length);
+				if (unlikely (ret != ret_ok)) {
+					conn->error_code = http_bad_gateway;
+					return ret_error;
+				}
 
+				if (cgi->content_length_set && (cgi->content_length != length)) {
+					conn->error_code = http_bad_gateway;
+					return ret_error;
+				}
+
+				cgi->content_length     = length;
+				cgi->content_length_set = true;
 				HANDLER(cgi)->support |= hsupport_length;
 			}
 
-			cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			end2 = begin;
 		}
 
 		else if (strncasecmp ("Location: ", begin, 10) == 0) {
-			cherokee_buffer_add (&conn->redirect, begin+10, end - (begin+10));
-			cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			ret = cherokee_buffer_add (&conn->redirect, begin+10, end - (begin+10));
+			if (unlikely (ret != ret_ok))
+				return ret;
+			ret = cherokee_buffer_remove_chunk (buffer, begin - buffer->buf, end2 - begin);
+			if (unlikely (ret != ret_ok))
+				return ret;
 			end2 = begin;
 		}
 
@@ -1136,6 +1268,19 @@ parse_header (cherokee_handler_cgi_base_t *cgi, cherokee_buffer_t *buffer)
 	}
 
 	return ret_ok;
+}
+
+
+static void
+cgi_base_clean_failed_response (cherokee_handler_cgi_base_t *cgi,
+                                cherokee_buffer_t           *outbuf)
+{
+	cherokee_connection_t *conn = HANDLER_CONN(cgi);
+
+	cherokee_buffer_clean (outbuf);
+	cherokee_buffer_clean (&conn->redirect);
+	cherokee_buffer_clean (&cgi->xsendfile);
+	BIT_UNSET (conn->options, conn_op_cant_encoder);
 }
 
 
@@ -1159,6 +1304,10 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 		break;
 
 	case ret_eof:
+		if (conn->error_code == http_ok)
+			conn->error_code = http_bad_gateway;
+		return ret_eof;
+
 	case ret_error:
 	case ret_eagain:
 		return ret;
@@ -1175,18 +1324,36 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 	case ret_ok:
 		break;
 	case ret_error:
+		conn->error_code = http_bad_gateway;
 		return ret_error;
 	default:
-		return (cgi->got_eof) ? ret_eof : ret_eagain;
+		if (cgi->got_error || cgi->got_eof || (inbuf->len > MAX_HEADER_LEN)) {
+			cgi->got_error = true;
+			conn->error_code = http_bad_gateway;
+			return ret_error;
+		}
+		return ret_eagain;
 	}
 
 	/* Copy the header
 	 */
 	len = content - inbuf->buf;
 
-	cherokee_buffer_ensure_size (outbuf, len+6);
-	cherokee_buffer_add (outbuf, inbuf->buf, len);
-	cherokee_buffer_add_str (outbuf, CRLF_CRLF);
+	ret = cherokee_buffer_ensure_size (outbuf, len+6);
+	if (unlikely (ret != ret_ok)) {
+		cgi_base_clean_failed_response (cgi, outbuf);
+		return ret;
+	}
+	ret = cherokee_buffer_add (outbuf, inbuf->buf, len);
+	if (unlikely (ret != ret_ok)) {
+		cgi_base_clean_failed_response (cgi, outbuf);
+		return ret;
+	}
+	ret = cherokee_buffer_add_str (outbuf, CRLF_CRLF);
+	if (unlikely (ret != ret_ok)) {
+		cgi_base_clean_failed_response (cgi, outbuf);
+		return ret;
+	}
 
 	/* Drop out the headers, we already have a copy
 	 */
@@ -1202,6 +1369,7 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 	 */
 	ret = parse_header (cgi, outbuf);
 	if (unlikely (ret != ret_ok)) {
+		cgi_base_clean_failed_response (cgi, outbuf);
 		return ret;
 	}
 
@@ -1216,21 +1384,31 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 		handler_file_props.use_cache = true;
 		ret = cherokee_handler_file_new ((cherokee_handler_t **) &cgi->file_handler,
 		                                 conn, MODULE_PROPS(&handler_file_props));
-		if (ret != ret_ok)
+		if (ret != ret_ok) {
+			cgi_base_clean_failed_response (cgi, outbuf);
 			return ret_error;
+		}
 
 		ret = cherokee_handler_file_custom_init (cgi->file_handler, &cgi->xsendfile);
-		if (ret != ret_ok)
+		if (ret != ret_ok) {
+			cgi_base_clean_failed_response (cgi, outbuf);
 			return ret_error;
+		}
 
 		/* Work out the header
 		 */
-		cherokee_buffer_add_buffer (&cgi_header, outbuf);
+		ret = cherokee_buffer_add_buffer (&cgi_header, outbuf);
+		if (unlikely (ret != ret_ok)) {
+			cherokee_buffer_mrproper (&cgi_header);
+			cgi_base_clean_failed_response (cgi, outbuf);
+			return ret;
+		}
 		cherokee_buffer_clean (outbuf);
 
 		ret = cherokee_handler_file_add_headers (cgi->file_handler, outbuf);
 		if (ret != ret_ok) {
 			cherokee_buffer_mrproper (&cgi_header);
+			cgi_base_clean_failed_response (cgi, outbuf);
 			return ret_error;
 		}
 
@@ -1239,19 +1417,33 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 		HANDLER(cgi)->support  = HANDLER(cgi->file_handler)->support;
 		conn->chunked_encoding = false;
 
-		mix_headers (outbuf, &cgi_header);
+		ret = mix_headers (outbuf, &cgi_header);
 
 		cherokee_buffer_mrproper (&cgi_header);
-		return ret_ok;
+		if (unlikely (ret != ret_ok))
+			cgi_base_clean_failed_response (cgi, outbuf);
+		return ret;
 	}
 
 	/* Content-Length response header
 	 */
 	if (HANDLER_SUPPORTS (cgi, hsupport_length))
 	{
-		cherokee_buffer_add_str      (outbuf, "Content-Length: ");
-		cherokee_buffer_add_ullong10 (outbuf, (cullong_t) cgi->content_length);
-		cherokee_buffer_add_str      (outbuf, CRLF);
+		ret = cherokee_buffer_add_str (outbuf, "Content-Length: ");
+		if (unlikely (ret != ret_ok)) {
+			cgi_base_clean_failed_response (cgi, outbuf);
+			return ret;
+		}
+		ret = cherokee_buffer_add_ullong10 (outbuf, (cullong_t) cgi->content_length);
+		if (unlikely (ret != ret_ok)) {
+			cgi_base_clean_failed_response (cgi, outbuf);
+			return ret;
+		}
+		ret = cherokee_buffer_add_str (outbuf, CRLF);
+		if (unlikely (ret != ret_ok)) {
+			cgi_base_clean_failed_response (cgi, outbuf);
+			return ret;
+		}
 	}
 
 	/* Redirection without custom status
@@ -1264,6 +1456,115 @@ cherokee_handler_cgi_base_add_headers (cherokee_handler_cgi_base_t *cgi,
 	}
 
 	return ret_ok;
+}
+
+
+static ret_t
+cgi_base_emit_body (cherokee_handler_cgi_base_t *cgi,
+                    cherokee_buffer_t           *outbuf,
+                    cherokee_buffer_t           *inbuf)
+{
+	ret_t   ret;
+	cuint_t len = inbuf->len;
+
+	if (len == 0)
+		return ret_ok;
+
+	if (HANDLER_SUPPORTS (cgi, hsupport_length)) {
+		size_t remaining;
+
+		if (cgi->body_sent >= cgi->content_length) {
+			cgi->got_error = true;
+			cherokee_buffer_clean (inbuf);
+			return ret_ok;
+		}
+
+		remaining = cgi->content_length - cgi->body_sent;
+		if ((size_t)len > remaining) {
+			ret = cherokee_buffer_add (outbuf, inbuf->buf, remaining);
+			if (unlikely (ret != ret_ok))
+				return ret;
+
+			cgi->body_sent += remaining;
+			cherokee_buffer_clean (inbuf);
+			cgi->got_error = true;
+			return ret_ok;
+		}
+
+		ret = cherokee_buffer_add (outbuf, inbuf->buf, len);
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		cgi->body_sent += len;
+		cherokee_buffer_clean (inbuf);
+		return ret_ok;
+	}
+
+	ret = cherokee_buffer_add_buffer (outbuf, inbuf);
+	if (unlikely (ret != ret_ok))
+		return ret;
+
+	cherokee_buffer_clean (inbuf);
+	return ret_ok;
+}
+
+
+static ret_t
+cgi_base_eof_result (cherokee_handler_cgi_base_t *cgi,
+                     cherokee_buffer_t           *outbuf)
+{
+	cherokee_connection_t *conn = HANDLER_CONN(cgi);
+
+	if (cgi->got_error) {
+		conn->keepalive = 0;
+		return cherokee_buffer_is_empty (outbuf) ? ret_error : ret_eof_have_data;
+	}
+
+	if (HANDLER_SUPPORTS (cgi, hsupport_length) &&
+	    (cgi->body_sent != cgi->content_length))
+	{
+		TRACE (ENTRIES, "Body length mismatch: sent=%d expected=%d\n",
+		       (int)cgi->body_sent, (int)cgi->content_length);
+		cgi->got_error = true;
+		conn->keepalive = 0;
+		return cherokee_buffer_is_empty (outbuf) ? ret_error : ret_eof_have_data;
+	}
+
+	return cherokee_buffer_is_empty (outbuf) ? ret_eof : ret_eof_have_data;
+}
+
+
+static ret_t
+cgi_base_body_step (cherokee_handler_cgi_base_t *cgi,
+                    cherokee_buffer_t           *outbuf,
+                    ret_t                        read_ret)
+{
+	cherokee_connection_t *conn = HANDLER_CONN(cgi);
+
+	if ((read_ret == ret_error) || cgi->got_error) {
+		cgi->got_error = true;
+		conn->keepalive = 0;
+	}
+
+	if (! cherokee_buffer_is_empty (&cgi->data)) {
+		ret_t ret;
+
+		TRACE (ENTRIES, "sending stored data: %d bytes\n", cgi->data.len);
+
+		ret = cgi_base_emit_body (cgi, outbuf, &cgi->data);
+		if (unlikely (ret != ret_ok))
+			return ret;
+
+		if (cgi->got_error || cgi->got_eof)
+			return cgi_base_eof_result (cgi, outbuf);
+
+		return ret_ok;
+	}
+
+	if (cgi->got_error || cgi->got_eof)
+		return cgi_base_eof_result (cgi, outbuf);
+
+	return read_ret;
 }
 
 
@@ -1280,32 +1581,15 @@ cherokee_handler_cgi_base_step (cherokee_handler_cgi_base_t *cgi,
 		return cherokee_handler_file_step (cgi->file_handler, outbuf);
 	}
 
-	/* If there is some data waiting to be sent in the CGI buffer, move it
-	 * to the connection buffer and continue..
-	 */
-	if (! cherokee_buffer_is_empty (&cgi->data)) {
-		TRACE (ENTRIES, "sending stored data: %d bytes\n", cgi->data.len);
-
-		cherokee_buffer_add_buffer (outbuf, &cgi->data);
-		cherokee_buffer_clean (&cgi->data);
-
-		if (cgi->got_eof) {
-			return ret_eof_have_data;
-		}
-
-		return ret_ok;
+	if (cgi->got_error || cgi->got_eof || ! cherokee_buffer_is_empty (inbuf)) {
+		return cgi_base_body_step (cgi, outbuf, ret_ok);
 	}
 
 	/* Read some information from the CGI
 	 */
 	ret = cgi->read_from_cgi (cgi, inbuf);
 
-	if (inbuf->len > 0) {
-		cherokee_buffer_add_buffer (outbuf, inbuf);
-		cherokee_buffer_clean (inbuf);
-	}
-
-	return ret;
+	return cgi_base_body_step (cgi, outbuf, ret);
 }
 
 

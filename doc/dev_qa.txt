@@ -348,7 +348,16 @@ reuse, fragmented and empty bodies, conflicting client Content-Length
 handling, regular POST forwarding, retries, the upload limit and a
 follow-up request. `qa/secdownload_helpers.py` generates the signed
 query-string targets for the Hidden Downloads tests (`203`-`205` and
-`388`-`393`).
+`388`-`393`).  `qa/fcgi_backend.py` is a threaded raw FastCGI back end
+that records every request record, parameter and STDIN byte and can
+emit scripted responses (malformed framing, wrong request ids and
+statuses, length mismatches, missing `END_REQUEST`, slow reads).  Tests
+`401`-`406` use it to cover request record framing (GET, empty and
+chunked POST, fragmented chunks, decoded STDIN, `SCRIPT_FILENAME`),
+response completion and keep-alive after `END_REQUEST`, premature EOF,
+body length mismatches, header parser hardening, backend write
+backpressure, oversized environment parameters and (under `test-ssl`)
+FastCGI over a verified upstream TLS source.
 
 The request-path regression tests at the end of the range cover
 malformed Digest headers that must terminate the parser (`351`), a

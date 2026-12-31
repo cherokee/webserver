@@ -113,6 +113,34 @@ desynchronized connection or escaped output.
   can be replayed after an upstream failure; bodies promoted to
   non-buffered mode make the retry fail with 502.
 
+* **FastCGI framing and shared CGI base**: `handler_fcgi.c` streams
+  decoded request bodies (no `retransmit`, no
+  `CONTENT_TRANSFER_ENCODING`), emits the empty `FCGI_STDIN` terminator
+  exactly once (only for no body in `build_header()`, otherwise after
+  the final read in `send_post()`), and never sends an unfilled
+  placeholder record when a chunked read is incomplete.  Once a final
+  STDIN batch is queued, backend write polling must keep draining it
+  until `write_buffer` is empty; the completion flag only short-circuits
+  an already-empty buffer.  Parameters
+  reserve header, length prefixes, key and value with
+  `cherokee_buffer_ensure_addlen`, check every buffer return through
+  `env_error`, and reject values larger than `FCGI_MAX_LENGTH`.
+  `SCRIPT_FILENAME` falls back to document root plus request for
+  `check_file = 0` and is skipped when a configured
+  `env!SCRIPT_FILENAME` overrides it.
+  `handler_cgi_base.c` treats a backend `END_REQUEST` as completion
+  only for the expected request id, an 8-byte body and
+  `FCGI_REQUEST_COMPLETE`; EOF without it is an upstream error (502
+  before headers, close after).  The shared response path caps header
+  size, strictly parses status and `Content-Length` (invalid or
+  conflicting values are 502), clears copied backend headers, redirect
+  state and encoding option bits whenever response-header construction
+  fails so error responses stay clean, counts emitted body bytes against
+  the declared length, and clears keep-alive rather than reusing a client
+  connection after any length mismatch.  Every backend write that
+  cannot complete deactivates to polling on the backend fd using the
+  socket's blocking direction.
+
 * **Redirect `Location` escaping** (`connection.c`):
   `build_response_header_location()` writes the `Location:` header from
   `conn->redirect`, percent-encoding every control byte (`c < 0x20` or

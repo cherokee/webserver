@@ -75,8 +75,13 @@ struct cherokee_handler_cgi_base {
 	 */
 	cherokee_handler_cgi_base_phase_t  init_phase;
 	cuint_t                            got_eof;
+	cherokee_boolean_t                 got_error;
+	cherokee_boolean_t                 got_end_request;
+	cherokee_boolean_t                 env_error;
 
 	size_t                             content_length;
+	cherokee_boolean_t                 content_length_set;
+	size_t                             body_sent;
 
 	cherokee_buffer_t                  xsendfile;
 	void                              *file_handler;
@@ -139,6 +144,9 @@ ret_t cherokee_handler_cgi_base_build_basic_env (cherokee_handler_cgi_base_t    
                                                  cherokee_buffer_t                        *tmp);
 
 ret_t cherokee_handler_cgi_base_configure       (cherokee_config_node_t *conf, cherokee_server_t *srv, cherokee_module_props_t **props);
+
+cherokee_boolean_t cherokee_handler_cgi_base_has_env_var (cherokee_handler_cgi_base_t *cgi,
+                                                          const char *name, size_t len);
 
 
 /* Handler properties
