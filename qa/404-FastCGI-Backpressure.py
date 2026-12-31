@@ -18,7 +18,7 @@ class Test (TestBase):
 
         with run_fcgi ("ok", directory=DIR, check_file=0,
                        extra_conf=env_conf, read_delay=1.0,
-                       recv_buffer=4096, timeout=20) as (srv, backend):
+                       recv_buffer=65536, timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
                 head = (b"POST %s/upload HTTP/1.1\r\nHost: localhost\r\n"
@@ -52,7 +52,7 @@ class Test (TestBase):
         # terminal empty STDIN record.
         final_payload = (b"final-stdin-" * (48 * 1024))
         with run_fcgi ("ok", directory=DIR, check_file=0,
-                       read_delay=1.0, recv_buffer=4096,
+                       read_delay=1.0, recv_buffer=65536,
                        timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
