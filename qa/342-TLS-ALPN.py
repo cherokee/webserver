@@ -59,7 +59,11 @@ class Test (TestBase):
                 sock.close ()
                 return -1
             except ssl.SSLError as exc:
-                if "application protocol" not in str (exc).lower ():
+                # Python 3.10 with OpenSSL 3.0 cannot name the alert
+                # and reports "unknown error" without a reason
+                text = str (exc).lower ()
+                if "application protocol" not in text and \
+                   not (exc.reason is None and "unknown error" in text):
                     return -1
 
         # A connection that negotiated ALPN still speaks HTTP.
