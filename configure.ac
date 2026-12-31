@@ -361,6 +361,7 @@ if test "x$have_epoll_include" = "xyes" && test "x$wants_epoll" = "xyes"; then
 
      AC_RUN_IFELSE([AC_LANG_SOURCE([
 		#include <stdint.h>
+		#include <stdlib.h>
 		#include <sys/param.h>
 		#include <sys/types.h>
 		#include <sys/syscall.h>
@@ -394,6 +395,7 @@ if test "x$have_port_include" = "xyes"; then
 
      AC_RUN_IFELSE([AC_LANG_SOURCE([
 		#include <stdint.h>
+		#include <stdlib.h>
 		#include <unistd.h>
 		#include <port.h>
 
