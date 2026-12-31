@@ -94,6 +94,33 @@ TLS
   security level server-wide for both vserver and upstream TLS contexts.
   Both default to the TLS library defaults, and invalid values or values
   unsupported by the TLS library stop server startup.
+- Added `server!tls!providers` to load OpenSSL providers (for example an
+  ML-DSA provider or a third-party algorithm set) at startup,
+  colon-separated by name. Providers are loaded before the group list is
+  validated, names are shape-checked (`CRYPTOR_PROVIDERS_MAX` 16 names of
+  up to 64 bytes, duplicates loaded once), and a provider that fails to
+  load stops startup with an error. There is no module-path key: the
+  system OpenSSL configuration (`openssl.cnf`/`OPENSSL_MODULES`) decides
+  where provider modules are found. OpenSSL 1.x and LibreSSL have no
+  provider API and reject the key.
+- Reports the negotiated key-exchange group as `tls_group`: in the
+  `connection_info` struct (appended last, so existing member offsets are
+  unchanged; the shared-library version-info is bumped with the release
+  that ships it), in the server-info and admin connection JSON, and as
+  the `${tls_group}` custom log template token (rendered `-` for non-TLS
+  requests or an unknown group). `SSL_get0_group_name()` is used on
+  OpenSSL 3.2+, `SSL_get_negotiated_group()` + `OBJ_nid2sn()` on OpenSSL
+  3.0/3.1, and the value stays empty on older OpenSSL and LibreSSL (it is
+  never guessed from the cipher). The classic EC names `prime256v1`,
+  `secp384r1` and `secp521r1` are reported as `P-256`, `P-384` and `P-521`
+  (the `server!tls!groups` spelling); other groups, including the hybrid
+  post-quantum names such as `X25519MLKEM768`, pass through verbatim.
+- QA suite: new tests 398-400 cover provider configuration, a pinned
+  hybrid key-exchange group and `tls_group` reporting, and an ML-DSA
+  server certificate end to end; configure now probes the linked
+  library's provider API, a hybrid group and ML-DSA key generation
+  (`TLS_PROVIDER_API`, `TLS_HYBRID_GROUP`, `TLS_MLDSA`) so the tests skip
+  on libraries without the feature.
 - OpenSSL 3/4 builds configure explicit Diffie-Hellman parameters through
   EVP_PKEY (`PEM_read_bio_Parameters()`, `SSL_CTX_set0_tmp_dh_pkey()`),
   using the RFC 7919 ffdhe2048/ffdhe4096 groups when no PEM file is set,

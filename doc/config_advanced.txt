@@ -148,14 +148,23 @@ image::media/images/admin_advanced4.png[Cherokee Admin interface]
 * TLS 1.3 cipher suites:
   Colon-separated OpenSSL list of TLS 1.3 cipher suites. An empty value
   uses the built-in default (AES-GCM and ChaCha20-Poly1305 suites).
-  Protocol versions, TLS 1.3 cipher suites, key-exchange groups and the
-  security level apply to the whole server, not to individual virtual
-  servers: see link:config_general.html#tls_policy[TLS policy].
+  Protocol versions, TLS 1.3 cipher suites, key-exchange groups, OpenSSL
+  providers and the security level apply to the whole server, not to
+  individual virtual servers: see
+  link:config_general.html#tls_policy[TLS policy].
 * Key exchange groups:
   Colon-separated list of key-exchange groups in the TLS library's
   preference order (`server!tls!groups`, for example
-  `X25519:P-256:P-384`). An empty value keeps the TLS library default.
+  `X25519:P-256:P-384`, or the hybrid post-quantum names when the linked
+  library supports them). An empty value keeps the TLS library default.
   The list is applied to every server and upstream TLS context.
+* OpenSSL providers:
+  Colon-separated list of OpenSSL provider names to load at startup
+  (`server!tls!providers`, for example `default` or `default:legacy`).
+  An empty value keeps the TLS library default. Requires a library with
+  the provider API (OpenSSL 3.0 or newer); provider module paths come
+  from the system OpenSSL configuration. A provider that fails to load
+  stops server startup with an error.
 * Security level:
   OpenSSL security level from 0 to 5 (`server!tls!security_level`). An
   empty value keeps the TLS library default. The level is applied
