@@ -27,6 +27,10 @@ HAVE_ZSTD = @HAVE_ZSTD@
 # TLS library family detected by configure, for capability-aware tests.
 TLS_LIBRESSL               = @TLS_LIBRESSL@
 TLS_OPENSSL_3              = @TLS_OPENSSL_3@
+# Additive capability probes (see configure.ac); tests skip when absent.
+TLS_PROVIDER_API           = @TLS_PROVIDER_API@
+TLS_HYBRID_GROUP           = "@TLS_HYBRID_GROUP@"
+TLS_MLDSA                  = @TLS_MLDSA@
 SSL_CERT_FILE              = "@abs_builddir@/ssl-keys/set-1.pem"
 SSL_CERT_KEY_FILE          = "@abs_builddir@/ssl-keys/set-1.key"
 SSL_CERT2_FILE             = "@abs_builddir@/ssl-keys/set-2.pem"

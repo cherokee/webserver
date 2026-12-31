@@ -64,23 +64,18 @@ class Test (TestBase):
                           extra_server="server!log_flush_lapse = 1",
                           binds=[(False, "127.0.0.1"),
                                  (True, "127.0.0.1")]) as srv:
-            # Wait until the TLS listener (the second bind) completes a
-            # handshake; wait_tls() probes port, which is the plain one.
-            def _tls_ready (port):
-                sock = connect ("127.0.0.1", srv.ports[1], sni="localhost",
-                                timeout=2)
-                sock.close ()
-                return True
-            if not srv.try_check (_tls_ready):
+            # The TLS listener is the second bind, after the plain one.
+            tls_port = srv.ports[1]
+            if not srv.wait_tls ():
                 return -1
 
             # 1. Plain TLS request without a client certificate.
-            sock = connect ("127.0.0.1", srv.ports[1], sni="localhost", timeout=4)
+            sock = connect ("127.0.0.1", tls_port, sni="localhost", timeout=4)
             http_get (sock, "localhost", "/index.html")
             sock.close ()
 
             # 2. Same request presenting a trusted client certificate.
-            sock = connect ("127.0.0.1", srv.ports[1], sni="localhost",
+            sock = connect ("127.0.0.1", tls_port, sni="localhost",
                             cert=CLIENT_CERT, timeout=4)
             http_get (sock, "localhost", "/index.html")
             sock.close ()
@@ -88,12 +83,12 @@ class Test (TestBase):
             # 3 and 4. A TLS 1.2 connection followed by one that resumes it.
             ctx = client_context (min_version=ssl.TLSVersion.TLSv1_2,
                                   max_version=ssl.TLSVersion.TLSv1_2)
-            sock = self._session_connect (ctx, srv.ports[1])
+            sock = self._session_connect (ctx, tls_port)
             http_get (sock, "localhost", "/index.html")
             session = sock.session
             sock.close ()
 
-            sock = self._session_connect (ctx, srv.ports[1], session)
+            sock = self._session_connect (ctx, tls_port, session)
             http_get (sock, "localhost", "/index.html")
             sock.close ()
 

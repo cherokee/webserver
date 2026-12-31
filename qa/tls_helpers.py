@@ -969,11 +969,20 @@ class LocalServer:
         """Wait until the worker completes a TLS handshake."""
         self._require_started ()
 
+        port = self._tls_port ()
+
         def attempt ():
-            sock = connect (self.host, self.port, timeout=0.5)
+            sock = connect (self.host, port, timeout=0.5)
             sock.close ()
             return True
         return bool (self._poll (attempt, self._timeout (timeout), 0.05))
+
+    def _tls_port (self):
+        """Return the port of the first TLS listener, or port."""
+        for (b_tls, _), port in zip (self.binds, self.ports):
+            if b_tls:
+                return port
+        return self.port
 
     def try_check (self, check, timeout=8):
         """Wait for the worker to accept connections, then run `check`.

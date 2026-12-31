@@ -306,6 +306,37 @@ without aborting startup. `349` uses `LocalSupervisor` to check that a
 supervisor SIGHUP reloads a rotated certificate and then a changed
 client-certificate policy and CA list, while an established keep-alive
 connection to the old worker keeps serving with the old certificate.
+`398` covers `server!tls!providers`: with the provider API it drives
+`providers = default` for HTTPS GET/POST, accepts repeated names, fails
+startup on an unknown provider and on `cherokee-worker -t`, and rejects
+invalid names and too many providers before loading anything; on a
+library without the provider API it expects the `not supported by the
+TLS library` rejection and a normal worker with the key unset. `399`
+covers a hybrid key-exchange group: it pins the configure-probed name
+(`TLS_HYBRID_GROUP`, e.g. `X25519MLKEM768`) and asserts `tls_group`
+reports it in the server-info JSON (with an `s_client` cross-check when
+the library-matched CLI can offer the group), checks a legacy
+`X25519:P-384` pin still negotiates and reports one of the pinned
+spellings without leaking `secp384r1`/`prime256v1`, and checks a
+hybrid-offering handshake still completes with `groups` unset. `400`
+generates an ML-DSA-65 self-signed certificate and key, serves it with a
+worker (adding `server!tls!providers = default` when the provider API is
+present), does verified HTTPS GET/POST and an `s_client` verification
+plus signature-type check, and asserts the certificate's signature
+algorithm. Tests `398`, `399` and `400` skip cleanly when the linked
+library lacks the capability. Their capabilities come from configure
+probes in `qa/conf.py`: `TLS_PROVIDER_API` (links `&OSSL_PROVIDER_load`),
+`TLS_HYBRID_GROUP` (an `AC_RUN_IFELSE` context probe trying
+`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` in order and
+substituting the first accepted, empty on failure or cross-compiling)
+and `TLS_MLDSA` (an `AC_RUN_IFELSE` `ML-DSA-65` keygen probe, False on
+failure or cross-compiling). `qa/pqc_helpers.py` turns those flags into
+`Precondition()` verdicts (`has_hybrid_group()`, `has_mldsa()`),
+generates the ML-DSA fixture and picks an `openssl` CLI matching the
+linked library for hybrid/PQC checks (the PATH `OPENSSL_BIN` is often an
+old LibreSSL on macOS; the helper prefers
+`/opt/homebrew/opt/openssl@3/bin/openssl` and similar on OpenSSL 3
+builds).
 Shared helpers live in `qa/tls_helpers.py`: configurable TLS clients,
 raw ClientHello/TLS record construction and parsing, and the
 `LocalServer` temporary-worker and `LocalSupervisor` temporary-supervisor
@@ -347,7 +378,9 @@ Client side:
   handshake. The Python client can support TLS 1.3 while the server was
   built against an older TLS library, so tests probe instead of assuming.
   `qa/conf.py` also exposes the configure-time `TLS_LIBRESSL` and
-  `TLS_OPENSSL_3` booleans for library-specific capability decisions.
+  `TLS_OPENSSL_3` booleans for library-specific capability decisions,
+  plus the additive post-quantum probes `TLS_PROVIDER_API`,
+  `TLS_HYBRID_GROUP` and `TLS_MLDSA` (see tests `398`-`400`).
 - `verify_failure(host, port, sni=, ca_file=, ...)` returns `None` on a
   successful verified handshake or the OpenSSL verification message
   (`certificate has expired`, `Hostname mismatch`, unknown issuer), so

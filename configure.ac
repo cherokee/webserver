@@ -1194,6 +1194,9 @@ have_openssl_headers=no
 have_openssl_libs=no
 TLS_LIBRESSL="False"
 TLS_OPENSSL_3="False"
+TLS_PROVIDER_API="False"
+TLS_HYBRID_GROUP=""
+TLS_MLDSA="False"
 
 if test "$WITH_OPENSSL" != "no"; then
     case "$WITH_OPENSSL" in
@@ -1271,6 +1274,78 @@ if test "$WITH_OPENSSL" != "no"; then
 #endif
             ]])], [TLS_OPENSSL_3="True"])
             AC_MSG_RESULT([$TLS_OPENSSL_3])
+
+            dnl QA capability probes.  Additive and optional: a missing
+            dnl feature only makes the matching QA tests skip.
+            AC_MSG_CHECKING([whether libssl has the provider API])
+            AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <openssl/provider.h>]], [[
+                void *volatile p = (void *) &OSSL_PROVIDER_load;
+                (void) p;
+            ]])], [TLS_PROVIDER_API="True"], [TLS_PROVIDER_API="False"])
+            AC_MSG_RESULT([$TLS_PROVIDER_API])
+
+            AC_MSG_CHECKING([for a hybrid key-exchange group])
+            AC_RUN_IFELSE([AC_LANG_PROGRAM([[#include <openssl/ssl.h>
+#include <openssl/opensslv.h>
+#include <stdio.h>]], [[
+                static const char *names[] = {
+                    "X25519MLKEM768", "SecP256r1MLKEM768",
+                    "SecP384r1MLKEM1024", NULL };
+                SSL_CTX    *ctx;
+                const char *found = NULL;
+                int         i;
+
+                ctx = SSL_CTX_new (SSLv23_server_method ());
+                if (ctx == NULL)
+                    return 1;
+                for (i = 0; names[i] != NULL; i++) {
+#if defined(SSL_CTRL_SET_GROUPS_LIST)
+                    int ok = SSL_CTX_set1_groups_list (ctx, names[i]);
+#elif defined(SSL_CTRL_SET_CURVES_LIST)
+                    int ok = SSL_CTX_set1_curves_list (ctx, names[i]);
+#else
+                    int ok = 0;
+#endif
+                    if (ok == 1) {
+                        found = names[i];
+                        break;
+                    }
+                }
+                SSL_CTX_free (ctx);
+                if (found == NULL)
+                    return 1;
+                printf ("%s", found);
+                return 0;
+            ]])],
+            [TLS_HYBRID_GROUP=`./conftest$ac_exeext`],
+            [TLS_HYBRID_GROUP=""],
+            [TLS_HYBRID_GROUP=""])
+            AC_MSG_RESULT([${TLS_HYBRID_GROUP:-none}])
+
+            AC_MSG_CHECKING([whether libssl can generate an ML-DSA key])
+            AC_RUN_IFELSE([AC_LANG_PROGRAM([[#include <openssl/evp.h>]], [[
+                EVP_PKEY_CTX *pctx;
+                EVP_PKEY *pkey = NULL;
+
+                pctx = EVP_PKEY_CTX_new_from_name (NULL, "ML-DSA-65", NULL);
+                if (pctx == NULL)
+                    return 1;
+                if (EVP_PKEY_keygen_init (pctx) <= 0) {
+                    EVP_PKEY_CTX_free (pctx);
+                    return 1;
+                }
+                if (EVP_PKEY_keygen (pctx, &pkey) <= 0) {
+                    EVP_PKEY_CTX_free (pctx);
+                    return 1;
+                }
+                EVP_PKEY_free (pkey);
+                EVP_PKEY_CTX_free (pctx);
+                return 0;
+            ]])],
+            [TLS_MLDSA="True"],
+            [TLS_MLDSA="False"],
+            [TLS_MLDSA="False"])
+            AC_MSG_RESULT([$TLS_MLDSA])
         fi
     fi
 
@@ -1290,6 +1365,9 @@ AC_SUBST(LIBSSL_LIBS)
 AC_SUBST(LIBSSL_CFLAGS)
 AC_SUBST(TLS_LIBRESSL)
 AC_SUBST(TLS_OPENSSL_3)
+AC_SUBST(TLS_PROVIDER_API)
+AC_SUBST(TLS_HYBRID_GROUP)
+AC_SUBST(TLS_MLDSA)
 AC_PATH_PROG([OPENSSL_BIN], [openssl], [])
 AC_SUBST(OPENSSL_BIN)
 AM_CONDITIONAL(HAVE_OPENSSL_BIN, test -n "$OPENSSL_BIN")

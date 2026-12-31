@@ -285,3 +285,33 @@ A complete commit message is a hard requirement for every commit, including smal
   first-body latency; it detects dynamic and static encoder modules.
   `qa/tools/test_runner.py` checks that skipped tests do not contribute
   their `CONF` to the shared server.
+
+## Post-quantum readiness QA
+
+- Configure probes in `configure.ac` (substituted into `qa/conf.py`,
+  additive and optional: a missing feature only skips tests):
+  `TLS_PROVIDER_API` (link probe for `&OSSL_PROVIDER_load`, False when
+  TLS is absent), `TLS_HYBRID_GROUP` (`AC_RUN_IFELSE` probe of a throwaway
+  `SSL_CTX_set1_groups_list()`/`set1_curves_list()` trying
+  `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` in order;
+  empty on failure or cross-compiling) and `TLS_MLDSA` (`AC_RUN_IFELSE`
+  `EVP_PKEY_CTX_new_from_name(NULL, "ML-DSA-65", NULL)` keygen probe;
+  False on failure or cross-compiling). All three are initialised before
+  `--without-libssl` handling so the `qa/conf.py` entry is always a
+  defined `False`/empty value.
+- `qa/pqc_helpers.py` (in `qa/Makefile.am` `EXTRA_DIST`): capability
+  helpers (`has_hybrid_group()`, `has_mldsa()`, `has_provider_api()`,
+  `capabilities()`, `require()`), `make_mldsa_cert()` for an ML-DSA-65
+  fixture through the CLI, `cert_signature_algorithm()`, and
+  `s_client_pqc()`/`run_pqc_s_client()` which prefer a library-matched
+  `openssl` CLI (`OPENSSL_BIN` is whatever was first on PATH at configure
+  time, often an old LibreSSL on macOS).
+- Tests: `398-TLS-Provider-Config.py` (`server!tls!providers`),
+  `399-TLS-Hybrid-Group.py` (hybrid group pin, canonical `tls_group`
+  reporting, legacy pin, unset-list acceptance) and
+  `400-TLS-PQC-Certificate.py` (ML-DSA certificate end to end). They use
+  `Precondition()` capability checks so they are reported as skipped on
+  libraries without the feature, set `private_server = True` and
+  `proxy_suitable = False`, and must keep using unique rule/vserver IDs.
+  `LocalServer.wait_tls()` probes the first TLS bind (`_tls_port()`), not
+  necessarily `port` when `binds=` mixes plain and TLS listeners.

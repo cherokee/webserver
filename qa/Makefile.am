@@ -406,7 +406,10 @@ run-tests.py \
 396-CGI-Spawner-Compat.py \
 397-Admin-Interpreter-Quoting.py \
 398-TLS-Provider-Config.py \
+399-TLS-Hybrid-Group.py \
+400-TLS-PQC-Certificate.py \
 secdownload_helpers.py \
+pqc_helpers.py \
 http_backend.py \
 media_helpers.py \
 tls_backend.py \
