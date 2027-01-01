@@ -27,8 +27,45 @@ import subprocess
 import sys
 
 
+def _resolve_user (su):
+    import pwd
+    if isinstance(su, str):
+        try:
+            entry = pwd.getpwnam(su)
+        except KeyError:
+            raise ValueError(f"Unknown user for su: {su}") from None
+    elif isinstance(su, int) and not isinstance(su, bool):
+        try:
+            entry = pwd.getpwuid(su)
+        except KeyError:
+            raise ValueError(f"No passwd entry for su user id: {su}") from None
+    else:
+        raise TypeError("su must be a user name or numeric user id")
+    return entry.pw_name, entry.pw_uid, entry.pw_gid
+
+
+def _make_preexec (username, uid, gid):
+    def preexec ():
+        if hasattr(os, 'initgroups'):
+            try:
+                os.initgroups(username, gid)
+            except PermissionError:
+                if (os.getuid(), os.getgid()) != (uid, gid):
+                    raise
+        os.setgid(gid)
+        os.setuid(uid)
+    return preexec
+
+
 def popen_sync (command, env=None, stdout=True, stderr=True, retcode=True, cd=None, su=None):
-    """Run a command and collect both streams without forking from Python threads."""
+    """Run a command and collect both streams.
+
+    On Python 3.8, switching users uses a preexec_fn compatibility path
+    in the child that resolves the account and sets supplementary groups,
+    gid and uid in that order. Switching users requires the appropriate
+    privileges; this is not a thread-safe replacement for subprocess's
+    native user support.
+    """
     kwargs = {'shell': isinstance(command, str), 'env': env,
               'stdin': subprocess.DEVNULL, 'capture_output': True,
               'encoding': 'utf-8', 'errors': 'replace', 'cwd': cd}
@@ -36,7 +73,8 @@ def popen_sync (command, env=None, stdout=True, stderr=True, retcode=True, cd=No
         if sys.version_info >= (3, 9):
             kwargs['user'] = su
         else:
-            kwargs['preexec_fn'] = lambda: os.setuid(su)
+            username, uid, gid = _resolve_user(su)
+            kwargs['preexec_fn'] = _make_preexec(username, uid, gid)
     result = subprocess.run(command, **kwargs)
     return {'command': command, 'stdout': result.stdout, 'stderr': result.stderr,
             'retcode': result.returncode}

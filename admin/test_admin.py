@@ -911,6 +911,73 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(result['stdout'], 'café\n')
         self.assertEqual(result['stderr'], 'err\n')
 
+    def test_popen_su_fallback(self):
+        import pwd
+        entry = Mock(pw_name='alice', pw_uid=1234, pw_gid=4321)
+        with patch('pwd.getpwnam', return_value=entry) as getpwnam:
+            self.assertEqual(popen._resolve_user('alice'), ('alice', 1234, 4321))
+            getpwnam.assert_called_once_with('alice')
+        with patch('pwd.getpwuid', return_value=entry) as getpwuid:
+            self.assertEqual(popen._resolve_user(1234), ('alice', 1234, 4321))
+            getpwuid.assert_called_once_with(1234)
+        with patch('pwd.getpwnam', side_effect=KeyError):
+            with self.assertRaises(ValueError):
+                popen._resolve_user('missing')
+        with patch('pwd.getpwuid', side_effect=KeyError):
+            with self.assertRaises(ValueError):
+                popen._resolve_user(1234)
+        with self.assertRaises(TypeError):
+            popen._resolve_user(True)
+
+        calls = []
+        def initgroups(name, gid):
+            calls.append(('initgroups', name, gid))
+        def setgid(gid):
+            calls.append(('setgid', gid))
+        def setuid(uid):
+            calls.append(('setuid', uid))
+
+        with patch.object(popen.os, 'initgroups', initgroups), \
+             patch.object(popen.os, 'setgid', setgid), \
+             patch.object(popen.os, 'setuid', setuid):
+            popen._make_preexec('alice', 1234, 4321)()
+        self.assertEqual(calls, [('initgroups', 'alice', 4321),
+                                 ('setgid', 4321), ('setuid', 1234)])
+
+        calls.clear()
+        with patch.object(popen.os, 'initgroups', lambda *args: None), \
+             patch.object(popen.os, 'setgid', side_effect=PermissionError('denied')), \
+             patch.object(popen.os, 'setuid', setuid):
+            with self.assertRaises(PermissionError):
+                popen._make_preexec('alice', 1234, 4321)()
+        self.assertEqual(calls, [])
+
+        with patch.object(popen.os, 'initgroups', side_effect=PermissionError('denied')), \
+             patch.object(popen.os, 'getuid', return_value=0), \
+             patch.object(popen.os, 'getgid', return_value=0):
+            with self.assertRaises(PermissionError):
+                popen._make_preexec('alice', 1234, 4321)()
+
+        calls.clear()
+        with patch.object(popen.os, 'initgroups', side_effect=PermissionError('denied')), \
+             patch.object(popen.os, 'getuid', return_value=1234), \
+             patch.object(popen.os, 'getgid', return_value=4321), \
+             patch.object(popen.os, 'setgid', setgid), \
+             patch.object(popen.os, 'setuid', setuid):
+            popen._make_preexec('alice', 1234, 4321)()
+        self.assertEqual(calls, [('setgid', 4321), ('setuid', 1234)])
+
+        uid = os.getuid()
+        try:
+            pwd.getpwuid(uid)
+        except KeyError:
+            self.skipTest('current user id has no passwd entry')
+        with patch.object(popen.sys, 'version_info', (3, 8, 20)):
+            result = popen.popen_sync(
+                [sys.executable, '-c', 'import os; print(os.getuid())'], su=uid)
+        self.assertEqual(result['retcode'], 0)
+        self.assertEqual(result['stdout'].strip(), str(uid))
+
     def test_configuration(self):
         original = b'# Original\r\nserver!timeout = 15\r\nserver!tls!groups = X25519:P-256\r\n'
         self.path.write_bytes(original)
