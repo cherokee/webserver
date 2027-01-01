@@ -74,12 +74,12 @@ configured.py.in \
 test_admin.py \
 $(html_data) \
 $(admin_data) \
-server.py \
+server.py.in \
 upgrade_config.py.in \
 $(template_data)
 
 DISTCLEANFILES = \
-$(gen_data) upgrade_config.py
+$(gen_data) server.py upgrade_config.py
 
 test:
 if INSTALL_ADMIN

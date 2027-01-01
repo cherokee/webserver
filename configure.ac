@@ -2457,6 +2457,7 @@ AC_CONFIG_FILES([Makefile
                  admin/static/js/Makefile
                  admin/wizards/Makefile
                  admin/configured.py
+                 admin/server.py
                  admin/upgrade_config.py
                  cget/Makefile
                  cherokee-config

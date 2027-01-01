@@ -23,6 +23,7 @@ Makefile.in
 ChangeLog
 aclocal.m4
 admin/configured.py
+admin/server.py
 admin/upgrade_config.py
 admin/CTK/CTK-run
 autom4te.cache/

@@ -469,8 +469,10 @@ Policy notes that are easy to get wrong:
 [[admin_config]]
 == Admin configuration edits
 
-The Admin SCGI server in `admin/server.py` serves startup recovery
-synchronously and enables threaded requests once the configuration loads.
+The Admin SCGI server in `admin/server.py` is generated from
+`admin/server.py.in` with the configured interpreter and serves startup
+recovery synchronously and enables threaded requests once the
+configuration loads.
 CTK holds the configuration edit lock across each Admin POST handler
 unless the route is published with `post_lock=False`. Group multi-step
 edits in other handlers under `CTK.cfg.lock` as well. The startup-only
@@ -501,8 +503,9 @@ embedded Admin server under the `HAVE_ZLIB` guard.
   and uses the `cherokee_false`/`cherokee_true` enumerators; do not add
   per-build `-std=gnu11` workarounds.
 * Configured files (`constants.h`, the `.conf.sample` files,
-  `http-cherokee.xml`, `admin/configured.py`, `admin/upgrade_config.py`,
-  `qa/conf.py`, `admin/CTK/CTK-run`, `cherokee/cherokee-admin-launcher`,
+  `http-cherokee.xml`, `admin/configured.py`, `admin/server.py`,
+  `admin/upgrade_config.py`, `qa/conf.py`, `admin/CTK/CTK-run`,
+  `cherokee/cherokee-admin-launcher`,
   the `contrib/*` scripts and
   `cherokee/cherokee-config.h`) come from tracked `.in` templates via
   `AC_CONFIG_FILES`; do not reintroduce sed `.pre` rules. Out-of-tree

@@ -630,6 +630,19 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(ns['cherokee_admin_path'], str(root / 'sbin' / binary.name))
             self.assertEqual(ns['cherokee_admin_envs'][variable].split(':')[0], str(root / 'lib'))
 
+    def test_generated_scripts_shebang(self):
+        generated = Path(configured.__file__).resolve().parent
+        makefile = (generated / 'Makefile').read_text(encoding='utf-8')
+        match = re.search(r'^PYTHON = (.+)$', makefile, re.M)
+        self.assertIsNotNone(match)
+        python = match.group(1).strip()
+        for name in ('server.py', 'upgrade_config.py', 'CTK/CTK-run'):
+            with self.subTest(script=name):
+                first = (generated / name).read_text(encoding='utf-8').splitlines()[0]
+                self.assertEqual(first, f'#!{python}')
+        import server
+        self.assertEqual(Path(server.__file__).resolve().parent, generated)
+
     def test_missing_source_command(self):
         self.request('/advanced')
         original = b'server!timeout = 15\n'
