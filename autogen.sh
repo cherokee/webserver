@@ -91,38 +91,114 @@ else
     fi
 fi
 
-printf 'Checking for Python 3.8+ ...'
-python_ok=no
-if [ -n "${PYTHON3:-}" ] && command -v "$PYTHON3" >/dev/null 2>&1 && \
-   "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-    python_ok=yes
-else
-    for candidate in python3 python3.16 python3.15 python3.14 python3.13 \
-                     python3.12 python3.11 python3.10 python3.9 python3.8; do
-        if command -v "$candidate" >/dev/null 2>&1 && \
-           "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-            PYTHON3="$candidate"
-            python_ok=yes
-            break
-        fi
-    done
-fi
-if [ "$python_ok" != yes ]; then
-    printf ' NOT found.\n'
-    printf 'Python 3.8 or newer is required to bootstrap the build.\n'
+# Parse --with-python from the configure arguments before selecting an
+# interpreter, so bootstrap and configure always use the same absolute path.
+quote_sh() {
+    _quoted=$(printf '%s' "$1" | sed "s/'/'\\\\''/g")
+    printf "'%s'" "$_quoted"
+}
+
+user_python=
+user_python_set=no
+need_python_value=no
+configure_args_q=
+for arg in "$@"; do
+    if [ "$need_python_value" = yes ]; then
+        user_python=$arg
+        need_python_value=no
+        continue
+    fi
+    case "$arg" in
+        --with-python)
+            user_python_set=yes
+            need_python_value=yes
+            continue ;;
+        --with-python=*)
+            user_python_set=yes
+            user_python=${arg#--with-python=}
+            continue ;;
+    esac
+    configure_args_q="$configure_args_q $(quote_sh "$arg")"
+done
+if [ "$need_python_value" = yes ]; then
+    printf '%s: --with-python requires a path.\n' "$0" >&2
     exit 1
 fi
-# Resolve paths in the caller's directory before entering the source tree.
-case "$PYTHON3" in
-    /*) ;;
-    *) PYTHON3=$("$PYTHON3" -c 'import sys; print(sys.executable)') ;;
-esac
-case "$PYTHON3" in
-    *[[:space:]]*)
-        printf ' Python interpreter path must not contain whitespace: %s\n' "$PYTHON3"
-        exit 1 ;;
-esac
-printf ' found (%s).\n' "$PYTHON3"
+
+check_python_path() {
+    case "$1" in
+        *[[:space:]]*)
+            printf 'Python interpreter path must not contain whitespace: %s\n' "$1" >&2
+            exit 1 ;;
+        *[[:cntrl:]]*|*'"'*|*\\*)
+            printf 'Python interpreter path must not contain control characters, double quotes or backslashes: %s\n' "$1" >&2
+            exit 1 ;;
+    esac
+}
+
+if [ "$user_python_set" = yes ]; then
+    if [ -z "$user_python" ]; then
+        printf '%s: --with-python requires a path.\n' "$0" >&2
+        exit 1
+    fi
+    check_python_path "$user_python"
+    case "$user_python" in
+        /*) ;;
+        */*)
+            python_dir=$(dirname "$user_python")
+            python_base=$(basename "$user_python")
+            if cd "$ORIGDIR/$python_dir" 2>/dev/null; then
+                user_python="$(pwd)/$python_base"
+            else
+                user_python="$ORIGDIR/$user_python"
+            fi ;;
+        *) user_python=$(command -v "$user_python" 2>/dev/null || true) ;;
+    esac
+    if [ -z "$user_python" ] || [ ! -x "$user_python" ]; then
+        printf '%s: --with-python is not an executable: %s\n' "$0" "$user_python" >&2
+        exit 1
+    fi
+    PYTHON3="$user_python"
+    if ! "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+        printf '%s: Python 3.8 or newer is required to bootstrap the build: %s\n' "$0" "$PYTHON3" >&2
+        exit 1
+    fi
+    python_ok=yes
+else
+    printf 'Checking for Python 3.8+ ...'
+    python_ok=no
+    if [ -n "${PYTHON3:-}" ]; then
+        check_python_path "$PYTHON3"
+    fi
+    if [ -n "${PYTHON3:-}" ] && command -v "$PYTHON3" >/dev/null 2>&1 && \
+       "$PYTHON3" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+        python_ok=yes
+    else
+        for candidate in python3 python3.16 python3.15 python3.14 python3.13 \
+                         python3.12 python3.11 python3.10 python3.9 python3.8; do
+            if command -v "$candidate" >/dev/null 2>&1 && \
+               "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+                PYTHON3="$candidate"
+                python_ok=yes
+                break
+            fi
+        done
+    fi
+    if [ "$python_ok" != yes ]; then
+        printf ' NOT found.\n'
+        printf 'Python 3.8 or newer is required to bootstrap the build.\n'
+        exit 1
+    fi
+    check_python_path "$PYTHON3"
+    # Resolve paths in the caller's directory before entering the source tree.
+    case "$PYTHON3" in
+        /*) ;;
+        *) PYTHON3=$("$PYTHON3" -c 'import sys; print(sys.executable)') ;;
+    esac
+    printf ' found (%s).\n' "$PYTHON3"
+fi
+
+configure_args_q="$configure_args_q $(quote_sh "--with-python=$PYTHON3")"
 
 if [ "$DIE" -ne 0 ]; then
     exit 1
@@ -182,6 +258,7 @@ if [ -n "${NO_CONFIGURE:-}" ]; then
 fi
 
 cd "$ORIGDIR"
+eval "set -- $configure_args_q"
 "$srcdir/configure" "$@"
 
 printf '\nNow type '\''make'\'' to compile %s.\n' "$PROJECT"

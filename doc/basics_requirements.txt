@@ -45,14 +45,17 @@ several tools and libraries.
   documentation tooling, the QA suite, link:other_bundle_cherokee-admin.html[cherokee-admin]
   and the Cherokee Toolkit (CTK) all need Python 3.8 or newer, even with
   `--disable-admin`. Both `autogen.sh` and `configure` look for `python3`
-  and versioned executables such as `python3.8`. Pass
-  `--with-python=PATH` to point at a specific interpreter. Relative paths
-  such as `./env/bin/python` resolve from the directory where you run the
-  command, and the interpreter path must contain no whitespace because the
-  installed scripts use it in their first line. Keep that interpreter
-  installed at the configured path, because the admin launchers run it
-  directly. Pass `--disable-admin` to omit cherokee-admin, CTK and their
-  launchers; the server's admin handler remains available.
+  and versioned executables such as `python3.16` through `python3.8` in
+  the same order. Pass `--with-python=PATH` to point at a specific
+  interpreter; `autogen.sh` accepts both `--with-python=PATH` and
+  `--with-python PATH` and passes the same resolved absolute path to
+  configure. Relative paths such as `./env/bin/python` resolve from the
+  directory where you run the command. The interpreter path must contain
+  no whitespace, control characters, double quotes or backslashes because
+  it is used in installed script shebangs and a C string. Keep that
+  interpreter installed at the configured path, because the admin
+  launchers run it directly. Pass `--disable-admin` to omit cherokee-admin,
+  CTK and their launchers; the server's admin handler remains available.
 
 * Python 2 (optional): the `cherokee-tweak` command-line tool is still a
   Python 2 script. The rest of the server, QA suite and cherokee-admin do

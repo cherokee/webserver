@@ -2105,8 +2105,8 @@ AC_ARG_WITH([python], AS_HELP_STRING([--with-python=/path/to/python3],[Path to P
           PYTHON="$withval",
 [
    AC_CACHE_VAL([ac_cv_path_PYTHON],
-     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python3 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8],
-        [$ac_path_PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 &&
+     [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [python3 python3.16 python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8],
+        ["$ac_path_PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 &&
         ac_cv_path_PYTHON=$ac_path_PYTHON ac_path_PYTHON_found=:])])
    if test "x$ac_cv_path_PYTHON" != "x"; then
      PYTHON="$ac_cv_path_PYTHON"
@@ -2115,12 +2115,15 @@ AC_ARG_WITH([python], AS_HELP_STRING([--with-python=/path/to/python3],[Path to P
 
 if test "x$PYTHON" != "x"; then
    AC_MSG_CHECKING([for Python 3.8 or newer])
-   if $PYTHON -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+   dnl Validate the path before running it or emitting it in a shebang or C string.
+   AS_CASE([$PYTHON], [*[[[:space:]]]*],
+           [AC_MSG_ERROR([Python interpreter path must not contain whitespace: $PYTHON])])
+   AS_CASE([$PYTHON], [*[[[:cntrl:]]]*|*'"'*|*\\*],
+           [AC_MSG_ERROR([Python interpreter path must not contain control characters, double quotes or backslashes: $PYTHON])])
+   if "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
      have_python="yes"
      dnl Installed script shebangs and the launcher need an absolute path.
      AS_CASE([$PYTHON], [/*], [], [PYTHON=$("$PYTHON" -c 'import sys; print(sys.executable)')])
-     AS_CASE([$PYTHON], [*[[[:space:]]]*],
-             [AC_MSG_ERROR([Python interpreter path must not contain whitespace: $PYTHON])])
      AC_MSG_RESULT([$PYTHON])
      AC_SUBST(PYTHON)
    else

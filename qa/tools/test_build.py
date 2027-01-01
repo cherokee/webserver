@@ -737,6 +737,175 @@ def test_invalid_options():
                      % (" ".join(args), needle, output[-1000:]))
 
 
+def test_autogen_interpreter():
+    python = sys.executable
+    if not python:
+        return
+    with tempfile.TemporaryDirectory(prefix="cherokee_autogen_") as tmp:
+        src = os.path.join(tmp, "src")
+        bindir = os.path.join(tmp, "bin")
+        work = os.path.join(tmp, "work")
+        os.makedirs(os.path.join(src, "po", "admin"))
+        os.makedirs(bindir)
+        os.makedirs(work)
+        shutil.copyfile(os.path.join(CONFIGURE_SOURCE, "autogen.sh"),
+                        os.path.join(src, "autogen.sh"))
+        with open(os.path.join(src, "configure.ac"), "w", encoding="utf-8"):
+            pass
+        with open(os.path.join(src, "po", "admin", "generate_POTFILESin.py"),
+                  "w", encoding="utf-8") as fh:
+            fh.write("print('# stub')\n")
+        args_file = os.path.join(tmp, "configure_args.txt")
+        configure = os.path.join(src, "configure")
+        with open(configure, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CONFIG_ARGS_OUT\"\n")
+        os.chmod(configure, 0o755)
+
+        def stub(name, version):
+            path = os.path.join(bindir, name)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('#!/bin/sh\nif [ "$1" = --version ]; then\n'
+                         '  echo "%s"\n  exit 0\nfi\nexit 0\n' % version)
+            os.chmod(path, 0o755)
+
+        stub("autoconf", "autoconf (GNU Autoconf) 2.73")
+        stub("automake", "automake (GNU automake) 1.20")
+        stub("aclocal", "aclocal (GNU automake) 1.20")
+        stub("autoheader", "autoheader (GNU Autoconf) 2.73")
+        stub("glibtool", "libtool (GNU libtool) 2.5.0")
+        stub("glibtoolize", "libtoolize (GNU libtool) 2.5.0")
+        old_python = os.path.join(bindir, "python3")
+        with open(old_python, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\nexit 1\n")
+        os.chmod(old_python, 0o755)
+        pyrel = os.path.join(work, "pyrel")
+        os.symlink(python, pyrel)
+
+        env = os.environ.copy()
+        env["PATH"] = bindir + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+        env["CONFIG_ARGS_OUT"] = args_file
+
+        def run_autogen(*args):
+            if os.path.exists(args_file):
+                os.unlink(args_file)
+            proc = subprocess.run(
+                ["sh", os.path.join(src, "autogen.sh"), *args],
+                cwd=work, env=env, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True)
+            recorded = []
+            if os.path.exists(args_file):
+                with open(args_file, encoding="utf-8") as fh:
+                    recorded = [line.rstrip("\n") for line in fh]
+            return proc.returncode, proc.stdout, recorded
+
+        rc, output, args = run_autogen("--disable-nls", "--with-python=./pyrel")
+        if rc != 0:
+            fail("autogen rejected a valid relative --with-python: %s" % output)
+        resolved = [a[len("--with-python="):] for a in args
+                    if a.startswith("--with-python=")]
+        if len(resolved) != 1:
+            fail("autogen did not pass exactly one --with-python: %r" % args)
+        if not os.path.isabs(resolved[0]) or \
+           os.path.realpath(resolved[0]) != os.path.realpath(pyrel):
+            fail("autogen did not resolve relative --with-python: %s" % resolved[0])
+        if "--disable-nls" not in args:
+            fail("autogen dropped unrelated configure arguments: %r" % args)
+
+        rc, output, args = run_autogen("--with-python", python, "--disable-nls")
+        if rc != 0:
+            fail("autogen rejected --with-python PATH: %s" % output)
+        if "--with-python=" + python not in args or "--with-python" in args:
+            fail("autogen did not normalize --with-python PATH: %r" % args)
+
+        for value, needle in (("bad path", "must not contain whitespace"),
+                              ('bad"path', "control characters"),
+                              ("bad\\path", "control characters")):
+            rc, output, args = run_autogen("--with-python=" + value)
+            if rc == 0 or needle not in output:
+                fail("autogen did not reject %r cleanly: %s" % (value, output))
+            if args:
+                fail("autogen ran configure for invalid --with-python %r" % value)
+
+
+def test_python_selection():
+    with tempfile.TemporaryDirectory(prefix="cherokee_python_") as tmp:
+        for path, in_contents in (("autogen.sh", os.path.join(CONFIGURE_SOURCE, "autogen.sh")),
+                                  ("configure.ac", os.path.join(CONFIGURE_SOURCE, "configure.ac"))):
+            text = open(in_contents, encoding="utf-8").read()
+            text = text.replace("\\\n", " ")
+            match = re.search(r"python3(?:\s+python3\.[0-9]+)+", text)
+            if not match:
+                fail("%s has no Python candidate list" % path)
+            candidates = match.group(0).split()
+            expected = ["python3"] + ["python3.%d" % n for n in range(16, 7, -1)]
+            if candidates != expected:
+                fail("%s Python candidates differ: %r" % (path, candidates))
+
+        builddir = os.path.join(tmp, "relative")
+        os.makedirs(builddir)
+        pyrel = os.path.join(builddir, "pyrel")
+        os.symlink(sys.executable, pyrel)
+        run_configure(builddir, ["--with-python=./pyrel"])
+        config = read_config(builddir)
+        match = re.search(r'^#define PATH_PYTHON3 "([^"]*)"', config, re.M)
+        if not match:
+            fail("PATH_PYTHON3 is missing from config.h")
+        if not os.path.isabs(match.group(1)) or \
+           os.path.realpath(match.group(1)) != os.path.realpath(sys.executable):
+            fail("relative --with-python did not resolve: %s" % match.group(1))
+
+        for value, needle in (("bad path", "must not contain whitespace"),
+                              ('bad"path', "control characters"),
+                              ("bad\\path", "control characters"),
+                              ("bad\x01path", "control characters")):
+            badbuild = os.path.join(tmp, "bad%d" % abs(hash(value)))
+            os.makedirs(badbuild)
+            _, output = run_configure(
+                badbuild, ["--with-python=" + value], expect_success=False)
+            if needle not in output:
+                fail("configure did not report %r for %r:\n%s"
+                     % (needle, value, output[-1000:]))
+
+        old = os.path.join(tmp, "old-python")
+        with open(old, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\nexit 1\n")
+        os.chmod(old, 0o755)
+        builddir = os.path.join(tmp, "old")
+        os.makedirs(builddir)
+        _, output = run_configure(
+            builddir, ["--disable-admin", "--with-python=" + old],
+            expect_success=False)
+        if "requires Python 3.8 or newer" not in output:
+            fail("old interpreter was not rejected with --disable-admin:\n%s"
+                 % output[-1000:])
+
+        farm = os.path.join(tmp, "nopython")
+        os.makedirs(farm)
+        dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+        dirs += ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        for directory in dirs:
+            if not os.path.isdir(directory):
+                continue
+            for name in os.listdir(directory):
+                if name.startswith("python"):
+                    continue
+                source = os.path.join(directory, name)
+                target = os.path.join(farm, name)
+                if os.path.isfile(source) and os.access(source, os.X_OK) and \
+                   not os.path.exists(target):
+                    os.symlink(source, target)
+        os.symlink(sys.executable, os.path.join(farm, "python3.14"))
+        builddir = os.path.join(tmp, "versioned")
+        os.makedirs(builddir)
+        run_configure(builddir, env={"PATH": farm})
+        config = read_config(builddir)
+        match = re.search(r'^#define PATH_PYTHON3 "([^"]*)"', config, re.M)
+        if not match or os.path.realpath(match.group(1)) != \
+           os.path.realpath(os.path.join(farm, "python3.14")):
+            fail("configure did not discover python3.14-only PATH: %r"
+                 % (match.group(1) if match else None))
+
+
 def write_fake_openssl(root, with_libs, compiler, ar):
     incdir = os.path.join(root, "include", "openssl")
     libdir = os.path.join(root, "lib")
@@ -1232,6 +1401,8 @@ def main():
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
+        ("autogen interpreter", test_autogen_interpreter),
+        ("python selection", test_python_selection),
         ("openssl probe", test_openssl_probe),
         ("ffmpeg probe", test_ffmpeg_probe),
         ("zlib probe", test_zlib_probe),
