@@ -281,5 +281,16 @@ char *strcasestr(char *s, char *find);
 # define CHEROKEE_ATOMIC_STORE(ptr, val)  (*(ptr) = (val))
 #endif
 
+/* ASCII case folding for protocol identifiers such as host names.
+ * DNS name comparison is case-insensitive for ASCII letters only
+ * (RFC 4343 section 3); tolower() and strncasecmp() depend on the
+ * process locale.
+ */
+static inline int
+cherokee_ascii_tolower (int c)
+{
+	return (c >= 'A' && c <= 'Z') ? c + ('a' - 'A') : c;
+}
+
 
 #endif /* CHEROKEE_COMMON_INTERNAL_H */

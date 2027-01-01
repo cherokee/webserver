@@ -414,6 +414,7 @@ run-tests.py \
 404-FastCGI-Backpressure.py \
 405-FastCGI-Env-Limits.py \
 406-FastCGI-TLS.py \
+407-VServer-Host-Case.py \
 secdownload_helpers.py \
 pqc_helpers.py \
 fcgi_backend.py \

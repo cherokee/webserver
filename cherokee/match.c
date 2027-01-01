@@ -25,9 +25,8 @@
 #include "common-internal.h"
 #include "match.h"
 
-
-ret_t
-cherokee_wildcard_match (const char *pattern, const char *text)
+static ret_t
+wildcard_match (const char *pattern, const char *text, cherokee_boolean_t nocase)
 {
 	cint_t      ch;
 	const char *retry_text     = NULL;
@@ -48,7 +47,9 @@ cherokee_wildcard_match (const char *pattern, const char *text)
 			break;
 
 		default:
-			if (*text == ch) {
+			if ((*text == ch) ||
+			    (nocase && (cherokee_ascii_tolower ((unsigned char) *text) ==
+			                cherokee_ascii_tolower ((unsigned char) ch)))) {
 				if (*text) text++;
 				break;
 			}
@@ -67,4 +68,16 @@ cherokee_wildcard_match (const char *pattern, const char *text)
 	}
 
 	return ret_ok;
+}
+
+ret_t
+cherokee_wildcard_match (const char *pattern, const char *text)
+{
+	return wildcard_match (pattern, text, false);
+}
+
+ret_t
+cherokee_wildcard_case_match (const char *pattern, const char *text)
+{
+	return wildcard_match (pattern, text, true);
 }
