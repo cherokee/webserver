@@ -415,6 +415,7 @@ run-tests.py \
 405-FastCGI-Env-Limits.py \
 406-FastCGI-TLS.py \
 407-VServer-Host-Case.py \
+408-Wildcard-Match.py \
 secdownload_helpers.py \
 pqc_helpers.py \
 fcgi_backend.py \

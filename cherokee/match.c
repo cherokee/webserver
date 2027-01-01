@@ -25,49 +25,53 @@
 #include "common-internal.h"
 #include "match.h"
 
+static cherokee_boolean_t
+wildcard_char_equal (char pattern, char text, cherokee_boolean_t nocase)
+{
+	if (pattern == text)
+		return cherokee_true;
+
+	if (nocase &&
+	    cherokee_ascii_tolower ((unsigned char) pattern) ==
+	    cherokee_ascii_tolower ((unsigned char) text)) {
+		return cherokee_true;
+	}
+
+	return cherokee_false;
+}
+
 static ret_t
 wildcard_match (const char *pattern, const char *text, cherokee_boolean_t nocase)
 {
-	cint_t      ch;
-	const char *retry_text     = NULL;
-	const char *retry_pattern  = NULL;
+	const char *p      = pattern;
+	const char *t      = text;
+	const char *star_p = NULL;
+	const char *star_t = NULL;
 
-	while (*text || *pattern) {
-		ch = *pattern++;
-
-		switch (ch) {
-		case '*':
-			retry_pattern = pattern;
-			retry_text = text;
-			break;
-
-		case '?':
-			if (*text++ == '\0')
-				return ret_not_found;
-			break;
-
-		default:
-			if ((*text == ch) ||
-			    (nocase && (cherokee_ascii_tolower ((unsigned char) *text) ==
-			                cherokee_ascii_tolower ((unsigned char) ch)))) {
-				if (*text) text++;
-				break;
-			}
-
-			if (*text) {
-				pattern = retry_pattern;
-				text    = ++retry_text;
-				break;
-			}
-
+	while (*t != '\0') {
+		if (*p == '*') {
+			/* Keep the latest wildcard as the backtrack point. */
+			star_p = p++;
+			star_t = t;
+		} else if (*p == '?') {
+			p++;
+			t++;
+		} else if (*p != '\0' && wildcard_char_equal (*p, *t, nocase)) {
+			p++;
+			t++;
+		} else if (star_p != NULL) {
+			/* Let the remembered wildcard consume one more byte. */
+			p = star_p + 1;
+			t = ++star_t;
+		} else {
 			return ret_not_found;
 		}
-
-		if (pattern == NULL)
-			return ret_not_found;
 	}
 
-	return ret_ok;
+	while (*p == '*')
+		p++;
+
+	return (*p == '\0') ? ret_ok : ret_not_found;
 }
 
 ret_t
