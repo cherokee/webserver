@@ -1,5 +1,6 @@
 from base import *
 import os
+import tempfile
 
 DIR       = "php_dir_documentroot"
 MAGIC     = '<a href="http://www.alobbs.com/">Alvaro</a>'
