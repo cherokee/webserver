@@ -37,6 +37,11 @@ tab of any virtual server. The available options are:
 
 . Server IP: the match is performed according to the IP/Subnet.
 
+Nickname, wildcard and TLS SNI host matching are case-insensitive (RFC
+3986 section 3.2.2, RFC 9110 section 4.2.3). Regular expression matches
+are case-sensitive; prepend `(?i)` to a pattern for case-insensitive
+host matching.
+
 Additionally, a combination of two such methods can be used, and it
 will be evaluated as a logical OR. This can be useful on some rare
 occasions, but is usually not needed.

@@ -206,17 +206,16 @@ For instance::
         *.example.org
 ----
 
-Hint: Although it is rare, there are some web-broswsers out there that
-do not seem to convert the FQDN to lowercase before sending the
-requests. This mainly happens with built-in browsers or very-early
-implementations. Even in those cases it is possible to have
-case-insensitive host matching by using regular-expression
-matching. For example, if your domain name was `Example.com` and
-were dealing with one such browser, you would have to prepend *(?i)*
-to your regular expression. That in turn would perform a
-case-insensitive evaluation, effectively solving the problem.
+Host names are case-insensitive (RFC 3986 section 3.2.2 and RFC 9110
+section 4.2.3). Cherokee matches the requested host case-insensitively
+for the nickname lookup, the wildcard entries, and the TLS SNI name,
+which uses the same lookup. Only ASCII letters are folded (RFC 4343
+section 3), and the `Host` value itself is not modified, so handlers,
+logs and backends still receive it as sent by the client.
 
-The following Case-insensitive RegEx matches both example.com and Example.com::
+Regular expression matches (`rehost`) remain case-sensitive. Prepend
+`(?i)` to a pattern to make that expression case-insensitive. The
+following Case-insensitive RegEx matches both example.com and Example.com::
 +
 ----
 	(?i)example.com
@@ -228,7 +227,9 @@ receives a request for a specific domain, it evaluates the `Domain
 list` of every defined virtual host in the order defined by the
 priorities of such hosts. When it finds a match, it stops the
 evaluation and starts matching the specific rules from that virtual
-host to send the appropriate response.
+host to send the appropriate response. Entries that differ only by
+case are equivalent, so the first entry with the highest priority
+wins.
 
 If no domain name matches the request, Cherokee re-evaluates the list
 of virtual hosts trying to match the request against the `Nicknames`,

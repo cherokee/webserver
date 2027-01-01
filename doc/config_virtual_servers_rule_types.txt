@@ -316,11 +316,14 @@ vserver!1!rule!1!handler = common
 Separately from the rules, a virtual server decides which requests it
 answers by the `Host` header. Without a `match` key a virtual server is
 matched by its nickname (`vserver!N!nick`). A `vserver!N!match` key
-selects one of these matching types instead:
+selects one of these matching types instead. Nickname, wildcard and TLS
+SNI host lookups are case-insensitive; `rehost` patterns are not.
 
 [[wildcard]]
 === Wildcards (`wildcard`)
-Matches host names against a list of wildcard strings.
+Matches host names against a list of wildcard strings. Host names are
+compared case-insensitively (RFC 3986 section 3.2.2, RFC 9110 section
+4.2.3; ASCII letters only, RFC 4343 section 3).
 
 [cols="22%,14%,64%",options="header"]
 |====================================================================
@@ -337,7 +340,9 @@ vserver!2!match!domain!2 = example.com
 
 [[rehost]]
 === Regular expressions (`rehost`)
-Matches host names against a list of PCRE regular expressions.
+Matches host names against a list of PCRE regular expressions. Patterns
+are matched case-sensitively; use `(?i)` in a pattern for
+case-insensitive host matching.
 
 [cols="22%,14%,64%",options="header"]
 |====================================================================
