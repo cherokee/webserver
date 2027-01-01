@@ -130,17 +130,20 @@ class ConfigCreator:
         CTK.cfg['source!2!nick'] = "localhost 8000"
         CTK.cfg['source!2!host'] = "localhost:8000"
 
-        CTK.cfg.save()
-
 
 def apply():
     creator = ConfigCreator()
     profile = CTK.post.pop('create')
 
-    if creator (profile):
-        return CTK.cfg_reply_ajax_ok()
+    with CTK.cfg.lock:
+        created = creator (profile)
+    if not created:
+        return {'ret': 'fail'}
 
-    return {'ret': 'fail'}
+    if profile == 'development':
+        CTK.cfg.save()
+
+    return CTK.cfg_reply_ajax_ok()
 
 
 class Form (CTK.Container):
@@ -197,4 +200,4 @@ class Render:
 
 
 CTK.publish (f'^{URL_BASE}', Render)
-CTK.publish (f'^{URL_APPLY}', apply, method="POST")
+CTK.publish (f'^{URL_APPLY}', apply, method="POST", post_lock=False)

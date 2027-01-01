@@ -176,7 +176,9 @@ class ServerHandler (pyscgi.SCGIHandler):
                 # Admin edits can span multiple mutations (e.g. replacing a
                 # rule list). Keep the entire edit together when taking a
                 # save snapshot. Body reads and response I/O stay outside.
-                if published._method == 'POST' and server.post_lock is not None:
+                if (published._method == 'POST' and
+                    getattr (published, '_post_lock', True) and
+                    server.post_lock is not None):
                     with server.post_lock:
                         ret = published(**published._kwargs)
                 else:
@@ -377,6 +379,7 @@ class PublishedRoute:
         self._regex = ''
         self._validation: list[Any] = []
         self._method: Optional[str] = None
+        self._post_lock: bool = True
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self._func(*args, **kwargs)
@@ -396,6 +399,7 @@ def publish (regex_url, klass, **kwargs):
     obj._regex      = regex_url
     obj._validation = kwargs.pop('validation', [])
     obj._method     = kwargs.pop('method', None)
+    obj._post_lock  = kwargs.pop('post_lock', True)
 
     # Register
     server = get_server()

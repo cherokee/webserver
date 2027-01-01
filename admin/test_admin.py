@@ -243,6 +243,43 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(CTK.Config(str(self.path)).get_val('server!timeout'), '27')
         self.assertEqual(Path(str(self.path) + '.backup').read_bytes(), original)
 
+    def test_new_config_save_outside_lock(self):
+        import PageNewConfig
+        route = f'^{PageNewConfig.URL_APPLY}'
+        CTK.publish(route, PageNewConfig.apply, method='POST', post_lock=False)
+        self.addCleanup(CTK.unpublish, route)
+        if self.path.exists():
+            self.path.unlink()
+        CTK.cfg.file = str(self.path)
+        CTK.cfg.load()
+        real_save = CTK.cfg.save
+        lock_free = []
+
+        def checked_save(*args, **kwargs):
+            acquired = []
+            def attempt():
+                got = CTK.cfg.lock.acquire(blocking=False)
+                acquired.append(got)
+                if got:
+                    CTK.cfg.lock.release()
+            worker = threading.Thread(target=attempt)
+            worker.start()
+            worker.join(2)
+            lock_free.append(bool(acquired) and acquired[0])
+            return real_save(*args, **kwargs)
+
+        with patch.object(CTK.cfg, 'save', checked_save):
+            headers, body = self.request('/create_config/apply', b'create=development')
+        self.assertEqual(headers['Status'], '200')
+        self.assertEqual(json.loads(body)['ret'], 'ok')
+        self.assertTrue(lock_free and all(lock_free))
+        self.assertFalse(CTK.cfg.has_changed())
+        saved = CTK.Config(str(self.path))
+        self.assertEqual(saved.get_val('server!bind!1!port'), '1234')
+        self.assertEqual(saved.get_val('server!log_flush_lapse'), '0')
+        self.assertEqual(saved.get_val('vserver!1!error_writer!type'), 'stderr')
+        self.assertEqual(saved.get_val('source!2!host'), 'localhost:8000')
+
     def test_configuration_recovery(self):
         import server
         import PageNewConfig

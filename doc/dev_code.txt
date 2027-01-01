@@ -471,8 +471,11 @@ Policy notes that are easy to get wrong:
 
 The Admin SCGI server in `admin/server.py` serves startup recovery
 synchronously and enables threaded requests once the configuration loads.
-CTK holds the configuration edit lock across each Admin POST handler.
-Group multi-step edits in other handlers under `CTK.cfg.lock` as well.
+CTK holds the configuration edit lock across each Admin POST handler
+unless the route is published with `post_lock=False`. Group multi-step
+edits in other handlers under `CTK.cfg.lock` as well. The startup-only
+`PageNewConfig` route disables the request lock, mutates the tree under
+`CTK.cfg.lock` and calls `Config.save()` afterwards.
 Call `Config.save()` outside the edit lock. It takes a snapshot under
 that lock, then validates and writes the snapshot while later edits may
 continue. The saved baseline must always describe the snapshot that
