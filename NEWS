@@ -23,6 +23,25 @@ Interpreter sources
 - CGI handler spawner execution is unchanged and still uses
   `/bin/sh -c "exec <path>"`.
 
+Admin and CTK
+-------------
+
+- Cherokee-admin, its CTK toolkit, launchers and the configuration
+  upgrade tool now run on the configured Python 3.8+ interpreter
+  instead of Python 2. Python 2 detection and --with-admin-python are
+  removed; --with-python selects the interpreter used by both the
+  build and the installed admin.
+- Cherokee-admin and CTK are installed by default. Pass
+  --disable-admin to omit the interface, CTK, their launchers, private
+  sample copies and admin man pages; the server's admin handler remains
+  available.
+- The admin test suite runs as part of make check (make -C admin test),
+  covering CTK widgets, SCGI requests, form decoding, uploads, routes,
+  configuration saves and upgrades, and the Help index.
+- Admin translations default on when admin is enabled. If msgfmt is
+  missing, configure now warns and disables NLS unless --enable-nls was
+  requested explicitly.
+
 Compression
 -----------
 

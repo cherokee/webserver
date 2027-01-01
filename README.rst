@@ -19,7 +19,7 @@ To build from the repository you need ``autoconf`` (2.71 or newer),
 compiler and ``python3`` (3.8 or newer). ``configure`` selects and
 verifies an ISO C11 mode, so the compiler must accept ``-std=c11``.
 Optional dependencies are detected automatically: ``libssl`` for TLS,
-``gettext``/``msgfmt`` for the legacy admin translations, PAM, OpenLDAP,
+``gettext``/``msgfmt`` for the admin translations, PAM, OpenLDAP,
 MySQL/MariaDB, GeoIP, FFmpeg/libav and a system PCRE. Missing optional
 dependencies disable their feature with a warning; an explicitly
 requested dependency that cannot be satisfied fails configure.
@@ -56,6 +56,12 @@ Once cloned, ``cd`` into the resulting source directory and run
 
 ``./autogen.sh`` accepts the same options as ``./configure`` and runs it
 for you, so you do not need to call both.
+
+Cherokee-admin and the Cherokee Toolkit (CTK) are installed by default and
+use the selected Python 3.8+ interpreter at runtime. Keep that interpreter
+available at the configured path, or configure with ``--disable-admin`` to
+omit the interface, CTK and their launchers. The server's independent admin
+handler remains available.
 
 Several examples of using ``./autogen.sh`` follow shortly in the
 `Frequently Asked Questions (FAQ)`_ section.

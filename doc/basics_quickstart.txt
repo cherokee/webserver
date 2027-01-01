@@ -27,10 +27,10 @@ newer, a C11 compiler and Python 3.8 or newer. Configure selects and
 verifies ISO C11 itself, so no `-std=` override is needed on C23-default
 compilers.
 
-`cherokee-admin` is skipped with a warning when no Python 2 interpreter
-is found, because the admin interface is still written in Python 2.
-Everything else, including the server and the test bench, builds and
-runs on Python 3.
+The default installation includes `cherokee-admin` and the Cherokee
+Toolkit (CTK), which use the Python interpreter selected at build time.
+Use `--disable-admin` to omit them; the server and test bench still build
+and run.
 
 [[serve]]
 == Serve a directory right away

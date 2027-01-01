@@ -14,8 +14,12 @@ $(PCRE_CFLAGS)
 bin_SCRIPTS = \
 cherokee-panic \
 cherokee-tweak \
-cherokee-macos-askpass \
-cherokee-admin-launcher
+cherokee-macos-askpass
+
+if INSTALL_ADMIN
+bin_SCRIPTS += cherokee-admin-launcher
+endif
+DISTCLEANFILES = cherokee-admin-launcher
 
 #
 # Data
@@ -1866,7 +1870,10 @@ $(dynamic_balancer_failover_lib)
 #
 # Cherokee server worker
 #
-sbin_PROGRAMS = cherokee-worker cherokee-admin cherokee
+sbin_PROGRAMS = cherokee-worker cherokee
+if INSTALL_ADMIN
+sbin_PROGRAMS += cherokee-admin
+endif
 
 cherokee_worker_SOURCES = main_worker.c
 cherokee_worker_LDFLAGS = -export-dynamic
@@ -1908,7 +1915,10 @@ error_list.py \
 cherokee-config.h.in \
 $(pcre_src) \
 $(getopt_src) \
-$(bin_SCRIPTS) \
+cherokee-panic \
+cherokee-tweak \
+cherokee-macos-askpass \
+cherokee-admin-launcher.in \
 $(validator_mysql) \
 $(handler_dbslayer) \
 $(cherokeedeps_DATA) \

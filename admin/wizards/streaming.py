@@ -32,6 +32,7 @@ import re
 import string
 import CTK
 import Wizard
+from CTK.i18n import _, N_
 import validations
 from util import *
 from configured import CHEROKEE_PLUGINDIR
@@ -89,7 +90,7 @@ class Welcome:
         box += Wizard.CookBookBox ('cookbook_streaming')
 
         # Send the VServer num
-        vsrv_num = re.findall (r'^/wizard/vserver/(\d+)/', CTK.request.url)[0]
+        vsrv_num = re.findall (r'^/wizard/vserver/(\d+)/', CTK.request.path)[0]
         submit = CTK.Submitter (APPLY)
         submit += CTK.Hidden('%s!vsrv_num'%(PREFIX), vsrv_num)
         submit += CTK.Hidden('final', '1')
@@ -112,7 +113,7 @@ class NextStep (CTK.Container):
             self += CTK.DruidButtonsPanel_Cancel()
 
     def _can_proceed (self):
-        mods = filter(lambda x: 'streaming' in x, os.listdir(CHEROKEE_PLUGINDIR))
+        mods = list(filter(lambda x: 'streaming' in x, os.listdir(CHEROKEE_PLUGINDIR)))
         if not len(mods):
             self._msg = _("The media streaming plug-in is not installed.")
             return False
@@ -128,5 +129,5 @@ class NextStep (CTK.Container):
 
 
 # Rule
-CTK.publish ('^/wizard/vserver/(\d+)/streaming$',   Welcome)
+CTK.publish ('^/wizard/vserver/(\\d+)/streaming$',   Welcome)
 CTK.publish (r'^%s'%(APPLY), Commit, method="POST")

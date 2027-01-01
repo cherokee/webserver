@@ -22,11 +22,11 @@
 
 import os
 import tempfile
-from cgi import FieldStorage
+from .multipart import read_upload
 
-from Server import publish, get_scgi
-from Widget import Widget
-from PageCleaner import Uniq_Block
+from .Server import publish, get_scgi
+from .Widget import Widget
+from .PageCleaner import Uniq_Block
 
 
 HEADERS = [
@@ -81,66 +81,20 @@ $('#%(id)s_form').uploadProgress({
 });
 """
 
-# Field Storage classes
-#
-class FieldStorage_Direct(FieldStorage):
-    def __init__ (self, fp=None, headers=None, outerboundary="",
-                  environ=os.environ, keep_blank_values=0, strict_parsing=0):
-        self.environ = environ
-        FieldStorage.__init__ (self, fp, headers, outerboundary,
-                               environ, keep_blank_values, strict_parsing)
-
-    def make_file (self, binary=None):
-        target_dir  = self.environ.get('CTK_hack__target_path')
-        target_path = os.path.join (target_dir, self.filename)
-        return open (target_path, 'w+b')
-
-
-class FieldStorage_Temporal (FieldStorage):
-    def __init__ (self, fp=None, headers=None, outerboundary="",
-                  environ=os.environ, keep_blank_values=0, strict_parsing=0):
-        self.environ = environ
-        FieldStorage.__init__ (self, fp, headers, outerboundary,
-                               environ, keep_blank_values, strict_parsing)
-
-    def make_file (self, binary=None):
-        os_fd_str  = self.environ.get('CTK_hack__os_fd')
-        return os.fdopen (int(os_fd_str), 'w+b')
-
-
-# Internal Proxy
-#
 class UploadRequest:
-   def __call__ (self, handler, target_dir, params, direct):
-       scgi = get_scgi()
-
-       # *REMEMBER*: Do not print the 'form'. Python's cgi module will
-       # parse the whole file to memory in order to print it, which is
-       # certainly an issue for large file uploads.
-       #
-       # *NOTE*: The functionality is invoked from the constructor!
-       #
-
-       if direct:
-           environ = scgi.env.copy()
-           environ['CTK_hack__target_path'] = target_dir
-
-           # Receive the POST
-           form = FieldStorage_Direct (fp=scgi.rfile, environ=environ, keep_blank_values=1)
-
-           # Callback
-           return handler (form['file'].filename, target_dir,
-                           form['file'].filename, params)
-
-       # Upload to a temporal file
-       os_fd, target_path = tempfile.mkstemp (prefix='CTK_upload_', dir=target_dir)
-
-       environ = scgi.env.copy()
-       environ['CTK_hack__os_fd'] = str(os_fd)
-
-       form = FieldStorage_Temporal (fp=scgi.rfile, environ=environ, keep_blank_values=1)
-       return handler (form['file'].filename, target_dir, target_path, params)
-
+    def __call__ (self, handler, target_dir, params, direct):
+        scgi = get_scgi()
+        filename, data = read_upload(scgi.rfile, scgi.env)
+        if direct:
+            with open(os.path.join(target_dir, filename), 'wb') as stream:
+                stream.write(data)
+            target = filename
+        else:
+            with tempfile.NamedTemporaryFile(prefix='CTK_upload_', dir=target_dir,
+                                             delete=False) as stream:
+                stream.write(data)
+                target = stream.name
+        return handler(filename, target_dir, target, params)
 
 
 # Uploader CTK widget
@@ -148,14 +102,14 @@ class UploadRequest:
 class Uploader (Widget):
     def __init__ (self, props=None, params=None, direct=True):
         Widget.__init__ (self)
-        self._url_local = '/uploader_widget_%d' %(self.uniq_id)
+        self._url_local = f'/uploader_widget_{int(self.uniq_id)}'
 
         if props:
             self.props = props
         else:
             self.props = {}
 
-        self.id = 'uplodaer%d'%(self.uniq_id)
+        self.id = f'uplodaer{int(self.uniq_id)}'
         handler    = self.props.get('handler')
         target_dir = self.props.get('target_dir')
 

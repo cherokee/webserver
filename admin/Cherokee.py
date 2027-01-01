@@ -22,6 +22,7 @@
 # 02110-1301, USA.
 #
 
+from CTK.i18n import _, N_
 import CTK
 
 # Python
@@ -91,8 +92,8 @@ class PID:
 
         # Try to find the Cherokee process
         for l in ps.split("\n"):
-            if "cherokee " in l and "-C %s"%(CTK.cfg.file) in l:
-                pid = filter (lambda x: x.isdigit(), l.split())[0]
+            if "cherokee " in l and f"-C {CTK.cfg.file}" in l:
+                pid = [x for x in l.split() if x.isdigit()][0]
                 self.pid = int(pid)
 
 
@@ -115,9 +116,6 @@ class Server:
             pass
 
     def launch (self):
-        def daemonize():
-            os.setsid()
-
         def set_non_blocking (fd):
             fl = fcntl.fcntl (fd, fcntl.F_GETFL)
             fcntl.fcntl (fd, fcntl.F_SETFL, fl | os.O_NONBLOCK)
@@ -128,10 +126,14 @@ class Server:
             environ["PATH"] = ':'.join(DEFAULT_PATH)
 
         # Launch the process
+        if CTK.cfg.file is None:
+            raise RuntimeError('CTK configuration file is not set')
         p = Popen ([CHEROKEE_SERVER, '--admin_child', '-C', CTK.cfg.file],
                    stdout=PIPE, stderr=PIPE, env=environ,
-                   preexec_fn=daemonize, close_fds=True)
+                   start_new_session=True, close_fds=True)
 
+        if p.stdout is None or p.stderr is None:
+            raise RuntimeError('Cherokee child pipes were not created')
         stdout_f,  stderr_f  = (p.stdout, p.stderr)
         stdout_fd, stderr_fd = stdout_f.fileno(), stderr_f.fileno()
 
@@ -141,8 +143,9 @@ class Server:
         set_non_blocking (stdout_fd)
         set_non_blocking (stderr_fd)
 
-        # Check the first few lines of the output
-        while True:
+        # Do not keep an admin request open if startup fails before the banner.
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
             r,w,e = select([stdout_fd, stderr_fd], [], [stdout_fd, stderr_fd], POLLING_LAPSE)
 
             # Error
@@ -151,25 +154,25 @@ class Server:
 
             # stdout
             if stdout_fd in r:
-                data = ''
+                data = b''
                 try:
                     data = os.read (stdout_fd, READ_CHUNK_SIZE)
-                except OSError, e:
-                    if e[0] in (errno.EAGAIN,):
+                except OSError as e:
+                    if e.errno != errno.EAGAIN:
                         raise
                 if data:
-                    stdout += data
+                    stdout += data.decode(errors='replace')
 
             # stderr
             if stderr_fd in r:
-                data = ''
+                data = b''
                 try:
                     data = os.read (stderr_fd, READ_CHUNK_SIZE)
-                except OSError, e:
-                    if e[0] in (errno.EAGAIN,):
+                except OSError as e:
+                    if e.errno != errno.EAGAIN:
                         raise
                 if data:
-                    stderr += data
+                    stderr += data.decode(errors='replace')
 
 
             nl = stderr.find('\n')
@@ -182,9 +185,13 @@ class Server:
                 stderr = stderr[nl+1:]
 
             if stdout.count('\n') > 1:
-                break
+                pid.pid = p.pid
+                return None
+            if p.poll() is not None:
+                return stderr or stdout or _('Cherokee exited during startup.')
 
-        return None
+        p.terminate()
+        return _('Timed out waiting for Cherokee to start.')
 
 
 class Admin:
@@ -196,13 +203,13 @@ class Support:
     def __init__ (self):
         # Get server info
         try:
-            ret = popen.popen_sync ("%s -i" %(CHEROKEE_WORKER))
+            ret = popen.popen_sync ([CHEROKEE_WORKER, "-i"])
             self._server_info = ret['stdout']
         except:
             self._server_info = ''
 
     def get_info_section (self, filter):
-        filter_string = " %s: " % (filter)
+        filter_string = f" {filter}: "
 
         for line in self._server_info.split("\n"):
             if line.startswith (filter_string):
@@ -212,7 +219,7 @@ class Support:
 
     def has_plugin (self, name):
         try:
-            mods = filter(lambda x: name in x, os.listdir(CHEROKEE_PLUGINDIR))
+            mods = [x for x in os.listdir(CHEROKEE_PLUGINDIR) if name in x]
             if len(mods) >= 1:
                 return True
         except:
@@ -290,8 +297,8 @@ def _pid_kill (pid):
         try:
             os.waitpid (pid, 0)
             return True
-        except OSError, e:
-            if e[0] == errno.ECHILD:
+        except OSError as e:
+            if e.errno == errno.ECHILD:
                 return True
             time.sleep (0.5)
             retries -= 1

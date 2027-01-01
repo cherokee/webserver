@@ -1,4 +1,6 @@
 # CTK: Cherokee Toolkit
+
+from __future__ import annotations
 #
 # Authors:
 #      Alvaro Lopez Ortega <alvaro@alobbs.com>
@@ -20,16 +22,15 @@
 # 02110-1301, USA.
 #
 
-import os
 import time
-import urllib2
+import urllib.request
 import tempfile
 import threading
 
-import JS
-from Box import Box
-from ProgressBar import ProgressBar
-from Server import publish, request
+from . import JS
+from .Box import Box
+from .ProgressBar import ProgressBar
+from .Server import publish, request
 
 JS_UPDATING = """
 function update_progress_%(id)s() {
@@ -105,57 +106,29 @@ class DownloadEntry (threading.Thread):
         self.wanna_exit = True
 
     def run (self):
-        self.opener  = urllib2.build_opener()
-        self.request = urllib2.Request (self.url)
-
-        # HTTP Request
         try:
-            self.response = self.opener.open (self.request)
-        except Exception, e:
-            print e
-            self.status = 'error'
-
-        length = self.response.headers.getheaders("Content-Length")
-        if length:
-            self.size = int(length[0])
-        else:
-            self.size = -1
-
-        self.downloaded = 0
-
-        self.status      = 'downloading'
-        self.time_start  = time.time()
-
-        # Temporal storage
-        fd, path = tempfile.mkstemp()
-        self.target_temp = os.fdopen (fd, "w+")
-        self.target_path = path
-
-        # Read response
-        while not self.wanna_exit:
-            # I/O
-            try:
-                chunk = self.response.read(1024)
-                if not chunk:
-                    # Download finished
+            with urllib.request.urlopen(self.url) as response:
+                self.size = int(response.headers.get('Content-Length', -1))
+                self.downloaded = 0
+                self.status = 'downloading'
+                self.time_start = time.time()
+                with tempfile.NamedTemporaryFile(delete=False) as stream:
+                    self.target_temp = stream
+                    self.target_path = stream.name
+                    while not self.wanna_exit:
+                        chunk = response.read(1024)
+                        if not chunk:
+                            break
+                        stream.write(chunk)
+                        self.downloaded += len(chunk)
+                        self.percent = (self.downloaded * 100 // self.size
+                                        if self.size > 0 else 50)
+                if not self.wanna_exit:
+                    self.percent = 100
                     self.status = 'finished'
-                    self.target_temp.flush()
-                    self.target_temp.close()
-                    break
-                self.target_temp.write (chunk)
-            except Exception, e:
-                print e
-                # Error
-                self.status = 'error'
-                break
-
-            # Stats
-            self.downloaded += len(chunk)
-
-            if self.size != -1:
-                self.percent = int(self.downloaded * 100 / self.size)
-            else:
-                self.percent = 50
+        except (OSError, ValueError) as exc:
+            print(exc)
+            self.status = 'error'
 
 
 def DownloadEntry_Factory (url, *args, **kwargs):
@@ -168,23 +141,23 @@ def DownloadEntry_Factory (url, *args, **kwargs):
 
 def DownloadEntry_Exists (url):
     global downloads
-    return downloads.has_key (url)
+    return url in downloads
 
 class DownloadReport:
     lock = threading.RLock()
 
     def __call__ (self, url):
-       if request.url.endswith('/info'):
+       if request.path.endswith('/info'):
            d = downloads[url]
-           return '{"status": "%s", "percent": %d, "size": %d, "downloaded": %d}' %(
-               d.status, d.percent, d.size, d.downloaded)
+           return (f'{{"status": "{d.status}", "percent": {d.percent}, '
+                   f'"size": {d.size}, "downloaded": {d.downloaded}}}')
 
-       elif request.url.endswith('/stop'):
+       elif request.path.endswith('/stop'):
            d = downloads[url]
            d.stop()
            return 'ok'
 
-       elif request.url.endswith('/start'):
+       elif request.path.endswith('/start'):
            self.lock.acquire()
 
            # Current Downloads
@@ -201,23 +174,26 @@ class DownloadReport:
 
 
 class Downloader (Box):
-    def __init__ (self, name, url, props={}):
+    url: str
+    _url_local: str
+
+    def __init__ (self: Downloader, name, url, props={}):
         Box.__init__ (self)
         self.url  = url
         self.name = name
-        self.id   = "downloader_%s" %(name)
+        self.id   = f"downloader_{name}"
 
         # Other GUI components
         self.progressbar = ProgressBar()
         self += self.progressbar
 
         # Register the uploader path
-        self._url_local = "/downloader_%s_report" %(name)
+        self._url_local = f"/downloader_{name}_report"
         publish (self._url_local, DownloadReport, url=url)
 
         download = DownloadEntry_Factory (self.url)
 
-    def Render (self):
+    def Render (self: Downloader):
         render = Box.Render(self)
 
         props = {'id':             self.id,

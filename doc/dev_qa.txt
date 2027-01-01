@@ -24,12 +24,19 @@ make test
 
 `make check` runs the fast deterministic checks: the build-system
 regression tool `qa/tools/test_build.py`, the documentation checks, the
-po statistics, the admin syntax check (or a skip when disabled) and the
-QA tool self-tests. `make test` runs the full bench twice, once over
-plain HTTP and, when OpenSSL is available, once over TLS, plus the
+po statistics, the admin and CTK tests (unless disabled) and the QA
+tool self-tests. `make test` runs the full bench twice, once over plain
+HTTP and, when OpenSSL is available, once over TLS, plus the
 documentation, admin, po and tool checks. Out-of-tree builds run all of
 these from the build directory; tests resolve source files through
 `$(srcdir)` and write generated files only under the build tree.
+
+Run `make -C admin test` to check the interface without installing it.
+The tests load pages, plugins and wizards using the build directory's
+`configured.py`. They exercise CTK widgets, SCGI requests and responses,
+form decoding, uploads, route selection, configuration saves and
+upgrades, and the Help index. They use local sockets and temporary
+files.
 
 To run the bench on its own from the QA build directory:
 

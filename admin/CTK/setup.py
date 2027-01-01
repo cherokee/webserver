@@ -1,7 +1,6 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
-from distutils.core import setup
-from distutils.extension import Extension
+from setuptools import setup
 
 setup (name         = "cherokee_pyscgi",
        version      = "1.16.1",
@@ -10,4 +9,6 @@ setup (name         = "cherokee_pyscgi",
        author_email = "alvaro@alobbs.com",
        url          = "http://www.cherokee-project.com/",
        license      = "BSD. Read LICENSE for details.",
-       packages     = ['pyscgi'])
+       python_requires = '>=3.8',
+       package_dir  = {'': 'CTK'},
+       py_modules   = ['pyscgi'])

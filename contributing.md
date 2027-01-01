@@ -63,8 +63,9 @@ privately.
 
 Building from a Git checkout needs autoconf 2.71 or newer, automake
 1.11.2 or newer, libtool 2.4.2 or newer, a C11 compiler and Python 3.8
-or newer. The README has the package names for the common distributions
-and the optional dependency notes.
+or newer. The configured interpreter is also used by cherokee-admin and
+CTK at runtime. The README has the package names for the common
+distributions and the optional dependency notes.
 
     ./autogen.sh
     make

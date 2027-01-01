@@ -1,94 +1,67 @@
-#!/usr/bin/env python
+#!@PYTHON@
 # -*- Mode: python; coding: utf-8 -*-
 
+import argparse
 import os
+import shlex
+import signal
+from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
-DFAULT_SCGI_PORT = 8000
 CTK_ROOT_DEFAULT = "@CHEROKEE_PATH_DATADIR@/cherokee/admin/CTK"
 
-def quote_command_arg (arg):
-    return "'" + arg.replace("'", "'\\''") + "'"
-
-def write_cherokee_conf (app_file, CTK_root, SCGI_port):
-    # Path to the CTK app
-    if app_file.startswith ('/'):
-        app_file_path = app_file
-    else:
-        app_file_path = os.path.join (os.getcwd(), app_file)
-
-    # Get python executable, to make CTK work in virtualenv for example
-    python_executable = sys.executable
-    # Write the custom configuration file
-    config = CONFIG_BASE[:]
-    config = config.replace ('vserver!10!document_root = /var/www',
-                             'vserver!10!document_root = %s' %(CTK_root))
-    config = config.replace ('source!1!interpreter = /usr/bin/true',
-                             'source!1!interpreter = %s %s' %(quote_command_arg(python_executable), quote_command_arg(app_file_path)))
-    config = config.replace ('source!1!host = localhost:8000',
-                             'source!1!host = localhost:%s' %(SCGI_port))
-    config = config.replace ('vserver!10!rule!200!document_root = /var/www/static',
-                             'vserver!10!rule!200!document_root = %s/static' %(CTK_root))
-
-    tempfd, tempname = tempfile.mkstemp()
-    os.write(tempfd, config)
-    os.close(tempfd)
-
-    # Set environment var PYTHONPATH
-    os.putenv("PYTHONPATH", "%s:%s"%(CTK_root, os.getenv("PYTHONPATH", '')))
-    return tempname
 
 def main():
-    # Usage
-    if len(sys.argv) < 2:
-        print "USAGE:"
-        print "  %s [-d /path/to/CTK] [-s SCGI-port-num] <file.py>" %(sys.argv[0])
-        raise SystemExit
+    parser = argparse.ArgumentParser(description="Run a CTK application through Cherokee")
+    parser.add_argument('-d', default=CTK_ROOT_DEFAULT, metavar='CTK_DIR')
+    parser.add_argument('-s', default=8000, type=int, metavar='SCGI_PORT')
+    parser.add_argument('app', metavar='file.py')
+    args = parser.parse_args()
+    root = os.path.abspath(args.d)
+    app = os.path.abspath(args.app)
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.pathsep.join(filter(None, (root, env.get('PYTHONPATH'))))
+    if not os.path.isfile(app):
+        parser.error(f'No such application: {app}')
+    if not 1 <= args.s <= 65535:
+        parser.error('SCGI port must be between 1 and 65535')
 
-    # Path to CTK
-    if '-d' in sys.argv:
-        CTK_root = sys.argv[sys.argv.index('-d') + 1]
-    else:
-        CTK_root = CTK_ROOT_DEFAULT
+    with tempfile.TemporaryDirectory(prefix='CTK-run-') as work:
+        config = Path(work) / 'cherokee.conf'
+        config.write_text(CONFIG_BASE.format(root=root, port=args.s, work=work,
+                          interpreter=shlex.join([sys.executable, app])), encoding='utf-8')
+        with subprocess.Popen(['@CHEROKEE_PATH_SBINDIR@/cherokee', '-C', config], env=env) as server:
+            # The Cherokee launcher creates a separate process group. Forward
+            # terminal interrupts as well as a service manager's stop request.
+            def stop(signum, frame):
+                server.terminate()
 
-    # Internal SCGI port
-    if '-s' in sys.argv:
-        SCGI_port = sys.argv[sys.argv.index('-s') + 1]
-    else:
-        SCGI_port = DFAULT_SCGI_PORT
-
-    # Write config file
-    app_file = filter (lambda x: x.endswith('.py'), sys.argv)[-1]
-    cherokee_conf = write_cherokee_conf (app_file, CTK_root, SCGI_port)
-    command = "cherokee -C %s" %(quote_command_arg(cherokee_conf))
-
-    # Run
-    print "Running:   %s" % (app_file)
-    print "CTK Path:  %s" % (CTK_root)
-    print "Executing: %s" % (command)
-    print
-
-    os.system (command)
+            signal.signal(signal.SIGINT, stop)
+            signal.signal(signal.SIGTERM, stop)
+            return server.wait()
 
 
 CONFIG_BASE = """\
 config!version = 000099040
+server!pid_file = {work}/cherokee.pid
 server!bind!1!port = 9091
+server!bind!1!interface = 127.0.0.1
 server!bind!1!tls = 0
 server!chunked_encoding = 1
 server!iocache = 0
 server!ipv6 = 1
 server!keepalive = 1
 server!keepalive_max_requests = 500
-server!panic_action = /usr/bin/cherokee-panic
+server!panic_action = @CHEROKEE_PATH_BINDIR@/cherokee-panic
 server!post_track = post_track
 server!server_tokens = full
 server!timeout = 15
 vserver!10!collect_statistics = 0
 vserver!10!collector!enabled = 0
 vserver!10!directory_index = index.html
-vserver!10!document_root = /var/www
+vserver!10!document_root = {root}
 vserver!10!error_writer!type = stderr
 vserver!10!keepalive = 1
 vserver!10!logger!x_real_ip_access_all = 0
@@ -109,7 +82,7 @@ vserver!10!rule!300!match!fullpath!3 = /crossdomain.xml
 vserver!10!rule!200!handler = file
 vserver!10!rule!200!match = directory
 vserver!10!rule!200!match!directory = /CTK
-vserver!10!rule!200!document_root = /var/www/static
+vserver!10!rule!200!document_root = {root}/static
 vserver!10!rule!200!match!final = 1
 vserver!10!rule!100!handler = scgi
 vserver!10!rule!100!handler!balancer = round_robin
@@ -120,8 +93,8 @@ vserver!10!rule!100!match = default
 vserver!10!rule!100!match!final = 1
 source!1!debug = 1
 source!1!env_inherited = 1
-source!1!host = localhost:8000
-source!1!interpreter = /usr/bin/true
+source!1!host = 127.0.0.1:{port}
+source!1!interpreter = {interpreter}
 source!1!nick = CTK-run Source
 source!1!type = interpreter
 icons!default = page_white.png
@@ -381,4 +354,4 @@ mime!x-world/x-vrml!extensions = vrm,vrml,wrl
 """
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

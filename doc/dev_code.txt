@@ -13,7 +13,7 @@ It should save you the first hour of reading files at random.
 |==================================================================
 |Path                           |What lives there
 |`cherokee/`                    |Core server: request handling, handlers, rules, validators, encoders, loggers, buffers, crypto, bundled PCRE
-|`admin/`                       |cherokee-admin, the Python 2 configuration interface, and its CTK toolkit
+|`admin/`                       |cherokee-admin and the Cherokee Toolkit (CTK), both using Python 3.8 or newer
 |`cget/`                        |Small command-line HTTP client
 |`qa/`                          |Regression test bench (Python 3)
 |`doc/`                         |This manual, in AsciiDoc
@@ -476,8 +476,9 @@ Policy notes that are easy to get wrong:
   and uses the `cherokee_false`/`cherokee_true` enumerators; do not add
   per-build `-std=gnu11` workarounds.
 * Configured files (`constants.h`, the `.conf.sample` files,
-  `http-cherokee.xml`, `admin/configured.py`, `qa/conf.py`,
-  `admin/CTK/CTK-run`, the `contrib/*` scripts and
+  `http-cherokee.xml`, `admin/configured.py`, `admin/upgrade_config.py`,
+  `qa/conf.py`, `admin/CTK/CTK-run`, `cherokee/cherokee-admin-launcher`,
+  the `contrib/*` scripts and
   `cherokee/cherokee-config.h`) come from tracked `.in` templates via
   `AC_CONFIG_FILES`; do not reintroduce sed `.pre` rules. Out-of-tree
   builds keep generated files in the build directory, and

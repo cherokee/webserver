@@ -24,6 +24,7 @@
 
 import os
 import CTK
+from CTK.i18n import _, N_
 
 URL_BTS = 'https://github.com/cherokee/webserver/issues/new'
 

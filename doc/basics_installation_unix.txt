@@ -63,14 +63,12 @@ used parameters are these:
 |`--with-wwwuser=USER`   |User under which the server will run
 |`--with-wwwgroup=GROUP` |Group under which the server will run
 |`--with-php=PATH`       |Path to php-fpm or php-cgi
-|`--with-python=PATH`    |Python 3 interpreter for build, docs and QA (3.8 or newer)
-|`--with-admin-python=PATH` |Python 2 interpreter for cherokee-admin
+|`--with-python=PATH`    |Python 3.8 or newer for the build, documentation, QA, cherokee-admin and CTK
 |`--with-libssl[=DIR]`   |Build with OpenSSL support (default yes; `no` disables it)
 |`--with-zlib[=auto|yes|no|DIR]` |Build gzip/deflate encoders with system zlib 1.2.12+ (default auto; `no` disables them)
 |`--with-brotli[=auto|yes|no|DIR]` |Brotli encoder support (default auto; `no` disables it)
 |`--with-zstd[=auto|yes|no|DIR]` |Zstandard encoder support (default auto; `no` disables it)
-|`--enable-admin`        |Require cherokee-admin instead of skipping it when Python 2 is missing
-|`--disable-admin`       |Do not build cherokee-admin
+|`--disable-admin`       |Omit cherokee-admin, CTK and their launchers (installed by default)
 |`--enable-internal-pcre`|Use the bundled PCRE instead of the system library
 |`--with-tmpdir=DIR`     |Default temporary directory
 |`--enable-static-module=MODULE`|Link a module statically (repeatable); `all` builds a self-contained worker

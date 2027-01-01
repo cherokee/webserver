@@ -42,18 +42,17 @@ several tools and libraries.
   the only thing you can build with plain `./configure`.
 
 * Python 3: the build scripts that generate the error tables, the
-  documentation tooling and the QA suite all need Python 3.8 or newer.
+  documentation tooling, the QA suite, link:other_bundle_cherokee-admin.html[cherokee-admin]
+  and the Cherokee Toolkit (CTK) all need Python 3.8 or newer.
   Configure looks for `python3` by default; pass `--with-python=PATH`
-  to point it at a specific interpreter.
+  to point it at a specific interpreter. Keep that interpreter installed
+  at the configured path, because the admin launchers run it directly.
+  Pass `--disable-admin` to omit cherokee-admin, CTK and their launchers;
+  the server's admin handler remains available.
 
-* Python 2 (optional): link:other_bundle_cherokee-admin.html[cherokee-admin],
-  the legacy web configuration interface, is written in Python 2.
-  Configure detects a Python 2 interpreter (`python2`, `python2.7`,
-  ...) or takes one with `--with-admin-python=PATH`. If none is found,
-  cherokee-admin is skipped with a warning; pass `--enable-admin` to
-  make that a hard error instead, or `--disable-admin` to skip it on
-  purpose. The rest of the server and the QA suite do not need
-  Python 2.
+* Python 2 (optional): the `cherokee-tweak` command-line tool is still a
+  Python 2 script. The rest of the server, QA suite and cherokee-admin do
+  not need Python 2.
 
 * If you are building Cherokee in a non-POSIX compliant platform,
   you will need a POSIX threads implementation. Although

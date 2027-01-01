@@ -42,6 +42,7 @@ Uploader.py \
 Widget.py \
 consts.py \
 iPhoneToggle.py \
+multipart.py \
 pyscgi.py \
 util.py \
 json_embedded.py \

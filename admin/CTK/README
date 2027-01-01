@@ -15,6 +15,10 @@ This module is BSD licensed. Read the LICENSE file or the notice at
 the beginning of the source code files for more information.
 
 
+Python 3.8 or newer is required. The Cherokee build installs CTK and
+its SCGI implementation together. Only the optional standalone pyscgi
+package (setup.py) requires setuptools.
+
 Tests
 =====
 There are a few tests programs for checking the module.  Each one of

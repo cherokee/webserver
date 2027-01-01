@@ -1,5 +1,6 @@
 config!version = 000099040
 server!bind!1!port = 9091
+server!bind!1!interface = 127.0.0.1
 server!bind!1!tls = 0
 server!chunked_encoding = 1
 server!iocache = 0

@@ -209,6 +209,12 @@ add_admin_interpreter (cherokee_buffer_t *buf,
 	if (unlikely (ret != ret_ok))
 		goto error;
 
+	ret = cherokee_source_interpreter_quote_arg (buf, PATH_PYTHON3);
+	if (unlikely (ret != ret_ok))
+		goto error;
+	ret = cherokee_buffer_add_char (buf, ' ');
+	if (unlikely (ret != ret_ok))
+		goto error;
 	ret = cherokee_source_interpreter_quote_arg (buf, script.buf);
 	if (unlikely (ret != ret_ok))
 		goto error;
@@ -315,7 +321,7 @@ config_server (cherokee_server_t *srv)
 		                         "source!1!nick = app-logic\n"
 		                         "source!1!type = interpreter\n"
 		                         "source!1!timeout = " TIMEOUT "\n"
-		                         "source!1!host = localhost:%d\n",
+		                         "source!1!host = 127.0.0.1:%d\n",
 		                         scgi_port);
 		ret = add_admin_interpreter (&buf, document_root, scgi_port,
 		                             config_file, false, debug);
@@ -535,6 +541,7 @@ process_parameters (int argc, char **argv)
 		{"version",         no_argument,       NULL, 'V'},
 		{"debug",           no_argument,       NULL, 'x'},
 		{"unsecure",        no_argument,       NULL, 'u'},
+		{"internal-unix",   no_argument,       NULL, 't'},
 		{"internal-tcp",    no_argument,       NULL, 't'},
 		{"disable-iocache", no_argument,       NULL, 'i'},
 		{"bind",            optional_argument, NULL, 'b'},
@@ -630,25 +637,23 @@ check_for_python (void)
 	int         re;
 	pid_t       pid;
 	int         exitcode = -1;
-#ifdef PATH_PYTHON2
-	char const *args[]   = {"env", PATH_PYTHON2, "-c", "raise SystemExit", NULL};
-#else
-	char const *args[]   = {"env", "python2", "-c", "raise SystemExit", NULL};
-#endif
+	char const *args[]   = {PATH_PYTHON3, "-c",
+	                        "import sys; sys.exit(sys.version_info < (3, 8))", NULL};
 
 	pid = fork();
 	if (pid == -1) {
 		return ret_error;
 
 	} else if (pid == 0) {
-		execv ("/usr/bin/env", (char * const *) args);
+		execv (args[0], (char * const *) args);
+		_exit (EXIT_FAILURE);
 
 	} else {
 		do {
 			re = waitpid (pid, &exitcode, 0);
 		} while (re == -1 && errno == EINTR);
 
-		return (WEXITSTATUS(exitcode) == 0)? ret_ok : ret_error;
+		return (re == pid && WIFEXITED(exitcode) && WEXITSTATUS(exitcode) == 0) ? ret_ok : ret_error;
 	}
 
 	SHOULDNT_HAPPEN;
@@ -705,7 +710,7 @@ main (int argc, char **argv)
 	/* Python */
 	ret = check_for_python();
 	if (ret != ret_ok) {
-		PRINT_MSG ("ERROR: Couldn't find python.\n");
+		PRINT_MSG ("ERROR: Cherokee-admin requires Python 3.8 or newer at " PATH_PYTHON3 ".\n");
 		exit (EXIT_ERROR);
 	}
 

@@ -26,6 +26,7 @@ import re
 
 import CTK
 import Handler
+from CTK.i18n import _, N_
 import validations
 from CTK.Plugin import instance_plugin
 
@@ -65,7 +66,7 @@ class Plugin_secdownload (Handler.PluginHandler):
         Handler.PluginHandler.AddCommon (self)
 
         secret_id = 'secdownload-secret-' + re.sub(r'[^A-Za-z0-9_-]', '-', key)
-        secret    = CTK.TextCfgPassword ('%s!secret'%(key), False, {'id': secret_id})
+        secret    = CTK.TextCfgPassword (f'{key}!secret', False, {'id': secret_id})
         generate  = CTK.RawHTML ('<button type="button" class="button" onclick="%s">%s</button>'
                                  %(JS_generate (secret_id), _('Generate')))
         secret_box = CTK.Container()
@@ -75,16 +76,16 @@ class Plugin_secdownload (Handler.PluginHandler):
         table = CTK.PropsTable()
         table.Add (_('Secret'),          secret_box,
                    _(NOTE_SECRET))
-        table.Add (_('Previous Secret'), CTK.TextCfgPassword('%s!secret_previous'%(key), True),
+        table.Add (_('Previous Secret'), CTK.TextCfgPassword(f'{key}!secret_previous', True),
                    _(NOTE_SECRET_PREVIOUS))
-        table.Add (_('Max Lifetime'),    CTK.TextCfg('%s!max_lifetime'%(key), True),
+        table.Add (_('Max Lifetime'),    CTK.TextCfg(f'{key}!max_lifetime', True),
                    _(NOTE_MAX_LIFETIME))
 
         submit = CTK.Submitter (URL_APPLY)
         submit += table
 
         # Streaming
-        self += CTK.RawHTML ('<h2>%s</h2>' %(_('Covering Parameters')))
+        self += CTK.RawHTML (f"<h2>{_('Covering Parameters')}</h2>")
         self += CTK.Indenter (submit)
 
         # File
@@ -92,7 +93,7 @@ class Plugin_secdownload (Handler.PluginHandler):
 
         # Publish. An empty secret_previous post removes the optional key
         # through CTK.Config.__setitem__, so it is not validated.
-        VALS = [("%s!secret"%(key),       validations.is_not_empty),
-                ("%s!max_lifetime"%(key), validate_max_lifetime)]
+        VALS = [(f"{key}!secret",       validations.is_not_empty),
+                (f"{key}!max_lifetime", validate_max_lifetime)]
 
-        CTK.publish ('^%s'%(URL_APPLY), CTK.cfg_apply_post, validation=VALS, method="POST")
+        CTK.publish (f'^{URL_APPLY}', CTK.cfg_apply_post, validation=VALS, method="POST")

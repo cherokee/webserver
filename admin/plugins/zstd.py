@@ -24,6 +24,7 @@
 
 import CTK
 import consts
+from CTK.i18n import _, N_
 
 URL_APPLY = '/plugin/zstd/apply'
 HELPS     = [('modules_encoders_zstd', _("Zstandard encoder"))]

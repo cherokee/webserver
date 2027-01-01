@@ -24,6 +24,7 @@
 
 import CTK
 import Handler
+from CTK.i18n import _, N_
 from CTK.Plugin import instance_plugin
 
 URL_APPLY = '/plugin/streaming/apply'
