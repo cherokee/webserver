@@ -132,10 +132,12 @@ The methods a test can override:
   before any test runs. Use `self.Mkdir(www, path)` and
   `self.WriteFile(www, path, mode, content)`. Files are written in
   binary mode. Pass bytes for binary payloads. The runner prepares fixtures
-  once for all iterations. Keep external fixtures alive for the lifetime
-  of the original test object, as in test 193. `Clean()` can run between
-  iterations and is skipped in quiet mode. Honor `self.keep_files` so
-  `-c` preserves those fixtures alongside the shared web root.
+  once, before generating the shared configuration and iterating over
+  tests. Keep external fixtures alive for the lifetime of the original
+  test object, as in test 193. `Clean()` resets per-test response state
+  and runs after each successful iteration only outside quiet mode (`-q`).
+  `-c` preserves the whole temporary test directory (the shared web root
+  and generated configuration) instead of removing it on exit.
 * `Precondition()`: return False to skip the test. Use it when a
   feature is not built in, or when the test only makes sense on a plain
   socket (half-close and EOF checks do not work the same way under TLS).

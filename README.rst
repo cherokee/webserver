@@ -55,7 +55,9 @@ Once cloned, ``cd`` into the resulting source directory and run
     make install
 
 ``./autogen.sh`` accepts the same options as ``./configure`` and runs it
-for you, so you do not need to call both.
+for you, so you do not need to call both. The selected interpreter path
+must not contain whitespace, control characters, double quotes or
+backslashes.
 
 Cherokee-admin and the Cherokee Toolkit (CTK) are installed by default and
 use the selected Python 3.8+ interpreter at runtime. Keep that interpreter

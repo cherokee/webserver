@@ -34,7 +34,13 @@ Admin and CTK
 - Cherokee-admin and CTK are installed by default. Pass
   --disable-admin to omit the interface, CTK, their launchers, private
   sample copies and admin man pages; the server's admin handler remains
-  available.
+  available, and general documentation HTML is still installed.
+- `autogen.sh` accepts both `--with-python=PATH` and `--with-python PATH`,
+  resolves relative paths from the invocation directory and passes the
+  same absolute interpreter to configure. Both scripts search `python3`
+  and `python3.16` down to `python3.8`, and reject interpreter paths
+  containing whitespace, control characters, double quotes or
+  backslashes.
 - The admin test suite runs as part of make check (make -C admin test),
   covering CTK widgets, SCGI requests, form decoding, uploads, routes,
   configuration saves and upgrades, and the Help index.
@@ -45,6 +51,13 @@ Admin and CTK
   the Django application (preferring `python3`, then a versioned
   `python3.*`, then `python`). Python 2 Django projects must configure a
   Python 2 interpreter explicitly after creation.
+- Saving a configuration preserves the file owner and fails with a clear
+  error when the current user cannot preserve ownership; run Admin or
+  `upgrade_config.py` as the file owner or as root. Existing
+  `admin!lang = po_BR` configurations still load the Brazilian Portuguese
+  catalog, now stored and displayed as `pt_BR`.
+- System statistics in Admin tolerate Apple Silicon `system_profiler`
+  output where processor speed and processor count fields are absent.
 
 Compression
 -----------
@@ -189,6 +202,15 @@ Streaming handler
   positive/negative cache and strict demuxer/protocol restrictions.
 - Updated the admin streaming plugin and wizard for the new options,
   defaults and supported extensions.
+
+Acknowledgments
+---------------
+
+- Thank you to Jędrzej Nowak (pigmej) for the original Python 3
+  cherokee-admin and CTK port in pull request #1290
+  (https://github.com/cherokee/webserver/pull/1290), and to Stefan de
+  Konink for the initial migration commit. Their work is the basis of the
+  Python 3.8 port in this release.
 
 Cherokee 1.3.0
 ==============
