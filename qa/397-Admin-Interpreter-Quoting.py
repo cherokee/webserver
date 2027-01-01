@@ -16,8 +16,14 @@ def load_admin_util ():
 
     fake_ctk = types.ModuleType ("CTK")
     fake_ctk.__path__ = []
+    fake_i18n = types.ModuleType ("CTK.i18n")
+    fake_i18n._ = lambda text: text
+    fake_i18n.N_ = lambda text: text
+    fake_ctk.i18n = fake_i18n
     old = sys.modules.get ("CTK")
+    old_i18n = sys.modules.get ("CTK.i18n")
     sys.modules["CTK"] = fake_ctk
+    sys.modules["CTK.i18n"] = fake_i18n
     try:
         spec = importlib.util.spec_from_file_location ("cherokee_admin_util", path)
         mod = importlib.util.module_from_spec (spec)
@@ -28,6 +34,10 @@ def load_admin_util ():
             sys.modules.pop ("CTK", None)
         else:
             sys.modules["CTK"] = old
+        if old_i18n is None:
+            sys.modules.pop ("CTK.i18n", None)
+        else:
+            sys.modules["CTK.i18n"] = old_i18n
 
 
 class Test (TestBase):
