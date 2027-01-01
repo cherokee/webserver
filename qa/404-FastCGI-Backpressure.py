@@ -21,6 +21,12 @@ class Test (TestBase):
 
     def Run (self, host, port):
         payload = (b"0123456789abcdef" * (32 * 1024))
+        # The uploads must stay several times larger than the back end's
+        # receive buffer, or the kernel can queue the whole body while it
+        # sleeps and Cherokee never has to wait; four times leaves room
+        # for parameter and record framing overhead.
+        assert len (payload) >= 4 * RECV_BUFFER, \
+            (len (payload), RECV_BUFFER)
         env_conf = ("vserver!1!rule!2!handler!env!LARGE = " +
                     ("X" * 30000))
 
@@ -59,6 +65,8 @@ class Test (TestBase):
         # forces a partial write of the batch that already contains the
         # terminal empty STDIN record.
         final_payload = (b"final-stdin-" * (48 * 1024))
+        assert len (final_payload) >= 4 * RECV_BUFFER, \
+            (len (final_payload), RECV_BUFFER)
         with run_fcgi ("ok", directory=DIR, check_file=0,
                        read_delay=1.0, recv_buffer=RECV_BUFFER,
                        timeout=20) as (srv, backend):
