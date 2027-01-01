@@ -418,13 +418,10 @@ cherokee_logger_writer_flush (cherokee_logger_writer_t *writer,
 		ssize_t nwr = 0;
 		size_t  buflen = writer->buffer.len;
 
-		/* If there is at least 1 page to write then round
-		 * down the length to speed up write(s).
+		/* Write the whole buffer, so the log only ever ends
+		 * on a line boundary. A short write (e.g. to a pipe)
+		 * leaves the rest in the buffer for the next flush.
 		 */
-		if (buflen > LOGGER_BUF_PAGESIZE) {
-			buflen &= ~LOGGER_BUF_PAGESIZE;
-		}
-
 		do {
 			nwr = write (writer->fd, writer->buffer.buf, buflen);
 		} while (nwr == -1 && errno == EINTR);
