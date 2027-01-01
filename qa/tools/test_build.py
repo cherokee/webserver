@@ -737,6 +737,30 @@ def test_invalid_options():
                      % (" ".join(args), needle, output[-1000:]))
 
 
+def test_epoll_probe():
+    if not sys.platform.startswith("linux"):
+        return
+    compiler = find_compiler([os.environ.get("CC", "cc"), "cc", "clang",
+                              "gcc"])
+    strict_flags = []
+    if compiler:
+        for flag in ("-Werror=implicit-function-declaration",
+                     "-Werror=implicit-int"):
+            if supports_flag(compiler, flag):
+                strict_flags.append(flag)
+    env = {"CFLAGS": " ".join(strict_flags)} if strict_flags else None
+    with tempfile.TemporaryDirectory(prefix="cherokee_build_epoll_") as tmp:
+        builddir = os.path.join(tmp, "build")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, env=env)
+        if "checking for epoll system call... yes" not in output:
+            fail("configure did not detect the epoll system call:\n%s"
+                 % output[-1000:])
+        config = read_config(builddir)
+        if not re.search(r"^#define HAVE_EPOLL 1$", config, re.M):
+            fail("config.h does not define HAVE_EPOLL")
+
+
 def write_fake_openssl(root, with_libs, compiler, ar):
     incdir = os.path.join(root, "include", "openssl")
     libdir = os.path.join(root, "lib")
@@ -1232,6 +1256,7 @@ def main():
         ("configure options", test_configure_options),
         ("beta version", test_beta_version),
         ("invalid options", test_invalid_options),
+        ("epoll probe", test_epoll_probe),
         ("openssl probe", test_openssl_probe),
         ("ffmpeg probe", test_ffmpeg_probe),
         ("zlib probe", test_zlib_probe),

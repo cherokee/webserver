@@ -361,6 +361,7 @@ if test "x$have_epoll_include" = "xyes" && test "x$wants_epoll" = "xyes"; then
 
      AC_RUN_IFELSE([AC_LANG_SOURCE([
 		#include <stdint.h>
+		#include <stdlib.h>
 		#include <sys/param.h>
 		#include <sys/types.h>
 		#include <sys/syscall.h>
@@ -394,6 +395,7 @@ if test "x$have_port_include" = "xyes"; then
 
      AC_RUN_IFELSE([AC_LANG_SOURCE([
 		#include <stdint.h>
+		#include <stdlib.h>
 		#include <unistd.h>
 		#include <port.h>
 
@@ -755,8 +757,9 @@ AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <unistd.h>
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
-main() { struct stat64 st; off64_t s; if (sizeof(off_t) == sizeof(off64_t)) exit(1); exit((lstat64("/dev/null", &st)==0)?0:1); }]])],[samba_cv_HAVE_OFF64_T=yes],[samba_cv_HAVE_OFF64_T=no],[samba_cv_HAVE_OFF64_T=cross])])
+int main(void) { struct stat64 st; off64_t s; if (sizeof(off_t) == sizeof(off64_t)) exit(1); exit((lstat64("/dev/null", &st)==0)?0:1); }]])],[samba_cv_HAVE_OFF64_T=yes],[samba_cv_HAVE_OFF64_T=no],[samba_cv_HAVE_OFF64_T=cross])])
 if test x"$samba_cv_HAVE_OFF64_T" = x"yes"; then
     AC_DEFINE(HAVE_OFF64_T,1,[Whether off64_t is available])
 fi
