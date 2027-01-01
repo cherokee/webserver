@@ -3,6 +3,14 @@ from fcgi_backend import connect, read_response, status_code, run_fcgi
 
 DIR = "/fcgi404"
 
+# Small enough that the back end's receive queue cannot hold the uploads
+# below, so Cherokee runs out of back-end socket space while the back
+# end sleeps and the write has to be retried after backpressure.  It
+# must not go much lower either: on Linux loopback the MSS is about
+# 64 KB, and a window far below that slows the transfer down to TCP
+# timers (4 KB times the client out; 32 KB is as fast as the default).
+RECV_BUFFER = 65536
+
 
 class Test (TestBase):
     def __init__ (self):
@@ -13,12 +21,18 @@ class Test (TestBase):
 
     def Run (self, host, port):
         payload = (b"0123456789abcdef" * (32 * 1024))
+        # The uploads must stay several times larger than the back end's
+        # receive buffer, or the kernel can queue the whole body while it
+        # sleeps and Cherokee never has to wait; four times leaves room
+        # for parameter and record framing overhead.
+        assert len (payload) >= 4 * RECV_BUFFER, \
+            (len (payload), RECV_BUFFER)
         env_conf = ("vserver!1!rule!2!handler!env!LARGE = " +
                     ("X" * 30000))
 
         with run_fcgi ("ok", directory=DIR, check_file=0,
                        extra_conf=env_conf, read_delay=1.0,
-                       recv_buffer=4096, timeout=20) as (srv, backend):
+                       recv_buffer=RECV_BUFFER, timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
                 head = (b"POST %s/upload HTTP/1.1\r\nHost: localhost\r\n"
@@ -51,8 +65,10 @@ class Test (TestBase):
         # forces a partial write of the batch that already contains the
         # terminal empty STDIN record.
         final_payload = (b"final-stdin-" * (48 * 1024))
+        assert len (final_payload) >= 4 * RECV_BUFFER, \
+            (len (final_payload), RECV_BUFFER)
         with run_fcgi ("ok", directory=DIR, check_file=0,
-                       read_delay=1.0, recv_buffer=4096,
+                       read_delay=1.0, recv_buffer=RECV_BUFFER,
                        timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
