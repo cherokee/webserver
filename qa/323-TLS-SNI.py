@@ -56,6 +56,20 @@ class Test (TestBase):
             finally:
                 s.close ()
 
+            # SNI host names are case-insensitive.
+            s = connect (host, port, sni="SECOND.LOCAL",
+                         max_version=ssl.TLSVersion.TLSv1_2)
+            try:
+                if peer_cert_der (s) != der_second:
+                    return -1
+                if s.cipher()[0] != "ECDHE-RSA-AES256-GCM-SHA384":
+                    return -1
+                reply = http_get (s, "second.local", "/index.html")
+                if b"SNI-SECOND-323" not in reply:
+                    return -1
+            finally:
+                s.close ()
+
             # The default virtual server keeps its own certificate and cipher.
             s = connect (host, port, sni="default.local",
                          max_version=ssl.TLSVersion.TLSv1_2)
