@@ -21,6 +21,7 @@
 #
 
 import copy
+import errno
 import os
 import shutil
 import tempfile
@@ -203,7 +204,14 @@ def _replace_file(path, data, original=None):
                 fd = stream.fileno()
                 current = os.fstat(fd)
                 if (current.st_uid, current.st_gid) != (metadata.st_uid, metadata.st_gid):
-                    os.fchown(fd, metadata.st_uid, metadata.st_gid)
+                    try:
+                        os.fchown(fd, metadata.st_uid, metadata.st_gid)
+                    except OSError as exc:
+                        if exc.errno != errno.EPERM:
+                            raise
+                        raise PermissionError(
+                            _('Could not preserve configuration file ownership: '
+                              'saving requires running as the file owner or root')) from exc
                 # copystat also preserves extended attributes where supported.
                 shutil.copystat(original.name, stream.name)
                 os.utime(stream.name)

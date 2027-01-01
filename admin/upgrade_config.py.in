@@ -52,7 +52,10 @@ def main():
     # Save it
     if updated:
         print("Saving new configuration..", end=' ')
-        cfg.save()
+        try:
+            cfg.save()
+        except OSError as exc:
+            raise SystemExit(f"Could not save {cfg_file}: {exc}") from None
         print("OK")
 
 if __name__ == '__main__':

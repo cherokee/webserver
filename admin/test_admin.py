@@ -212,6 +212,37 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o640)
         self.assertEqual(Path(str(alias) + '.backup').read_bytes(), original)
 
+    def test_save_ownership_error(self):
+        original = b'server!timeout = 15\n'
+        self.path.write_bytes(original)
+        cfg = CTK.Config(str(self.path))
+        cfg['server!timeout'] = '27'
+        config_module = importlib.import_module(CTK.Config.__module__)
+        target = os.stat(self.path)
+        real_fstat = os.fstat
+
+        def mismatched_owner(fd):
+            info = real_fstat(fd)
+            if (info.st_ino, info.st_dev) == (target.st_ino, target.st_dev):
+                return Mock(st_uid=target.st_uid + 1, st_gid=target.st_gid + 1)
+            return info
+
+        with patch.object(config_module.os, 'fstat', mismatched_owner), \
+             patch.object(config_module.os, 'fchown',
+                          side_effect=PermissionError(1, 'Operation not permitted')):
+            with self.assertRaises(PermissionError) as caught:
+                cfg.save()
+        self.assertIn('file owner or root', str(caught.exception))
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertTrue(cfg.has_changed())
+        self.assertFalse(Path(str(self.path) + '.backup').exists())
+        self.assertEqual({p.name for p in Path(self.temp).iterdir()}, {'test.conf'})
+
+        cfg.save()
+        self.assertFalse(cfg.has_changed())
+        self.assertEqual(CTK.Config(str(self.path)).get_val('server!timeout'), '27')
+        self.assertEqual(Path(str(self.path) + '.backup').read_bytes(), original)
+
     def test_configuration_recovery(self):
         import server
         import PageNewConfig
@@ -896,6 +927,61 @@ class AdminTest(unittest.TestCase):
         self.assertEqual(cfg.get_val('vserver!1!rule!10!encoder!gzip'), 'allow')
         self.assertFalse(config_version.config_version_update_cfg(cfg))
         self.assertFalse(cfg.has_changed())
+
+    def test_upgrade_config_cli(self):
+        script = Path(configured.__file__).resolve().parent / 'upgrade_config.py'
+        self.assertTrue(script.is_file())
+
+        def run(*args):
+            return subprocess.run([sys.executable, str(script), *args],
+                                  capture_output=True, text=True, timeout=30)
+
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Usage:', result.stderr)
+        missing = str(Path(self.temp) / 'missing.conf')
+        result = run(missing)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('not found', result.stderr)
+
+        bad = Path(self.temp) / 'bad.conf'
+        bad.write_bytes(b'\xff\xfe')
+        result = run(str(bad))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('UTF-8', result.stderr)
+
+        bad.write_text('not a valid line\n', encoding='utf-8')
+        result = run(str(bad))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('syntax', result.stderr)
+
+        bad.write_text('config!version = abc\n', encoding='utf-8')
+        result = run(str(bad))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Invalid configuration version', result.stderr)
+
+        original = b'config!version = 001000007\nvserver!1!rule!10!encoder!gzip = 1\n'
+        self.path.write_bytes(original)
+        result = run(str(self.path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Upgraded', result.stdout)
+        self.assertEqual(Path(str(self.path) + '.backup').read_bytes(), original)
+        upgraded = self.path.read_bytes()
+        self.assertIn(b'gzip = allow', upgraded)
+        result = run(str(self.path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Not upgraded', result.stdout)
+        self.assertEqual(self.path.read_bytes(), upgraded)
+
+        old_version = b'config!version = 001000007\nvserver!1!rule!10!encoder!gzip = 1\n'
+        self.path.write_bytes(old_version)
+        out = io.StringIO()
+        with patch.object(CTK.Config, 'save', side_effect=OSError('disk full')), \
+             patch.object(sys, 'argv', [str(script), str(self.path)]), redirect_stdout(out):
+            with self.assertRaises(SystemExit) as caught:
+                runpy.run_path(str(script), run_name='__main__')
+        self.assertIn('Could not save', str(caught.exception))
+        self.assertIn('disk full', str(caught.exception))
 
     def test_manual_index(self):
         import PageHelp

@@ -26,7 +26,9 @@ reload the Admin page to retry.
 Saving creates a `.backup` file beside the selected configuration and
 atomically replaces the active file. The configuration and its directory
 must be writable. When the path is a symbolic link, the link is kept
-and the directory containing its target must also be writable.
+and the directory containing its target must also be writable. Ownership
+is preserved: run Admin or the upgrade tool as the configuration file's
+owner, or as root, when the new file would otherwise change owner.
 
 For an installation under `/usr`, run
 
