@@ -25,8 +25,6 @@
 #include "common-internal.h"
 #include "match.h"
 
-#include <ctype.h>
-
 static ret_t
 wildcard_match (const char *pattern, const char *text, cherokee_boolean_t nocase)
 {
@@ -50,7 +48,8 @@ wildcard_match (const char *pattern, const char *text, cherokee_boolean_t nocase
 
 		default:
 			if ((*text == ch) ||
-			    (nocase && (tolower ((unsigned char) *text) == tolower ((unsigned char) ch)))) {
+			    (nocase && (cherokee_ascii_tolower ((unsigned char) *text) ==
+			                cherokee_ascii_tolower ((unsigned char) ch)))) {
 				if (*text) text++;
 				break;
 			}

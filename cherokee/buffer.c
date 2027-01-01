@@ -1012,6 +1012,8 @@ cherokee_buffer_cmp (cherokee_buffer_t *buf, char *txt, cuint_t txt_len)
 cint_t
 cherokee_buffer_case_cmp_buf (cherokee_buffer_t *A, cherokee_buffer_t *B)
 {
+	cuint_t i;
+
 	if (A->len > B->len)
 		return A->len - B->len;
 	else if (B->len > A->len)
@@ -1020,7 +1022,17 @@ cherokee_buffer_case_cmp_buf (cherokee_buffer_t *A, cherokee_buffer_t *B)
 	if (B->len == 0)
 		return 0;
 
-	return strncasecmp (A->buf, B->buf, B->len);
+	for (i = 0; i < B->len; i++) {
+		int ca = cherokee_ascii_tolower ((unsigned char) A->buf[i]);
+		int cb = cherokee_ascii_tolower ((unsigned char) B->buf[i]);
+
+		if (ca != cb)
+			return ca - cb;
+		if (ca == '\0')
+			break;
+	}
+
+	return 0;
 }
 
 cint_t
