@@ -689,6 +689,37 @@ class AdminTest(unittest.TestCase):
                     match = re.fullmatch(pattern, path)
                     self.assertEqual(template.replace('$1', match[1]), '/share' + path)
 
+    def test_django_wizard_interpreter(self):
+        import util
+        django = CTK.load_module('django', 'wizards')
+        self.assertIsNotNone(django)
+
+        python_bin, python_bin_q = django.django_python()
+        self.assertTrue(Path(python_bin).name.startswith('python3'))
+        self.assertEqual(python_bin_q, util.quote_command_arg(python_bin))
+        self.assertEqual(util.parse_command_line(python_bin_q), [python_bin])
+
+        django_dir = Path(self.temp) / 'django'
+        django_dir.mkdir()
+        manage = django_dir / 'manage.py'
+        manage.write_text('', encoding='utf-8')
+        CTK.cfg.file = str(self.path)
+        CTK.cfg['vserver!10!nick'] = 'default'
+        CTK.cfg['tmp!wizard!django!vsrv_num'] = '10'
+        CTK.cfg['tmp!wizard!django!webdir'] = '/project'
+        CTK.cfg['tmp!wizard!django!django_dir'] = str(django_dir)
+        with patch.object(django, 'path_find_binary', return_value='/opt/py 3/python3') as finder, \
+             patch.object(django, 'cfg_source_get_next', return_value=(1, 'source!1')), \
+             patch.object(django, 'cfg_source_find_free_port', return_value=8123), \
+             patch.object(__import__('Cherokee').support, 'has_plugin', return_value=True):
+            django.Commit().Commit_Rule()
+        finder.assert_called_once_with(['python3', 'python3.*', 'python'], default='python3')
+        interpreter = CTK.cfg.get_val('source!1!interpreter')
+        self.assertTrue(interpreter.startswith("'/opt/py 3/python3' "))
+        self.assertEqual(util.parse_command_line(interpreter), [
+            '/opt/py 3/python3', str(manage), 'runfcgi', 'protocol=scgi',
+            'host=127.0.0.1', 'port=8123'])
+
     def test_streaming_settings(self):
         CTK.cfg['vserver!10!nick'] = 'default'
         form = urlencode({'tmp!wizard!streaming!vsrv_num': '10', 'final': '1'})

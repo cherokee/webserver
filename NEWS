@@ -41,6 +41,10 @@ Admin and CTK
 - Admin translations default on when admin is enabled. If msgfmt is
   missing, configure now warns and disables NLS unless --enable-nls was
   requested explicitly.
+- The Django wizard now generates `python3` interpreter commands for
+  the Django application (preferring `python3`, then a versioned
+  `python3.*`, then `python`). Python 2 Django projects must configure a
+  Python 2 interpreter explicitly after creation.
 
 Compression
 -----------

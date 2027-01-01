@@ -88,6 +88,12 @@ CONFIG_DIR = SOURCE + """
 %(rule_pre)s!handler!balancer!source!1 = %(src_num)d
 """
 
+def django_python ():
+    """Select the Python 3 interpreter used by the generated Django source."""
+    python_bin = path_find_binary (['python3', 'python3.*', 'python'], default='python3')
+    return python_bin, quote_command_arg(python_bin)
+
+
 class Commit:
     def Commit_VServer (self):
         # Create the new Virtual Server
@@ -107,8 +113,7 @@ class Commit:
         # Analize Django config file
         media_web_dir = django_figure_media_prefix (django_dir)
 
-        python_bin = path_find_binary (['python3', 'python3.*', 'python'], default="python3")
-        python_bin_q = quote_command_arg(python_bin)
+        python_bin, python_bin_q = django_python()
         django_manage_q = quote_command_arg(os.path.join(django_dir, 'manage.py'))
 
         # Add the new rules
@@ -140,8 +145,7 @@ class Commit:
         src_port = cfg_source_find_free_port ()
         src_num, src_pre  = cfg_source_get_next ()
 
-        python_bin = path_find_binary (['python3', 'python3.*', 'python'], default="python3")
-        python_bin_q = quote_command_arg(python_bin)
+        python_bin, python_bin_q = django_python()
         django_manage_q = quote_command_arg(os.path.join(django_dir, 'manage.py'))
 
         # Add the new rules
