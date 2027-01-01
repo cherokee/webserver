@@ -116,7 +116,8 @@ class System_stats__Darwin (Thread, System_stats):
 
         assert self.vm_stat_fd.stdout is not None
         line = self.vm_stat_fd.stdout.readline()
-        self._page_size = int (re.findall("page size of (\\d+) bytes", line)[0])
+        page_sizes = re.findall("page size of (\\d+) bytes", line)
+        self._page_size = int (page_sizes[0]) if page_sizes else 4096
 
         first_line = self.vm_stat_fd.stdout.readline()
         if 'comprs' in first_line:
@@ -150,15 +151,14 @@ class System_stats__Darwin (Thread, System_stats):
     def _read_profiler (self):
         ret = popen.popen_sync ("/usr/sbin/system_profiler SPHardwareDataType")
 
-        # Processor Speed
-        self.cpu.speed = re.findall (r'Processor Speed: (.*?)\n', ret['stdout'], re.I)[0]
+        # Processor Speed (absent on Apple Silicon)
+        tmp = re.findall (r'Processor Speed: (.*?)\n', ret['stdout'], re.I)
+        self.cpu.speed = tmp[0].strip() if tmp else ''
 
-        # Number of Processors
-        tmp = re.findall (r'Number of Processors: (\d+)', ret['stdout'], re.I)
-        if tmp:
-            self.cpu.num = tmp[0]
-        else:
-            self.cpu.num = re.findall (r'Number of CPUs: (\d+)', ret['stdout'], re.I)[0]
+        # Number of Processors (Apple Silicon reports neither field)
+        tmp = (re.findall (r'Number of Processors: (\d+)', ret['stdout'], re.I) or
+               re.findall (r'Number of CPUs: (\d+)', ret['stdout'], re.I))
+        self.cpu.num = tmp[0] if tmp else ''
 
         # Number of cores
         tmp = re.findall (r'Total Number of Cores: (\d+)', ret['stdout'], re.I)

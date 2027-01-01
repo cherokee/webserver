@@ -299,6 +299,31 @@ class AdminTest(unittest.TestCase):
                 self.assertEqual(stats.cpu.num, expected)
                 self.assertTrue(SystemStatsWidgets.CPU_Info().Render().html)
 
+    def test_darwin_cpu_profiler(self):
+        import SystemStats
+        import SystemStatsWidgets
+        samples = [
+            ("apple", "Hardware Overview:\n\n"
+             "      Chip: Apple M3 Pro\n"
+             "      Total Number of Cores: 14 (10 performance and 4 efficiency)\n",
+             '', '', '14'),
+            ("intel", "Hardware Overview:\n\n"
+             "      Processor Speed: 2.6 GHz\n"
+             "      Number of Processors: 1\n"
+             "      Total Number of Cores: 4\n",
+             '2.6 GHz', '1', '4'),
+            ("empty", '', '', '', '1'),
+        ]
+        for name, output, speed, num, cores in samples:
+            with self.subTest(sample=name):
+                stats = SystemStats.System_stats()
+                with patch.object(popen, 'popen_sync', return_value={'stdout': output}):
+                    SystemStats.System_stats__Darwin._read_profiler(stats)
+                self.assertEqual(stats.cpu.speed, speed)
+                self.assertEqual(stats.cpu.num, num)
+                self.assertEqual(stats.cpu.cores, cores)
+                self.assertTrue(SystemStatsWidgets.CPU_Info().Render().html)
+
     def test_save_during_reorder(self):
         import PageVServers
         cfg = CTK.cfg
