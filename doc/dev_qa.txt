@@ -357,7 +357,11 @@ chunked POST, fragmented chunks, decoded STDIN, `SCRIPT_FILENAME`),
 response completion and keep-alive after `END_REQUEST`, premature EOF,
 body length mismatches, header parser hardening, backend write
 backpressure, oversized environment parameters and (under `test-ssl`)
-FastCGI over a verified upstream TLS source.
+FastCGI over a verified upstream TLS source.  The backpressure test
+(`404`) relies on the back end's `recv_buffer` staying in a narrow band:
+64 KB is small next to its uploads, so the socket fills while the back
+end sleeps, while buffers far below that starve the TCP window (the
+Linux loopback MSS is about 64 KB) and stall the upload on TCP timers.
 
 The request-path regression tests at the end of the range cover
 malformed Digest headers that must terminate the parser (`351`), a

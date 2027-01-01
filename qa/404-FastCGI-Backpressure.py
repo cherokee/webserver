@@ -3,6 +3,14 @@ from fcgi_backend import connect, read_response, status_code, run_fcgi
 
 DIR = "/fcgi404"
 
+# Small enough that the back end's receive queue cannot hold the uploads
+# below, so Cherokee runs out of back-end socket space while the back
+# end sleeps and the write has to be retried after backpressure.  It
+# must not go much lower either: on Linux loopback the MSS is about
+# 64 KB, and a window far below that slows the transfer down to TCP
+# timers (4 KB times the client out; 32 KB is as fast as the default).
+RECV_BUFFER = 65536
+
 
 class Test (TestBase):
     def __init__ (self):
@@ -18,7 +26,7 @@ class Test (TestBase):
 
         with run_fcgi ("ok", directory=DIR, check_file=0,
                        extra_conf=env_conf, read_delay=1.0,
-                       recv_buffer=65536, timeout=20) as (srv, backend):
+                       recv_buffer=RECV_BUFFER, timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
                 head = (b"POST %s/upload HTTP/1.1\r\nHost: localhost\r\n"
@@ -52,7 +60,7 @@ class Test (TestBase):
         # terminal empty STDIN record.
         final_payload = (b"final-stdin-" * (48 * 1024))
         with run_fcgi ("ok", directory=DIR, check_file=0,
-                       read_delay=1.0, recv_buffer=65536,
+                       read_delay=1.0, recv_buffer=RECV_BUFFER,
                        timeout=20) as (srv, backend):
             sock = connect (srv.port, timeout=15.0)
             try:
