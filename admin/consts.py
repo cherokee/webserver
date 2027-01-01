@@ -34,7 +34,7 @@ AVAILABLE_LANGUAGES = [
     ('nl',           N_('Dutch')),
     ('pl',           N_('Polish')),
     ('sv_SE',        N_('Swedish')),
-    ('po_BR',        N_('Brazilian Portuguese')),
+    ('pt_BR',        N_('Brazilian Portuguese')),
     ('zh_CN',        N_('Chinese Simplified')),
     ('ca',           N_('Catalan')),
     ('gl',           N_('Galician'))

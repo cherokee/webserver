@@ -324,6 +324,39 @@ class AdminTest(unittest.TestCase):
                 self.assertEqual(stats.cpu.cores, cores)
                 self.assertTrue(SystemStatsWidgets.CPU_Info().Render().html)
 
+    def test_language_selection(self):
+        import PageIndex
+        import consts
+        self.assertIn('pt_BR', [code for code, _title in consts.AVAILABLE_LANGUAGES])
+        self.assertNotIn('po_BR', [code for code, _title in consts.AVAILABLE_LANGUAGES])
+
+        locale = Path(self.temp) / 'locale'
+        for code in ('pt_BR', 'en'):
+            catalog = locale / code / 'LC_MESSAGES'
+            catalog.mkdir(parents=True)
+            (catalog / 'cherokee.mo').write_bytes(b'')
+
+        with patch.object(PageIndex, 'LOCALEDIR', str(locale)), \
+             patch.object(PageIndex.CTK.i18n, 'active_lang', 'po_BR'):
+            html = PageIndex.LanguageSelector().Render().html
+        self.assertIn('<option value="pt_BR" selected="true"', html)
+        self.assertNotIn('po_BR', html)
+
+        with patch.object(PageIndex, 'LOCALEDIR', str(locale)), \
+             patch.object(PageIndex.CTK.i18n, 'active_lang', 'en_US.UTF-8'):
+            html = PageIndex.LanguageSelector().Render().html
+        self.assertIn('<option value="en" selected="true"', html)
+
+        with patch.object(PageIndex, 'LOCALEDIR', str(locale)), \
+             patch.object(PageIndex.CTK.i18n, 'install_translation') as install:
+            for code in ('po_BR', 'pt_BR'):
+                with self.subTest(code=code):
+                    self.assertTrue(PageIndex.language_set(code))
+                    install.assert_called_with('cherokee', str(locale), ['pt_BR'])
+            CTK.cfg['admin!lang'] = 'po_BR'
+            self.assertTrue(PageIndex.language_set(CTK.cfg.get_val('admin!lang')))
+            install.assert_called_with('cherokee', str(locale), ['pt_BR'])
+
     def test_save_during_reorder(self):
         import PageVServers
         cfg = CTK.cfg

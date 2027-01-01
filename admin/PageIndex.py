@@ -153,9 +153,16 @@ class MemoryInfo (CTK.Box):
         self += table
 
 
+def language_code (lang):
+    # Normalize locale names such as en_US.UTF-8 and the legacy po_BR code.
+    if not lang:
+        return ''
+    lang = lang.split('.', 1)[0].split('@', 1)[0].replace('-', '_')
+    return 'pt_BR' if lang == 'po_BR' else lang
+
 def language_set (langs):
     # Older configurations stored the wrong locale for Brazilian Portuguese.
-    language = 'pt_BR' if langs == 'po_BR' else langs
+    language = language_code(langs)
     try:
         CTK.i18n.install_translation('cherokee', LOCALEDIR, [language])
     except OSError:
@@ -170,7 +177,7 @@ def Lang_Apply():
 
     if not language_set(lang):
         return {'ret': 'error', 'errors': {'lang': _('Translation unavailable')}}
-    CTK.cfg['admin!lang'] = lang
+    CTK.cfg['admin!lang'] = language_code(lang)
 
     return {'ret': 'ok', 'redirect': '/'}
 
@@ -184,9 +191,16 @@ class LanguageSelector (CTK.Box):
             return
         languages = [('', _('Choose'))] + trans_options(available)
 
+        selected = language_code(CTK.i18n.active_lang)
+        codes = [code for code, _title in available]
+        if selected not in codes:
+            primary = selected.split('_', 1)[0]
+            if primary in codes:
+                selected = primary
+
         submit = CTK.Submitter('/lang/apply')
         submit.id = 'language-list'
-        submit += CTK.Combobox ({'name': 'lang', 'selected': CTK.i18n.active_lang}, languages)
+        submit += CTK.Combobox ({'name': 'lang', 'selected': selected}, languages)
 
         self += CTK.RawHTML(f"{_('Language')}: ")
         self += submit
