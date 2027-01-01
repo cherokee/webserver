@@ -35,10 +35,13 @@ Run `make -C admin test` to check the interface without installing it.
 The tests load pages, plugins and wizards using the build directory's
 `configured.py`. They exercise CTK widgets, SCGI requests and responses,
 form decoding, streamed uploads, interrupted downloads, route selection,
-concurrent edits, failed saves, configuration recovery and upgrades,
-and the Help index. They use local sockets and temporary files.
-The desktop launcher tests use an unprivileged local child and simulate
-the authorization delay and browser launch.
+concurrent edits, failed saves and ownership errors, configuration
+recovery and upgrades, language selection, profiler parsing, Python 3.8
+user switching, startup configuration saves, generated script shebangs,
+the `upgrade_config.py` and `CTK-run` CLI tools, and the Help index. The
+launcher tests cover desktop paths, the authorization delay, browser
+launch, `--help` and missing-admin errors. They use local sockets and
+temporary files.
 
 To run the bench on its own from the QA build directory:
 
@@ -612,9 +615,23 @@ short tool self-tests `qa/tools/test_stability.py` and
 runs them too). Tool self-tests belong under `qa/tools/` rather than in
 the numbered functional bench. The build-system self-test runs
 out-of-tree configure probes in temporary directories and checks option
-handling, beta version generation, static-module selection and
-compilation of the public headers; it copies an in-tree configured
-source to a temporary source tree when needed.
+handling, beta version generation, static-module selection, public
+headers, `autogen.sh` interpreter forwarding, Python version discovery
+and path diagnostics, NLS/msgfmt behavior, and Admin install gating with
+and without `--disable-admin`; it copies an in-tree configured source to
+a temporary source tree when needed.
+
+`qa/tools/test_admin_e2e.py` is an opt-in installed Admin end-to-end
+check, kept out of `make check` because it builds the server twice. It
+configures and installs Cherokee with and without Admin in temporary
+out-of-tree builds, validates the installed Admin files, shebangs and
+omitted paths, and requests the UI from the installed `cherokee-admin`
+front end:
+
+----
+cd qa
+./tools/test_admin_e2e.py
+----
 
 [[compress_bench]]
 == Compression benchmark

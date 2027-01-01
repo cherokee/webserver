@@ -906,6 +906,181 @@ def test_python_selection():
                  % (match.group(1) if match else None))
 
 
+def _active_makefile_lines(builddir, name):
+    path = os.path.join(builddir, name)
+    if not os.path.exists(path):
+        fail("generated Makefile is missing: %s" % name)
+    with open(path, encoding="utf-8") as fh:
+        return [line for line in fh.read().splitlines()
+                if not line.lstrip().startswith("#")]
+
+
+def _makefile_vars(builddir, name):
+    path = os.path.join(builddir, name)
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    values = {}
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if not line or line.lstrip().startswith("#") or line.startswith("\t"):
+            continue
+        logical = line
+        while logical.rstrip().endswith("\\"):
+            logical = logical.rstrip()[:-1] + " "
+            if i >= len(lines):
+                break
+            extra = lines[i]
+            i += 1
+            if extra.lstrip().startswith("#"):
+                continue
+            logical += extra
+        match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.*)$",
+                         logical)
+        if match:
+            values[match.group(1)] = match.group(2).strip()
+    return values
+
+
+def _makefile_var(builddir, name, var):
+    values = _makefile_vars(builddir, name)
+
+    def expand(value, depth=0):
+        if depth > 20:
+            return value
+        return re.sub(
+            r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)",
+            lambda m: expand(values.get(m.group(1), ""), depth + 1),
+            value)
+
+    return expand(values.get(var, "")).split()
+
+
+def _contains_line(lines, needle):
+    return any(needle in line for line in lines)
+
+
+def test_admin_install_options():
+    with tempfile.TemporaryDirectory(prefix="cherokee_admin_opt_") as tmp:
+        builddir = os.path.join(tmp, "default")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir)
+        config = read_config(builddir)
+        match = re.search(r'^#define PATH_PYTHON3 "([^"]*)"', config, re.M)
+        if not match:
+            fail("PATH_PYTHON3 is missing from config.h")
+        if not os.path.isabs(match.group(1)):
+            fail("PATH_PYTHON3 is not absolute: %s" % match.group(1))
+        if "Admin support         yes" not in output:
+            fail("configure summary does not report Admin support enabled")
+        status = open(os.path.join(builddir, "config.status"),
+                      encoding="utf-8").read()
+        if 'S["INSTALL_ADMIN_TRUE"]=""' not in status:
+            fail("INSTALL_ADMIN is not true in config.status")
+        man_pages = _makefile_var(builddir, "Makefile", "man_MANS")
+        if "cherokee-admin.1" not in man_pages:
+            fail("default build does not install admin man pages")
+        bin_scripts = _makefile_var(builddir, "cherokee/Makefile", "bin_SCRIPTS")
+        for script in ("cherokee-admin-launcher", "cherokee-macos-askpass"):
+            if script not in bin_scripts:
+                fail("default build does not install %s" % script)
+        sbin_programs = _makefile_var(builddir, "cherokee/Makefile", "sbin_PROGRAMS")
+        if not any(p.startswith("cherokee-admin") for p in sbin_programs):
+            fail("default build does not build cherokee-admin")
+        if _makefile_var(builddir, "admin/Makefile", "adminpy_SCRIPTS") != [
+                "server.py", "upgrade_config.py"]:
+            fail("default admin/Makefile does not install admin scripts")
+        if not _makefile_var(builddir, "admin/Makefile", "adminpy_DATA"):
+            fail("default admin/Makefile does not install admin data")
+        if "plugins" not in _makefile_var(builddir, "admin/Makefile", "SUBDIRS"):
+            fail("default admin/Makefile does not enter Admin subdirs")
+        public_header = open(os.path.join(builddir, "cherokee", "cherokee-config.h"),
+                             encoding="utf-8").read()
+        public = public_header
+        for forbidden in ("PATH_PYTHON2", "PATH_PYTHON3", match.group(1)):
+            if forbidden in public:
+                fail("public cherokee-config.h exposes interpreter info %r"
+                     % forbidden)
+
+        builddir = os.path.join(tmp, "noadmin")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--disable-admin"])
+        if "Admin support         no" not in output:
+            fail("configure summary does not report Admin support disabled")
+        status = open(os.path.join(builddir, "config.status"),
+                      encoding="utf-8").read()
+        if 'S["INSTALL_ADMIN_FALSE"]=""' not in status:
+            fail("INSTALL_ADMIN is not false in config.status")
+        man_pages = _makefile_var(builddir, "Makefile", "man_MANS")
+        if any("admin" in page for page in man_pages):
+            fail("--disable-admin still installs admin man pages: %r" % man_pages)
+        bin_scripts = _makefile_var(builddir, "cherokee/Makefile", "bin_SCRIPTS")
+        for script in ("cherokee-admin-launcher", "cherokee-macos-askpass"):
+            if script in bin_scripts:
+                fail("--disable-admin still installs %s" % script)
+        sbin_programs = _makefile_var(builddir, "cherokee/Makefile", "sbin_PROGRAMS")
+        if any(p.startswith("cherokee-admin") for p in sbin_programs):
+            fail("--disable-admin still builds cherokee-admin")
+        for var in ("adminpy_SCRIPTS", "adminpy_DATA", "adminhelp_DATA"):
+            if _makefile_var(builddir, "admin/Makefile", var):
+                fail("--disable-admin admin/Makefile still sets %s" % var)
+        if _makefile_var(builddir, "admin/Makefile", "SUBDIRS"):
+            fail("--disable-admin still enters Admin subdirs")
+        cherokee = _active_makefile_lines(builddir, "cherokee/Makefile")
+        handler = _makefile_var(builddir, "cherokee/Makefile", "handler_admin")
+        if "handler_admin.c" not in handler:
+            fail("--disable-admin dropped the handler_admin plugin")
+        if not _contains_line(cherokee, "libplugin_admin_la_SOURCES = $(handler_admin)"):
+            fail("--disable-admin dropped the handler_admin plugin target")
+        dist = _makefile_var(builddir, "cherokee/Makefile", "EXTRA_DIST")
+        admin_dist = _makefile_var(builddir, "admin/Makefile", "EXTRA_DIST")
+        for name, values in (("cherokee-admin-launcher.in", dist),
+                             ("server.py.in", admin_dist),
+                             ("upgrade_config.py.in", admin_dist)):
+            if name not in values:
+                fail("--disable-admin dist loses %s" % name)
+
+
+def test_nls_options():
+    nls_base = [arg for arg in BASE_CONFIGURE_ARGS if arg != "--disable-nls"]
+    no_msgfmt = {"ac_cv_prog_HAVE_MSGFMT": "no"}
+    with tempfile.TemporaryDirectory(prefix="cherokee_nls_") as tmp:
+        builddir = os.path.join(tmp, "missing")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, env=no_msgfmt, base_args=nls_base)
+        if "msgfmt not found; disabling NLS" not in output:
+            fail("missing msgfmt did not warn and disable NLS:\n%s"
+                 % output[-1000:])
+        if "NLS support           no" not in output:
+            fail("missing msgfmt did not disable NLS in summary")
+
+        builddir = os.path.join(tmp, "explicit")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--enable-nls"],
+                                  expect_success=False, env=no_msgfmt,
+                                  base_args=nls_base)
+        if "msgfmt not found" not in output:
+            fail("explicit --enable-nls without msgfmt did not fail:\n%s"
+                 % output[-1000:])
+
+        builddir = os.path.join(tmp, "noadmin")
+        os.makedirs(builddir)
+        _, output = run_configure(builddir, ["--disable-admin"],
+                                  env=no_msgfmt, base_args=nls_base)
+        if "NLS support           no" not in output:
+            fail("--disable-admin default NLS is not disabled")
+
+        if shutil.which("msgfmt"):
+            builddir = os.path.join(tmp, "noadmin_explicit")
+            os.makedirs(builddir)
+            _, output = run_configure(builddir,
+                                      ["--disable-admin", "--enable-nls"],
+                                      base_args=nls_base)
+            if "NLS support           yes" not in output:
+                fail("--disable-admin --enable-nls did not enable NLS")
+
+
 def write_fake_openssl(root, with_libs, compiler, ar):
     incdir = os.path.join(root, "include", "openssl")
     libdir = os.path.join(root, "lib")
@@ -1336,7 +1511,7 @@ def test_public_headers():
                         os.path.join(incdir, "cherokee-config.h"))
         pub_text = open(public_config, "r", encoding="utf-8").read()
         for forbidden in ("SIZEOF_", "TMPDIR", "CHEROKEE_CONFIG_ARGS",
-                          "PATH_PYTHON2"):
+                          "PATH_PYTHON2", "PATH_PYTHON3"):
             if forbidden in pub_text:
                 fail("public cherokee-config.h contains %s" % forbidden)
         if re.search(r"@[A-Za-z0-9_]+@", pub_text):
@@ -1403,6 +1578,8 @@ def main():
         ("invalid options", test_invalid_options),
         ("autogen interpreter", test_autogen_interpreter),
         ("python selection", test_python_selection),
+        ("admin install options", test_admin_install_options),
+        ("NLS options", test_nls_options),
         ("openssl probe", test_openssl_probe),
         ("ffmpeg probe", test_ffmpeg_probe),
         ("zlib probe", test_zlib_probe),

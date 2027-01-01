@@ -590,6 +590,80 @@ class AdminTest(unittest.TestCase):
             subprocess.run([sys.executable, '-IBS', '-c', probe,
                             root / 'CTK', root / 'tests' / script], check=True)
 
+    def test_launcher_help_and_missing_admin(self):
+        launcher = ADMIN.parent / 'cherokee' / 'cherokee-admin-launcher.in'
+        with patch.object(sys, 'argv', [str(launcher), '--help']), \
+             patch('subprocess.call') as call:
+            with self.assertRaises(SystemExit):
+                runpy.run_path(str(launcher), run_name='__main__')
+        call.assert_called_once()
+        self.assertTrue(call.call_args.args[0][0].endswith('cherokee-admin'))
+        self.assertEqual(call.call_args.args[0][1], '--help')
+
+        main = runpy.run_path(str(launcher))['main']
+        ns = main.__globals__
+        report = Mock()
+        with patch.dict(ns, {'find_cherokee_admin': lambda: True,
+                              'report_error': report}):
+            self.assertEqual(main(), 1)
+        report.assert_called_once()
+        self.assertIn('Could not find cherokee-admin', report.call_args.args[0])
+
+    def test_ctk_run_cli(self):
+        generated = Path(configured.__file__).resolve().parent
+        script = generated / 'CTK' / 'CTK-run'
+        self.assertTrue(script.is_file())
+
+        def run(*args):
+            return subprocess.run([sys.executable, str(script), *args],
+                                  capture_output=True, text=True, timeout=30)
+
+        result = run('--help')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('SCGI_PORT', result.stdout)
+        missing = str(Path(self.temp) / 'missing.py')
+        result = run(missing)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No such application', result.stderr)
+        app = Path(self.temp) / 'app.py'
+        app.write_text('', encoding='utf-8')
+        result = run('-s', '0', str(app))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('between 1 and 65535', result.stderr)
+
+        captured = {}
+        class FakeServer:
+            def __init__(self, command, env=None):
+                captured['command'] = command
+                captured['env'] = env
+                captured['config'] = Path(command[2]).read_text(encoding='utf-8')
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def terminate(self):
+                pass
+            def wait(self):
+                return 0
+
+        ctk_run = runpy.run_path(str(script))
+        root = Path(self.temp) / 'ctk'
+        root.mkdir()
+        with patch.object(sys, 'argv', [str(script), '-d', str(root),
+                                        '-s', '8125', str(app)]), \
+             patch('subprocess.Popen', FakeServer), patch('signal.signal'):
+            self.assertEqual(ctk_run['main'](), 0)
+        self.assertTrue(captured['command'][0].endswith('/cherokee'))
+        self.assertEqual(captured['command'][1], '-C')
+        self.assertIn('source!1!host = 127.0.0.1:8125', captured['config'])
+        self.assertIn(f'vserver!10!document_root = {root}', captured['config'])
+        self.assertIn(str(root), captured['env']['PYTHONPATH'].split(os.pathsep))
+        interpreter = [line for line in captured['config'].splitlines()
+                       if line.startswith('source!1!interpreter = ')][0]
+        argv = __import__('util').parse_command_line(
+            interpreter.split(' = ', 1)[1])
+        self.assertEqual(argv[:2], [sys.executable, str(app)])
+
     def test_desktop_paths(self):
         root = Path(os.path.realpath(self.temp))
         binary = root / 'custom-sbin' / 'cherokee-admin'
@@ -1079,10 +1153,14 @@ class AdminTest(unittest.TestCase):
     def test_upgrade_config_cli(self):
         script = Path(configured.__file__).resolve().parent / 'upgrade_config.py'
         self.assertTrue(script.is_file())
+        env = dict(os.environ)
+        env['PYTHONPATH'] = os.pathsep.join(
+            filter(None, (str(ADMIN / 'CTK'), str(ADMIN), env.get('PYTHONPATH'))))
 
         def run(*args):
             return subprocess.run([sys.executable, str(script), *args],
-                                  capture_output=True, text=True, timeout=30)
+                                  capture_output=True, text=True, timeout=30,
+                                  env=env)
 
         result = run()
         self.assertNotEqual(result.returncode, 0)
