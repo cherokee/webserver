@@ -160,6 +160,13 @@ update_guts (void)
 	cherokee_gmtime    ((const time_t *)&cherokee_bogonow_now, &cherokee_bogonow_tmgmt);
 	cherokee_localtime ((const time_t *)&cherokee_bogonow_now, &cherokee_bogonow_tmloc);
 
+#ifdef HAVE_STRUCT_TM_GMTOFF
+	/* Follow changes of the local offset, such as daylight
+	 * saving time, instead of keeping the one from start-up.
+	 */
+	cherokee_bogonow_tzloc = cherokee_bogonow_tmloc.tm_gmtoff / 60;
+#endif
+
 	/* Regenerate the GMT string */
 	cherokee_buffer_clean (&cherokee_bogonow_strgmt);
 	len = cherokee_dtm_gmttm2str (cherokee_bogonow_strgmt.buf,
