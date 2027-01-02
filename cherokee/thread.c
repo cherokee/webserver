@@ -990,6 +990,7 @@ process_active_connections (cherokee_thread_t *thd)
 		case phase_setup_connection: {
 			cherokee_rule_list_t *rules;
 			cherokee_boolean_t    is_userdir;
+			cherokee_buffer_t    *auth_realm;
 
 			/* Turn the connection in write mode
 			 */
@@ -1036,7 +1037,17 @@ process_active_connections (cherokee_thread_t *thd)
 			TRACE (ENTRIES, "Setup connection begins: request=\"%s\"\n", conn->request.buf);
 			TRACE_CONN(conn);
 
+			/* Keep the realm of the original request across an
+			 * internal error redirection, so the 401 response
+			 * still carries the WWW-Authenticate challenge.
+			 */
+			auth_realm = NULL;
+			if (conn->error_internal_code == http_unauthorized) {
+				auth_realm = conn->config_entry.auth_realm;
+			}
+
 			cherokee_config_entry_ref_clean (&conn->config_entry);
+			conn->config_entry.auth_realm = auth_realm;
 
 			/* Choose the virtual entries table
 			 */
