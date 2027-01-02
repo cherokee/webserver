@@ -342,7 +342,8 @@ cherokee_logger_ncsa_write_access (cherokee_logger_ncsa_t *logger, cherokee_conn
 		goto ok;
 
 	ret = cherokee_logger_writer_flush (logger->writer_access, true);
-	if (unlikely (ret != ret_ok)) {
+	/* ret_eagain leaves the unwritten tail buffered for the next flush. */
+	if (unlikely ((ret != ret_ok) && (ret != ret_eagain))) {
 		goto error;
 	}
 

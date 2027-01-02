@@ -364,6 +364,11 @@ larger and asserts, so the socket fills while the back end sleeps,
 while buffers far below that starve the TCP window (the Linux loopback
 MSS is about 64 KB) and stall the upload on TCP timers.
 
+Test `409` runs a private plain worker with a small access log writer
+`bufsize` and a long `server!log_flush_lapse`, forces the threshold flush
+and reads the log while the worker is still running: the written bytes
+must be whole lines, not a page-truncated prefix.
+
 The request-path regression tests at the end of the range cover
 malformed Digest headers that must terminate the parser (`351`), a
 dirlist whose rendered header exceeds the response read size (`352`),

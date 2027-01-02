@@ -415,36 +415,45 @@ cherokee_logger_writer_flush (cherokee_logger_writer_t *writer,
 	case cherokee_logger_writer_pipe:
 	case cherokee_logger_writer_file:
 	{
-		ssize_t nwr = 0;
-		size_t  buflen = writer->buffer.len;
+		size_t  written = 0;
+		ssize_t nwr     = 0;
 
-		/* If there is at least 1 page to write then round
-		 * down the length to speed up write(s).
+		/* Drain the whole buffer so the log only ends on a line
+		 * boundary. Retry interrupted and short writes; a would-block
+		 * result keeps the unwritten tail buffered for the next flush.
 		 */
-		if (buflen > LOGGER_BUF_PAGESIZE) {
-			buflen &= ~LOGGER_BUF_PAGESIZE;
-		}
+		while (written < writer->buffer.len) {
+			nwr = write (writer->fd,
+			             writer->buffer.buf + written,
+			             writer->buffer.len - written);
 
-		do {
-			nwr = write (writer->fd, writer->buffer.buf, buflen);
-		} while (nwr == -1 && errno == EINTR);
+			if (nwr > 0) {
+				written += (size_t) nwr;
+				continue;
+			}
 
-		if (nwr <= 0) {
-			/* If an error occured in blocking write, then
-			 * cleanup the log buffer now because we don't
-			 * want to let it grow too much.
+			if ((nwr == -1) && (errno == EINTR)) {
+				continue;
+			}
+
+			if ((nwr == -1) &&
+			    ((errno == EAGAIN) || (errno == EWOULDBLOCK))) {
+				if (written > 0) {
+					cherokee_buffer_move_to_begin (&writer->buffer, (cuint_t) written);
+				}
+				ret = ret_eagain;
+				goto out;
+			}
+
+			/* If an error occurred in a blocking write, clean the log
+			 * buffer now because we don't want to let it grow too much.
 			 */
 			cherokee_buffer_clean (&writer->buffer);
 			ret = ret_error;
 			goto out;
 		}
 
-		/* OK, something has been written.
-		 */
-		cherokee_buffer_move_to_begin (&writer->buffer, nwr);
-		if (! cherokee_buffer_is_empty (&writer->buffer)) {
-			ret = ret_eagain;
-		}
+		cherokee_buffer_move_to_begin (&writer->buffer, (cuint_t) written);
 		break;
 	}
 	case cherokee_logger_writer_syslog:
