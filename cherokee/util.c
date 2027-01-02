@@ -1069,6 +1069,10 @@ cherokee_path_arg_eval (cherokee_buffer_t *path)
 }
 
 
+/* Returns a pointer to the UTC offset in seconds sampled on the first
+ * call.  It does not track daylight saving or time zone changes; use
+ * cherokee_bogonow_tzloc for the current offset in minutes.
+ */
 long *
 cherokee_get_timezone_ref (void)
 {

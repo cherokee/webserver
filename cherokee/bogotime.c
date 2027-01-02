@@ -78,12 +78,38 @@ cherokee_bogotime_release (void)
 
 /* Functions
  */
-static void
-init_timezone (void)
+static long
+days_from_civil (int year, int month, int day)
 {
-	long *tz_ref;
-	tz_ref = cherokee_get_timezone_ref();
-	cherokee_bogonow_tzloc = - (*tz_ref / 60);
+	long era, yoe, doy, doe;
+
+	year -= (month <= 2);
+	era   = (year >= 0 ? year : year - 399) / 400;
+	yoe   = year - era * 400;
+	doy   = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+	doe   = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+
+	return era * 146097 + doe - 719468;
+}
+
+/* Fallback for systems whose struct tm has no tm_gmtoff: derive the
+ * offset from the difference between the local and the GMT broken-down
+ * time of the same stamp.
+ */
+static long
+local_offset_minutes (const struct tm *tmloc,
+                      const struct tm *tmgmt)
+{
+	long secs;
+
+	secs = (days_from_civil (tmloc->tm_year + 1900, tmloc->tm_mon + 1, tmloc->tm_mday) -
+	        days_from_civil (tmgmt->tm_year + 1900, tmgmt->tm_mon + 1, tmgmt->tm_mday)) * 86400L;
+
+	secs += (tmloc->tm_hour - tmgmt->tm_hour) * 3600L;
+	secs += (tmloc->tm_min  - tmgmt->tm_min)  * 60L;
+	secs += (tmloc->tm_sec  - tmgmt->tm_sec);
+
+	return secs / 60;
 }
 
 ret_t
@@ -105,7 +131,7 @@ cherokee_bogotime_init (void)
 	cherokee_buffer_ensure_size (&cherokee_bogonow_strgmt, DTM_SIZE_GMTTM_STR+2);
 
 	/* Init time zone */
-	init_timezone();
+	cherokee_bogonow_tzloc = 0;
 
 	inited = true;
 	return ret_ok;
@@ -160,11 +186,14 @@ update_guts (void)
 	cherokee_gmtime    ((const time_t *)&cherokee_bogonow_now, &cherokee_bogonow_tmgmt);
 	cherokee_localtime ((const time_t *)&cherokee_bogonow_now, &cherokee_bogonow_tmloc);
 
-#ifdef HAVE_STRUCT_TM_GMTOFF
-	/* Follow changes of the local offset, such as daylight
-	 * saving time, instead of keeping the one from start-up.
+	/* Follow changes of the local offset, such as daylight saving
+	 * time, each time the local time is recomputed.
 	 */
+#ifdef HAVE_STRUCT_TM_GMTOFF
 	cherokee_bogonow_tzloc = cherokee_bogonow_tmloc.tm_gmtoff / 60;
+#else
+	cherokee_bogonow_tzloc = local_offset_minutes (&cherokee_bogonow_tmloc,
+	                                               &cherokee_bogonow_tmgmt);
 #endif
 
 	/* Regenerate the GMT string */
@@ -217,6 +246,19 @@ cherokee_bogotime_try_update (void)
 	CHEROKEE_RWLOCK_UNLOCK (&lock);
 
 	return ret;
+}
+
+
+struct tm *
+cherokee_bogotime_now_tm (cherokee_boolean_t utc, long *tzloc)
+{
+	if (utc) {
+		*tzloc = 0;
+		return &cherokee_bogonow_tmgmt;
+	}
+
+	*tzloc = cherokee_bogonow_tzloc;
+	return &cherokee_bogonow_tmloc;
 }
 
 
