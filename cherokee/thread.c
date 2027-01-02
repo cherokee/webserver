@@ -1970,6 +1970,15 @@ watch_accept_MULTI_THREAD (cherokee_thread_t  *thd,
 		goto out;
 	}
 
+	/* A graceful restart has closed the listeners (see
+	 * cherokee_server_handle_HUP): only watch the connections.
+	 */
+	if (unlikely (srv->wanna_reinit)) {
+		CHEROKEE_MUTEX_UNLOCK (&srv->listeners_mutex);
+		cherokee_fdpoll_watch (thd->fdpoll, fdwatch_msecs);
+		return;
+	}
+
 	/* Locked; Add port file descriptors
 	 */
 	list_for_each (i, &srv->listeners) {
@@ -2015,12 +2024,15 @@ watch_accept_MULTI_THREAD (cherokee_thread_t  *thd,
 		} while (should_accept_more (thd, bind, ret) == ret_ok);
 	}
 
-	/* Release the port file descriptors
+	/* Release the port file descriptors. If a graceful restart
+	 * closed them in the meantime, they are out of the poll already.
 	 */
-	list_for_each (i, &srv->listeners) {
-		ret = cherokee_fdpoll_del (thd->fdpoll, S_SOCKET_FD(BIND(i)->socket));
-		if (ret != ret_ok) {
-			SHOULDNT_HAPPEN;
+	if (likely (! srv->wanna_reinit)) {
+		list_for_each (i, &srv->listeners) {
+			ret = cherokee_fdpoll_del (thd->fdpoll, S_SOCKET_FD(BIND(i)->socket));
+			if (ret != ret_ok) {
+				SHOULDNT_HAPPEN;
+			}
 		}
 	}
 
