@@ -103,12 +103,23 @@ class Parser:
         self.tree  = {'index.html': [f for f in self.files if len(f.split('_'))==1]}
         delta      = 1
 
-        while tree_len() < len(self.links):
+        # A link is placed under the longest prefix of its name that is
+        # linked as well. Stop once every prefix length has been tried:
+        # a page can link to pages whose parent it does not link to.
+        max_delta = max ([len(f.split('_')) for f in self.files] + [0])
+
+        while tree_len() < len(self.links) and delta <= max_delta:
             mess  = [(f, f.split('.html')[0].split('_')) for f in
                      self.files if not is_covered(f)]
             mess.sort (branch_sorter)
             self._build_helper (mess, delta)
             delta += 1
+
+        # List the links that found no parent under this page
+        for f in self.files:
+            if f != self.filename and not is_covered(f):
+                self.tree[self.filename] = self.tree.get(self.filename, [])
+                self.tree[self.filename].append(f)
 
     def _build_helper (self, mess, delta):
         for elem in mess:
