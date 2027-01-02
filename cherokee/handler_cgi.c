@@ -379,9 +379,16 @@ cherokee_handler_cgi_init (cherokee_handler_cgi_t *cgi)
 
 		/* It has to update the timeout of the connection,
 		 * otherwhise the server will drop it for the CGI
-		 * isn't fast enough
+		 * isn't fast enough. A timeout set in the rule is
+		 * kept; otherwise the CGI gets at least CGI_TIMEOUT.
 		 */
-		conn->timeout = cherokee_bogonow_now + CGI_TIMEOUT;
+		if (! NULLI_IS_NULL (conn->config_entry.timeout_lapse)) {
+			cherokee_connection_update_timeout (conn);
+		} else if (CONN_SRV(conn)->timeout > CGI_TIMEOUT) {
+			conn->timeout = cherokee_bogonow_now + CONN_SRV(conn)->timeout;
+		} else {
+			conn->timeout = cherokee_bogonow_now + CGI_TIMEOUT;
+		}
 		cgi_base->init_phase = hcgi_phase_connect;
 
 	case hcgi_phase_connect:
