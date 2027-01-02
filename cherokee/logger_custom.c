@@ -696,14 +696,11 @@ bogotime_callback (void *param)
 {
 	struct tm                *pnow_tm;
 	cherokee_logger_custom_t *logger   = LOG_CUSTOM(param);
+	long                      tzloc;
 
 	/* Choose between local and universal time
 	 */
-	if (LOGGER(logger)->utc_time) {
-		pnow_tm = &cherokee_bogonow_tmgmt;
-	} else {
-		pnow_tm = &cherokee_bogonow_tmloc;
-	}
+	pnow_tm = cherokee_bogotime_now_tm (LOGGER(logger)->utc_time, &tzloc);
 
 	/* Render the string
 	 */
@@ -716,9 +713,9 @@ bogotime_callback (void *param)
 	                        pnow_tm->tm_hour,
 	                        pnow_tm->tm_min,
 	                        pnow_tm->tm_sec,
-	                        (cherokee_bogonow_tzloc < 0) ? '-' : '+',
-	                        (int) (abs(cherokee_bogonow_tzloc) / 60),
-	                        (int) (abs(cherokee_bogonow_tzloc) % 60));
+	                        (tzloc < 0) ? '-' : '+',
+	                        (int) (labs (tzloc) / 60),
+	                        (int) (labs (tzloc) % 60));
 }
 
 
