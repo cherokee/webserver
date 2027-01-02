@@ -214,6 +214,23 @@ desynchronized connection or escaped output.
   buffer is reused. Buffer allocation failures propagate through the
   cleanup path.
 
+[[logging]]
+== Access log writing
+
+`logger_writer.c:cherokee_logger_writer_flush()` owns the per-writer
+output buffer. Access log backends append complete entries (with their
+trailing newline) and flush when the buffer reaches `max_bufsize` (the
+writer's `bufsize`, default 32 KiB), on the periodic
+`server!log_flush_lapse` tick, on reopen and at shutdown. The flush
+drains the whole buffer with an EINTR and short-write retry loop, so a
+successful flush leaves the file on a line boundary; never round or mask
+the write length down to a page multiple, because the leftover tail
+shows up as partial lines to `tail -f`. `ret_eagain` means a would-block
+write left the unwritten tail buffered, and the loggers accept it as a
+deferred write instead of an error; a fatal write error cleans the
+buffer and returns `ret_error`. Regression test `409` covers the
+threshold flush on a file destination.
+
 [[tls]]
 == TLS/SSL
 

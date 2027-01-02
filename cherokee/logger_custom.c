@@ -846,7 +846,8 @@ cherokee_logger_custom_write_access (cherokee_logger_custom_t *logger,
 		goto ok;
 
 	ret = cherokee_logger_writer_flush (logger->writer_access, true);
-	if (unlikely (ret != ret_ok)) {
+	/* ret_eagain leaves the unwritten tail buffered for the next flush. */
+	if (unlikely ((ret != ret_ok) && (ret != ret_eagain))) {
 		goto error;
 	}
 
@@ -883,7 +884,8 @@ cherokee_logger_custom_write_string (cherokee_logger_custom_t *logger,
 	}
 
 	ret = cherokee_logger_writer_flush (logger->writer_access, true);
-	if (unlikely (ret != ret_ok)) {
+	/* ret_eagain leaves the unwritten tail buffered for the next flush. */
+	if (unlikely ((ret != ret_ok) && (ret != ret_eagain))) {
 		goto error;
 	}
 
