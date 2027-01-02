@@ -35,8 +35,6 @@
 
 CHEROKEE_BEGIN_DECLS
 
-#define LOGGER_BUF_PAGESIZE	4096	/* page size to round down write(n) */
-
 typedef enum {
 	cherokee_logger_writer_stderr,
 	cherokee_logger_writer_file,
